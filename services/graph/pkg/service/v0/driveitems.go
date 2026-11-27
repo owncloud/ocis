@@ -595,7 +595,8 @@ func unmarshalStringMap(logger *log.Logger, out any, flatMap map[string]string, 
 					logger.Error().Err(err).Str("type", t.String()).Str("mapKey", mapKey).Msg("target field type for value of mapKey is not supported")
 				}
 				if f, isFloat := tmp.(float64); err == nil && isFloat && (math.IsInf(f, 0) || math.IsNaN(f)) {
-					err = errors.New("non-finite float value")
+					logger.Warn().Str("mapKey", mapKey).Msg("skipping non-finite float value")
+					continue
 				}
 				if err != nil {
 					logger.Error().Err(err).Str("mapKey", mapKey).Msg("unmarshalling failed")
