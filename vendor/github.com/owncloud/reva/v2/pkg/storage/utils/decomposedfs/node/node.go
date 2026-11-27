@@ -669,6 +669,10 @@ func (n *Node) IsDir(ctx context.Context) bool {
 func (n *Node) AsResourceInfo(ctx context.Context, rp *provider.ResourcePermissions, mdKeys, fieldMask []string, returnBasename bool) (ri *provider.ResourceInfo, err error) {
 	sublog := appctx.GetLogger(ctx).With().Str("spaceid", n.SpaceID).Str("nodeid", n.ID).Logger()
 
+	// First: if the cached attributes turn out to be stale, IsProcessing goes on with
+	// the stored ones, and every field below has to come from the same state.
+	processing := n.IsProcessing(ctx)
+
 	var fn string
 	nodeType := n.Type(ctx)
 
@@ -707,7 +711,7 @@ func (n *Node) AsResourceInfo(ctx context.Context, rp *provider.ResourcePermissi
 		Name: n.Name,
 	}
 
-	if n.IsProcessing(ctx) {
+	if processing {
 		ri.Opaque = utils.AppendPlainToOpaque(ri.Opaque, "status", "processing")
 	}
 
@@ -1262,7 +1266,37 @@ func (n *Node) UnmarkProcessing(ctx context.Context, uploadID string) error {
 // IsProcessing returns true if the node is currently being processed
 func (n *Node) IsProcessing(ctx context.Context) bool {
 	v, err := n.XattrString(ctx, prefixes.StatusPrefix)
-	return err == nil && strings.HasPrefix(v, ProcessingStatus)
+	if err != nil || !strings.HasPrefix(v, ProcessingStatus) {
+		return false
+	}
+	// The cached attributes can be older than the stored ones: a reader that missed
+	// the cache may have put the state from before a commit cleared the mark into
+	// it. Confirm the mark with what is stored, without caching what is read.
+	backend := n.lu.MetadataBackend()
+	attrs, err := backend.All(metadata.ContextWithStoredRead(ctx, n.InternalPath()), n.InternalPath())
+	if err != nil {
+		return true
+	}
+	if _, ok := attrs[prefixes.IDAttr]; !ok {
+		// nothing is stored right now, e.g. during a purge or a move: nothing refutes
+		// the mark
+		return true
+	}
+	if strings.HasPrefix(string(attrs[prefixes.StatusPrefix]), ProcessingStatus) {
+		return true
+	}
+	// The cache is stale: go on with what is stored, also for the blob to read, and
+	// drop the entry so the next read gets the stored state too.
+	n.xattrsCache = attrs
+	if blobID, blobsize, err := n.lu.ReadBlobIDAndSizeAttr(ctx, n.InternalPath(), attrs); err == nil {
+		n.BlobID, n.Blobsize = blobID, blobsize
+	}
+	if c, ok := backend.(metadata.CacheInvalidator); ok {
+		if err := c.InvalidateCache(n.InternalPath()); err != nil {
+			appctx.GetLogger(ctx).Debug().Err(err).Str("nodeid", n.ID).Msg("could not drop a stale cache entry")
+		}
+	}
+	return false
 }
 
 // OwnProcessingMark returns status if it is the mark of the upload that wrote

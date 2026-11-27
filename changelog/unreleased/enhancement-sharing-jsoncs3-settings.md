@@ -25,4 +25,4 @@ SHARING_USER_JSONCS3_GROUP_CACHE_TTL for the cache of the group documents.
 The new settings take effect only with a reva version that contains the pull
 request https://github.com/owncloud/reva/pull/855.
 
-https://github.com/owncloud/ocis/pull/13606
+https://github.com/owncloud/ocis/pull/13608

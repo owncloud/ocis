@@ -55,10 +55,12 @@ func (XattrsBackend) Name() string { return "xattrs" }
 // No file locking is involved here as reading a single xattr is
 // considered to be atomic.
 func (b XattrsBackend) Get(ctx context.Context, path, key string) ([]byte, error) {
-	attribs := map[string][]byte{}
-	err := b.metaCache.PullFromCache(b.cacheKey(path), &attribs)
-	if err == nil && len(attribs[key]) > 0 {
-		return attribs[key], err
+	if skip, _ := readsStored(ctx, path); !skip {
+		attribs := map[string][]byte{}
+		err := b.metaCache.PullFromCache(b.cacheKey(path), &attribs)
+		if err == nil && len(attribs[key]) > 0 {
+			return attribs[key], err
+		}
 	}
 
 	return xattr.Get(path, key)
@@ -130,6 +132,11 @@ func (b XattrsBackend) All(ctx context.Context, path string) (map[string][]byte,
 func (b XattrsBackend) getAll(ctx context.Context, path string, skipCache, acquireLock bool) (map[string][]byte, error) {
 	attribs := map[string][]byte{}
 
+	skipStored, mayCache := readsStored(ctx, path)
+	if skipStored {
+		// decide on the stored attributes, see ContextWithLockedNode
+		skipCache = true
+	}
 	if !skipCache {
 		err := b.metaCache.PullFromCache(b.cacheKey(path), &attribs)
 		if err == nil {
@@ -166,6 +173,9 @@ func (b XattrsBackend) getAll(ctx context.Context, path string, skipCache, acqui
 		return nil, errors.Wrap(xerr, "Failed to read all xattrs")
 	}
 
+	if !mayCache {
+		return attribs, nil
+	}
 	err = b.metaCache.PushToCache(b.cacheKey(path), attribs)
 	if err != nil {
 		return nil, err
@@ -313,4 +323,9 @@ func (b XattrsBackend) cacheKey(path string) string {
 	// the cache key shouldn't begin with a slash as some stores drop it which can cause
 	// confusion
 	return strings.TrimPrefix(path, b.rootPath+"/")
+}
+
+// InvalidateCache drops the cached attributes of path, see CacheInvalidator.
+func (b XattrsBackend) InvalidateCache(path string) error {
+	return b.metaCache.RemoveMetadata(b.cacheKey(path))
 }
