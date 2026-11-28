@@ -15,7 +15,7 @@ services:
       OCIS_TRACING_ENDPOINT: tempo:4317
 
   tempo:
-    image: grafana/tempo:${TEMPO_DOCKER_TAG:-3.1.1}
+    image: grafana/tempo:${TEMPO_DOCKER_TAG}
     # release notes: https://github.com/grafana/tempo/releases
     command: "-target=all -config.file=/etc/tempo.yaml"
     networks:
@@ -33,7 +33,7 @@ services:
     restart: always
 
   grafana:
-    image: grafana/grafana:${GRAFANA_DOCKER_TAG:-13.3.2}
+    image: grafana/grafana:${GRAFANA_DOCKER_TAG}
     # release notes: https://github.com/grafana/grafana/releases
     networks:
       ocis-net:
