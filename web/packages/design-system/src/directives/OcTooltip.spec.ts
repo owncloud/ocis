@@ -1,12 +1,17 @@
 import { Instance } from 'tippy.js'
-import { mock } from 'vitest-mock-extended'
 import { hideOnEsc } from './OcTooltip'
 
 const pressKey = (target: EventTarget, code: string) =>
   target.dispatchEvent(new KeyboardEvent('keydown', { code, key: code, bubbles: true }))
 
 const setup = ({ isVisible = true } = {}) => {
-  const instance = mock<Instance>({ hide: vi.fn(), state: { isVisible } as Instance['state'] })
+  const popper = document.createElement('div')
+  document.body.appendChild(popper)
+  const instance = {
+    hide: vi.fn(),
+    state: { isVisible },
+    popper
+  } as unknown as Instance
   const hooks = hideOnEsc.fn(instance)
   const target = document.createElement('div')
   document.body.appendChild(target)
@@ -17,11 +22,13 @@ const setup = ({ isVisible = true } = {}) => {
     instance,
     hooks,
     target,
+    popper,
     otherHandler,
     cleanup: () => {
       hooks.onHide()
       document.removeEventListener('keydown', otherHandler)
       target.remove()
+      popper.remove()
     }
   }
 }
@@ -39,6 +46,16 @@ describe('hideOnEsc', () => {
     const { instance, hooks, target, otherHandler, cleanup } = setup({ isVisible: false })
     hooks.onShow()
     pressKey(target, 'Escape')
+    expect(instance.hide).not.toHaveBeenCalled()
+    expect(otherHandler).toHaveBeenCalled()
+    cleanup()
+  })
+  it('leaves Escape inside the popper to the component', () => {
+    const { instance, hooks, popper, otherHandler, cleanup } = setup()
+    const item = document.createElement('button')
+    popper.appendChild(item)
+    hooks.onShow()
+    pressKey(item, 'Escape')
     expect(instance.hide).not.toHaveBeenCalled()
     expect(otherHandler).toHaveBeenCalled()
     cleanup()

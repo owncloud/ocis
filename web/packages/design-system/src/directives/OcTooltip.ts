@@ -5,8 +5,13 @@ import __logger from '../utils/logger'
 export const hideOnEsc = {
   name: 'hideOnEsc',
   defaultValue: true,
-  fn({ hide, state }: Instance) {
+  fn({ hide, state, popper }: Instance) {
     const onKeyDown = (e: KeyboardEvent) => {
+      // Escape inside the popper (e.g. a focused dropdown item) is handled by the
+      // component itself, which also restores focus to its trigger.
+      if (popper.contains(e.target as Node)) {
+        return
+      }
       if (e.code === 'Escape' && state.isVisible) {
         // Only dismiss the tooltip: Escape must not also clear the selection,
         // close an open editor or trigger any other Escape handler.
