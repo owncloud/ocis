@@ -84,6 +84,8 @@ Open Grafana at `http://localhost:3000`, then select **Explore** and the **Tempo
 
 Lost spans under load: the OpenTelemetry SDK keeps at most 2048 spans in its queue, and it drops new spans when the queue is full. It does not log this. For a load test, raise the limit in the environment of oCIS, for example `OTEL_BSP_MAX_QUEUE_SIZE=65536`. Otherwise the counts from the traces are too low.
 
+Large traces: Tempo drops the spans of a trace that is larger than 5 MB. This is the default limit. A trace of a load test can have 6 to 25 MB. The file `config/tempo/tempo.yaml` sets the limit to 100 MB (`overrides.defaults.global.max_bytes_per_trace`). It also raises the ingestion rate limit, the limit for live traces, the gRPC message sizes and the timeout of a trace lookup. Tempo needs more memory for these traces. Give the Docker host at least 2 to 4 GB for the Tempo container. Traces that Tempo cut before you changed the limits stay cut. When a limit is hit, Tempo logs `TRACE_TOO_LARGE` or `RATE_LIMITED`. Check the log with `docker logs <tempo container>`.
+
 The ports of Tempo (`4317` for OTLP gRPC and `3200` for the HTTP API) and of Grafana (`3000`) are open only on `127.0.0.1`. You can change them with `TEMPO_OTLP_GRPC_PORT`, `TEMPO_HTTP_PORT` and `GRAFANA_PORT`.
 
 To trace an oCIS binary that runs on the host, enable `TEMPO` in the `.env` file. Then start only Tempo and Grafana:

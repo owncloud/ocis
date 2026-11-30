@@ -6,6 +6,9 @@ stream_over_http_enabled: true
 server:
   http_listen_port: 3200
   log_level: info
+  # The default is 16 MiB. A large trace needs more for the answer of a query.
+  grpc_server_max_recv_msg_size: 134217728
+  grpc_server_max_send_msg_size: 134217728
 
 distributor:
   receivers:
@@ -26,3 +29,24 @@ storage:
 
 usage_report:
   reporting_enabled: false
+
+# Limits for the load test of oCIS. A trace of the load test has 6 to 25 MB.
+# The default limit of Tempo is 5 MB for each trace. Tempo drops the spans above it.
+overrides:
+  defaults:
+    global:
+      max_bytes_per_trace: 100000000
+    ingestion:
+      rate_limit_bytes: 300000000
+      burst_size_bytes: 300000000
+
+live_store:
+  max_live_traces_bytes: 2000000000
+
+querier:
+  trace_by_id:
+    query_timeout: 60s
+  frontend_worker:
+    grpc_client_config:
+      max_send_msg_size: 134217728
+      max_recv_msg_size: 134217728
