@@ -129,6 +129,51 @@ describe('ViewOptions component', () => {
       })
       expect(wrapper.find(selectors.viewModeSwitchBtns).exists()).toBeTruthy()
     })
+    describe('radio group', () => {
+      const viewModes = [
+        mock<FolderView>({ name: FolderViewModeConstants.name.table, label: '' }),
+        mock<FolderView>({ name: FolderViewModeConstants.name.condensedTable, label: '' }),
+        mock<FolderView>({ name: FolderViewModeConstants.name.tiles, label: '' })
+      ]
+      const getRadios = (wrapper: ReturnType<typeof getWrapper>['wrapper']) =>
+        wrapper.findAll(`${selectors.viewModeSwitchBtns} [role="radio"]`)
+
+      it('exposes the view modes as a radio group', () => {
+        const { wrapper } = getWrapper({ props: { viewModes } })
+        expect(wrapper.find(selectors.viewModeSwitchBtns).attributes('role')).toBe('radiogroup')
+        expect(wrapper.find(selectors.viewModeSwitchBtns).attributes('aria-label')).toBeTruthy()
+        const radios = getRadios(wrapper)
+        expect(radios).toHaveLength(3)
+        radios.forEach((radio) => expect(radio.attributes('aria-pressed')).toBeUndefined())
+      })
+      it('marks only the current view mode as checked and focusable', () => {
+        const { wrapper } = getWrapper({
+          props: { viewModes },
+          viewMode: FolderViewModeConstants.name.condensedTable
+        })
+        const radios = getRadios(wrapper)
+        expect(radios.map((r) => r.attributes('aria-checked'))).toEqual(['false', 'true', 'false'])
+        expect(radios.map((r) => r.attributes('tabindex'))).toEqual(['-1', '0', '-1'])
+      })
+      it.each([
+        { key: 'ArrowRight', from: 0, to: 1 },
+        { key: 'ArrowDown', from: 0, to: 1 },
+        { key: 'ArrowRight', from: 2, to: 0 },
+        { key: 'ArrowLeft', from: 0, to: 2 },
+        { key: 'ArrowUp', from: 1, to: 0 },
+        { key: 'Home', from: 2, to: 0 },
+        { key: 'End', from: 0, to: 2 }
+      ])('selects the next view mode on $key (from $from to $to)', async ({ key, from, to }) => {
+        const { wrapper } = getWrapper({ props: { viewModes }, viewMode: viewModes[from].name })
+        await getRadios(wrapper)[from].trigger('keydown', { key })
+        expect(getRadios(wrapper)[to].attributes('aria-checked')).toBe('true')
+      })
+      it.each([' ', 'Enter'])('selects the focused view mode on "%s"', async (key) => {
+        const { wrapper } = getWrapper({ props: { viewModes } })
+        await getRadios(wrapper)[2].trigger('keydown', { key })
+        expect(getRadios(wrapper)[2].attributes('aria-checked')).toBe('true')
+      })
+    })
   })
   describe('tile size slider', () => {
     it('does not show initially', () => {
