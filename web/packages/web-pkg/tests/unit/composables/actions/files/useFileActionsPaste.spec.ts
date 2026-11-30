@@ -14,6 +14,7 @@ import { unref } from 'vue'
 import { ListFilesResult } from '@ownclouders/web-client/webdav'
 import { usePasteWorker } from '../../../../../src/composables/webWorkers/pasteWorker'
 import { useResourcesStore } from '../../../../../src/composables/piniaStores'
+import { useRefreshSizesAfterTransfer } from '../../../../../src/composables/actions/helpers/useRefreshSizesAfterTransfer'
 import { ClipboardActions } from '../../../../../src/helpers/clipboardActions'
 import {
   TransferType,
@@ -24,6 +25,12 @@ import {
 vi.mock('../../../../../src/composables/webWorkers/pasteWorker', () => ({
   usePasteWorker: vi.fn().mockReturnValue({
     startWorker: vi.fn()
+  })
+}))
+
+vi.mock('../../../../../src/composables/actions/helpers/useRefreshSizesAfterTransfer', () => ({
+  useRefreshSizesAfterTransfer: vi.fn().mockReturnValue({
+    refreshSizesAfterTransfer: vi.fn()
   })
 }))
 
@@ -80,6 +87,29 @@ describe('paste', () => {
       }).done
     })
 
+    it('refreshes the quota and the folder size once the copy exists', async () => {
+      await getWrapper({
+        setup: async ({ actions }, { $clientService }) => {
+          $clientService.webdav.listFiles.mockResolvedValue(mock<ListFilesResult>({ children: [] }))
+          $clientService.webdav.getFileInfo.mockResolvedValue(
+            mock<Resource>({ path: '/target/folder' })
+          )
+
+          await unref(actions)[0].handler({ space: mockSpace, resources: [] })
+          await runWorkerCallback({
+            successful: [mock<Resource>({ path: '/target/folder' })],
+            failed: []
+          })
+
+          const { refreshSizesAfterTransfer } = useRefreshSizesAfterTransfer()
+          expect(refreshSizesAfterTransfer).toHaveBeenCalledWith({
+            space: mockSpace,
+            folderId: 'target-id'
+          })
+        }
+      }).done
+    })
+
     it('reports a cut that became a copy as a copy', async () => {
       // cutting into another space asks to copy instead, the transfer data then holds a copy
       vi.spyOn(ResourceTransfer.prototype, 'getTransferData').mockResolvedValue([
@@ -112,6 +142,8 @@ describe('paste', () => {
           expect($clientService.webdav.getFileInfo).not.toHaveBeenCalled()
           const { upsertResources } = useResourcesStore()
           expect(upsertResources).not.toHaveBeenCalled()
+          const { refreshSizesAfterTransfer } = useRefreshSizesAfterTransfer()
+          expect(refreshSizesAfterTransfer).not.toHaveBeenCalled()
         }
       }).done
     })
