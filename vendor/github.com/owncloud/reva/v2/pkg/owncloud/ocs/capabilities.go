@@ -167,7 +167,7 @@ type CapabilitiesMFA struct {
 	SessionDuration int      `json:"session_duration,omitempty" xml:"session_duration,omitempty" mapstructure:"session_duration"`
 
 	EnforceSessionDuration bool   `json:"enforce_session_duration,omitempty" xml:"enforce_session_duration,omitempty" mapstructure:"enforce_session_duration"`
-	IssuedAtClaim          string `json:"issued_at_claim,omitempty" xml:"issued_at_claim,omitempty" mapstructure:"issued_at_claim"`
+	TimeClaim              string `json:"time_claim,omitempty" xml:"time_claim,omitempty" mapstructure:"time_claim"`
 }
 
 // Spaces lets a service configure its advertised options related to Storage Spaces.

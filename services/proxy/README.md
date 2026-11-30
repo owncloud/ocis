@@ -166,7 +166,14 @@ MFA expires after `OCIS_MFA_SESSION_DURATION` seconds (default 3600). The web UI
 
 The IDP must:
 
-1. Put the time of the MFA into the access token. The default claim is `auth_time`, which Keycloak 25 and later adds by default. Set `OCIS_MFA_ISSUED_AT_CLAIM` to use another claim, for example one with the time of the second factor instead of the login.
+1. Put the time of the MFA into the access token. Set the claim with `OCIS_MFA_TIME_CLAIM`:
+
+   | Claim | Holds | Use |
+   |---|---|---|
+   | `auth_time` (default) | Last login, in Keycloak also MFA step-up | Keycloak 25+ |
+   | IDP claim for the second factor | Time of the MFA | Most precise |
+   | `iat` | Token issue time, changes on refresh | Never |
+
 2. Ask for the second factor again once it is older than the session duration. Otherwise it returns the old time and users can't open MFA-protected paths. In Keycloak, set the max age of the MFA level (`loa-max-age`) to `OCIS_MFA_SESSION_DURATION` or lower. With a brokered IDP, set it on the IDP that performs the second factor.
 
 If the claim is missing or invalid, MFA is denied and a warning is logged.

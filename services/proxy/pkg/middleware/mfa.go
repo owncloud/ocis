@@ -44,7 +44,7 @@ func MultiFactor(cfg config.MFAConfig, opts ...Option) func(next http.Handler) h
 			store:                  options.MFAStore,
 			sessionDuration:        mfaSessionDuration(cfg),
 			enforceSessionDuration: cfg.EnforceSessionDuration,
-			issuedAtClaim:          cfg.IssuedAtClaim,
+			timeClaim:              cfg.TimeClaim,
 		}
 	}
 }
@@ -57,7 +57,7 @@ type MultiFactorAuthentication struct {
 	authLevelNames         []string
 	sessionDuration        time.Duration
 	enforceSessionDuration bool
-	issuedAtClaim          string
+	timeClaim              string
 	// store holds the time of the last request with MFA of a user, so that requests
 	// without claims (e.g. signed-URL downloads) can inherit the MFA status. Nil when
 	// no store is configured.
@@ -135,21 +135,21 @@ func (m MultiFactorAuthentication) mfaVerifiedAt(claims map[string]any, path str
 		return now, true
 	}
 
-	issuedAt, err := oidc.ReadNumericClaim(m.issuedAtClaim, claims)
+	mfaTime, err := oidc.ReadNumericClaim(m.timeClaim, claims)
 	if err != nil {
-		m.logger.Warn().Err(err).Str("path", path).Str("claim", m.issuedAtClaim).Msg("denying mfa, MFA time claim missing or invalid")
+		m.logger.Warn().Err(err).Str("path", path).Str("claim", m.timeClaim).Msg("denying mfa, MFA time claim missing or invalid")
 		return time.Time{}, false
 	}
-	verifiedAt := time.Unix(issuedAt, 0)
+	verifiedAt := time.Unix(mfaTime, 0)
 	switch {
-	case issuedAt <= 0:
-		m.logger.Warn().Str("path", path).Str("claim", m.issuedAtClaim).Int64("value", issuedAt).Msg("denying mfa, MFA time claim is not set")
+	case mfaTime <= 0:
+		m.logger.Warn().Str("path", path).Str("claim", m.timeClaim).Int64("value", mfaTime).Msg("denying mfa, MFA time claim is not set")
 		return time.Time{}, false
 	case verifiedAt.After(now):
-		m.logger.Warn().Str("path", path).Str("claim", m.issuedAtClaim).Time("verifiedAt", verifiedAt).Msg("denying mfa, MFA time claim is in the future")
+		m.logger.Warn().Str("path", path).Str("claim", m.timeClaim).Time("verifiedAt", verifiedAt).Msg("denying mfa, MFA time claim is in the future")
 		return time.Time{}, false
 	case now.Sub(verifiedAt) >= m.sessionDuration:
-		m.logger.Debug().Str("path", path).Str("claim", m.issuedAtClaim).Time("verifiedAt", verifiedAt).Msg("denying mfa, MFA session expired")
+		m.logger.Debug().Str("path", path).Str("claim", m.timeClaim).Time("verifiedAt", verifiedAt).Msg("denying mfa, MFA session expired")
 		return time.Time{}, false
 	}
 	return verifiedAt, true

@@ -367,7 +367,7 @@ func FrontendConfigFromStruct(cfg *config.Config, logger log.Logger) (map[string
 									"levelnames":               cfg.MultiFactorAuthentication.AuthLevelNames,
 									"session_duration":         cfg.MultiFactorAuthentication.SessionDuration,
 									"enforce_session_duration": cfg.MultiFactorAuthentication.EnforceSessionDuration,
-									"issued_at_claim":          cfg.MultiFactorAuthentication.IssuedAtClaim,
+									"time_claim":               cfg.MultiFactorAuthentication.TimeClaim,
 								},
 							},
 							"vault": map[string]any{

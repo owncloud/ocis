@@ -540,7 +540,7 @@ export class AuthService implements AuthServiceInterface {
     if (!claims) {
       return undefined
     }
-    const claim = this.capabilityStore.authMfaIssuedAtClaim || 'auth_time'
+    const claim = this.capabilityStore.authMfaTimeClaim || 'auth_time'
     const verifiedAt = readClaim(claims, claim)
     if (typeof verifiedAt !== 'number') {
       return `MFA time claim "${claim}" missing or not a number in the access token`

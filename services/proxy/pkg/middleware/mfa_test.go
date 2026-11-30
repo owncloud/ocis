@@ -186,7 +186,7 @@ func enforcedMFAConfig() config.MFAConfig {
 		AuthLevelNames:         []string{"advanced"},
 		SessionDuration:        60,
 		EnforceSessionDuration: true,
-		IssuedAtClaim:          "auth_time",
+		TimeClaim:              "auth_time",
 	}
 }
 
@@ -219,9 +219,9 @@ func TestMultiFactor_enforcedSessionDuration(t *testing.T) {
 	}
 }
 
-func TestMultiFactor_customIssuedAtClaim(t *testing.T) {
+func TestMultiFactor_customTimeClaim(t *testing.T) {
 	cfg := enforcedMFAConfig()
-	cfg.IssuedAtClaim = "loa_times.advanced"
+	cfg.TimeClaim = "loa_times.advanced"
 	var hasMFA bool
 
 	claims := map[string]any{

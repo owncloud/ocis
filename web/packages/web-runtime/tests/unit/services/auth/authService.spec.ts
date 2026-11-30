@@ -51,7 +51,7 @@ const withMfaSessionDuration = (
     value: mock<CapabilityStore>({
       authMfaSessionDuration: duration,
       authMfaEnforceSessionDuration: enforce,
-      authMfaIssuedAtClaim: claim
+      authMfaTimeClaim: claim
     })
   })
 }
@@ -732,7 +732,7 @@ describe('AuthService', () => {
         authMfaRequiredLevelname: 'advanced',
         authMfaSessionDuration: 3600,
         authMfaEnforceSessionDuration: true,
-        authMfaIssuedAtClaim: 'auth_time'
+        authMfaTimeClaim: 'auth_time'
       })
       const router = createRouter({
         routes: [{ path: '/access-denied', name: 'accessDenied', component: {} }]

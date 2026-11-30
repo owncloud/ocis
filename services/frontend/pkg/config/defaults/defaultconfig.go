@@ -147,7 +147,7 @@ func DefaultConfig() *config.Config {
 			AuthLevelNames:         []string{"advanced"},
 			SessionDuration:        3600,
 			EnforceSessionDuration: true,
-			IssuedAtClaim:          "auth_time",
+			TimeClaim:              "auth_time",
 		},
 		DefaultVaultShareExpirationDays: 30,
 	}

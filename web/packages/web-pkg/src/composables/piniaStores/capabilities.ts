@@ -164,7 +164,7 @@ export const useCapabilityStore = defineStore('capabilities', () => {
   const authMfaEnforceSessionDuration = computed(
     () => unref(capabilities).auth.mfa.enforce_session_duration
   )
-  const authMfaIssuedAtClaim = computed(() => unref(capabilities).auth.mfa.issued_at_claim)
+  const authMfaTimeClaim = computed(() => unref(capabilities).auth.mfa.time_claim)
 
   const vaultEnabled = computed(() => unref(capabilities).vault?.enabled)
   const vaultDefaultShareExpirationDays = computed(
@@ -223,7 +223,7 @@ export const useCapabilityStore = defineStore('capabilities', () => {
     authMfaRequiredLevelname,
     authMfaSessionDuration,
     authMfaEnforceSessionDuration,
-    authMfaIssuedAtClaim,
+    authMfaTimeClaim,
     vaultEnabled,
     vaultDefaultShareExpirationDays
   }

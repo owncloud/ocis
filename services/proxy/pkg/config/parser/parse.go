@@ -54,9 +54,9 @@ func Validate(cfg *config.Config) error {
 	}
 
 	if cfg.MultiFactorAuthentication.Enabled && cfg.MultiFactorAuthentication.EnforceSessionDuration &&
-		cfg.MultiFactorAuthentication.IssuedAtClaim == "" {
+		cfg.MultiFactorAuthentication.TimeClaim == "" {
 		return fmt.Errorf(
-			"Missing value for 'mfa.issued_at_claim' in service %s. Must be set when 'mfa.enforce_session_duration' is enabled.",
+			"Missing value for 'mfa.time_claim' in service %s. Must be set when 'mfa.enforce_session_duration' is enabled.",
 			cfg.Service.Name,
 		)
 	}

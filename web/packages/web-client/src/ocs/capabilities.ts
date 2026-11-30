@@ -56,7 +56,7 @@ interface AuthCapability {
     levelnames?: string[]
     session_duration?: number
     enforce_session_duration?: boolean
-    issued_at_claim?: string
+    time_claim?: string
   }
 }
 
