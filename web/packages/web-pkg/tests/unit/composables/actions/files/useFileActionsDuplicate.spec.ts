@@ -11,10 +11,17 @@ import { ListFilesResult } from '@ownclouders/web-client/webdav'
 import type { TransferFailure } from '../../../../../src/helpers/resource/conflictHandling/types'
 import { usePasteWorker } from '../../../../../src/composables/webWorkers/pasteWorker'
 import { useResourcesStore } from '../../../../../src/composables/piniaStores'
+import { useRefreshSizesAfterTransfer } from '../../../../../src/composables/actions/helpers/useRefreshSizesAfterTransfer'
 
 vi.mock('../../../../../src/composables/webWorkers/pasteWorker', () => ({
   usePasteWorker: vi.fn().mockReturnValue({
     startWorker: vi.fn()
+  })
+}))
+
+vi.mock('../../../../../src/composables/actions/helpers/useRefreshSizesAfterTransfer', () => ({
+  useRefreshSizesAfterTransfer: vi.fn().mockReturnValue({
+    refreshSizesAfterTransfer: vi.fn()
   })
 }))
 
@@ -169,6 +176,31 @@ describe('duplicate', () => {
       }).done
     })
 
+    it('refreshes the quota and the folder size once the copy exists', async () => {
+      await getWrapper({
+        routeName: 'files-spaces-generic',
+        currentFolder: mock<Resource>({ id: 'folder-1', path: '/', canCreate: () => true }),
+        setup: async ({ actions }, { $clientService }) => {
+          const resource = mock<Resource>({ storageId: mockSpace.id, path: '/file.txt' })
+          $clientService.webdav.getFileInfo.mockResolvedValue(
+            mock<Resource>({ path: '/file (1).txt' })
+          )
+
+          await unref(actions)[0].handler({ space: mockSpace, resources: [resource] })
+          await runWorkerCallback({
+            successful: [mock<Resource>({ path: '/file (1).txt' })],
+            failed: []
+          })
+
+          const { refreshSizesAfterTransfer } = useRefreshSizesAfterTransfer()
+          expect(refreshSizesAfterTransfer).toHaveBeenCalledWith({
+            space: mockSpace,
+            folderId: 'folder-1'
+          })
+        }
+      }).done
+    })
+
     it('leaves the files list alone when the user opened another folder meanwhile', async () => {
       await getWrapper({
         routeName: 'files-spaces-generic',
@@ -187,6 +219,12 @@ describe('duplicate', () => {
 
           expect($clientService.webdav.getFileInfo).not.toHaveBeenCalled()
           expect(resourcesStore.upsertResources).not.toHaveBeenCalled()
+          // the quota has changed nevertheless, the folder size is only refreshed in that folder
+          const { refreshSizesAfterTransfer } = useRefreshSizesAfterTransfer()
+          expect(refreshSizesAfterTransfer).toHaveBeenCalledWith({
+            space: mockSpace,
+            folderId: 'folder-1'
+          })
         }
       }).done
     })
@@ -207,6 +245,8 @@ describe('duplicate', () => {
           expect($clientService.webdav.getFileInfo).not.toHaveBeenCalled()
           const { upsertResources } = useResourcesStore()
           expect(upsertResources).not.toHaveBeenCalled()
+          const { refreshSizesAfterTransfer } = useRefreshSizesAfterTransfer()
+          expect(refreshSizesAfterTransfer).not.toHaveBeenCalled()
         }
       }).done
     })

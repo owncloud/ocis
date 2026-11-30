@@ -25,7 +25,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"sync"
 	"time"
 
 	backoff "github.com/cenkalti/backoff/v5"
@@ -34,6 +33,7 @@ import (
 	"github.com/owncloud/reva/v2/pkg/appctx"
 	"github.com/owncloud/reva/v2/pkg/errtypes"
 	"github.com/owncloud/reva/v2/pkg/share/manager/jsoncs3/cas"
+	"github.com/owncloud/reva/v2/pkg/share/manager/jsoncs3/keylock"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/mtimesyncedcache"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/metadata"
 	"go.opentelemetry.io/otel/attribute"
@@ -47,7 +47,7 @@ const tracerName = "receivedsharecache"
 // It functions as an in-memory cache with a persistence layer
 // The storage is sharded by user
 type Cache struct {
-	lockMap sync.Map
+	lockMap keylock.Map
 
 	ReceivedSpaces mtimesyncedcache.Map[string, *Spaces]
 
@@ -80,24 +80,35 @@ func New(s metadata.Storage, ttl time.Duration) Cache {
 		ReceivedSpaces: mtimesyncedcache.Map[string, *Spaces]{},
 		storage:        s,
 		ttl:            ttl,
-		lockMap:        sync.Map{},
 	}
 }
 
-func (c *Cache) lockUser(userID string) func() {
-	v, _ := c.lockMap.LoadOrStore(userID, &sync.Mutex{})
-	lock := v.(*sync.Mutex)
+// lockUser acquires the per-user lock, giving up with ctx.Err() once ctx is
+// done so abandoned requests don't stay parked behind a slow holder.
+func (c *Cache) lockUser(ctx context.Context, userID string) (func(), error) {
+	return c.lockMap.Lock(ctx, userID)
+}
 
-	lock.Lock()
-	return func() { lock.Unlock() }
+// dropOnFailedUpload drops the user from memory after a failed upload that
+// is not a CAS conflict. The memory state is then different from the file,
+// and the etag did not change, so a sync gets NotModified and keeps it.
+// After the drop, the next sync reads the file. A CAS conflict syncs anyway.
+// Call it with the user lock held.
+func (c *Cache) dropOnFailedUpload(err error, userID string) {
+	if err != nil && !cas.IsConflict(err) {
+		c.ReceivedSpaces.Delete(userID)
+	}
 }
 
 // Add adds a new entry to the cache
 func (c *Cache) Add(ctx context.Context, userID, spaceID string, rs *collaboration.ReceivedShare) error {
 	ctx, span := appctx.GetTracerProvider(ctx).Tracer(tracerName).Start(ctx, "Grab lock")
-	unlock := c.lockUser(userID)
+	unlock, err := c.lockUser(ctx, userID)
 	span.SetAttributes(attribute.String("cs3.userid", userID))
 	span.End()
+	if err != nil {
+		return err
+	}
 	defer unlock()
 
 	if _, ok := c.ReceivedSpaces.Load(userID); !ok {
@@ -111,7 +122,7 @@ func (c *Cache) Add(ctx context.Context, userID, spaceID string, rs *collaborati
 	defer span.End()
 	span.SetAttributes(attribute.String("cs3.userid", userID), attribute.String("cs3.spaceid", spaceID))
 
-	err := c.retryPersist(ctx, userID, spaceID, func() error {
+	err = c.retryPersist(ctx, userID, spaceID, func() error {
 		c.initializeIfNeeded(userID, spaceID)
 
 		rss, _ := c.ReceivedSpaces.Load(userID)
@@ -125,7 +136,10 @@ func (c *Cache) Add(ctx context.Context, userID, spaceID string, rs *collaborati
 			Hidden:     rs.Hidden,
 		}
 
-		return c.persist(ctx, userID)
+		err := c.persist(ctx, userID)
+		// With the new state in memory, this pod shows a state that is not in the file.
+		c.dropOnFailedUpload(err, userID)
+		return err
 	})
 	if err != nil {
 		span.RecordError(err)
@@ -139,12 +153,15 @@ func (c *Cache) Add(ctx context.Context, userID, spaceID string, rs *collaborati
 // Get returns one entry from the cache
 func (c *Cache) Get(ctx context.Context, userID, spaceID, shareID string) (*State, error) {
 	ctx, span := appctx.GetTracerProvider(ctx).Tracer(tracerName).Start(ctx, "Grab lock")
-	unlock := c.lockUser(userID)
+	unlock, err := c.lockUser(ctx, userID)
 	span.SetAttributes(attribute.String("cs3.userid", userID))
 	span.End()
+	if err != nil {
+		return nil, err
+	}
 	defer unlock()
 
-	err := c.syncWithRetry(ctx, userID)
+	err = c.syncWithRetry(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -157,30 +174,64 @@ func (c *Cache) Get(ctx context.Context, userID, spaceID, shareID string) (*Stat
 
 // Remove removes an entry from the cache
 func (c *Cache) Remove(ctx context.Context, userID, spaceID, shareID string) error {
+	return c.RemoveMany(ctx, userID, spaceID, []string{shareID})
+}
+
+// RemoveMany removes the given shares of one user in one space with one upload.
+// It does not upload when none of the shares is in the cache.
+func (c *Cache) RemoveMany(ctx context.Context, userID, spaceID string, shareIDs []string) error {
 	ctx, span := appctx.GetTracerProvider(ctx).Tracer(tracerName).Start(ctx, "Grab lock")
-	unlock := c.lockUser(userID)
+	unlock, err := c.lockUser(ctx, userID)
 	span.SetAttributes(attribute.String("cs3.userid", userID))
 	span.End()
+	if err != nil {
+		return err
+	}
 	defer unlock()
 
 	ctx, span = appctx.GetTracerProvider(ctx).Tracer(tracerName).Start(ctx, "Remove")
 	defer span.End()
-	span.SetAttributes(attribute.String("cs3.userid", userID), attribute.String("cs3.spaceid", spaceID))
+	span.SetAttributes(attribute.String("cs3.userid", userID), attribute.String("cs3.spaceid", spaceID), attribute.Int("cs3.sharecount", len(shareIDs)))
 
-	err := c.retryPersist(ctx, userID, spaceID, func() error {
-		c.initializeIfNeeded(userID, spaceID)
-
-		rss, _ := c.ReceivedSpaces.Load(userID)
-		receivedSpace := rss.Spaces[spaceID]
-		if receivedSpace.States == nil {
-			receivedSpace.States = map[string]*State{}
+	// When a share is not in memory, sync first. A cold or stale cache does
+	// not show if the share is in received.json. When all shares are in
+	// memory, the CAS write in persist detects stale state.
+	for _, shareID := range shareIDs {
+		if !c.has(userID, spaceID, shareID) {
+			if err := c.syncWithRetry(ctx, userID); err != nil {
+				span.RecordError(err)
+				span.SetStatus(codes.Error, err.Error())
+				return err
+			}
+			break
 		}
-		delete(receivedSpace.States, shareID)
+	}
+
+	err = c.retryPersist(ctx, userID, spaceID, func() error {
+		rss, ok := c.ReceivedSpaces.Load(userID)
+		if !ok || rss.Spaces[spaceID] == nil {
+			return nil // nothing to remove, do not upload
+		}
+		receivedSpace := rss.Spaces[spaceID]
+		removed := false
+		for _, shareID := range shareIDs {
+			if _, ok := receivedSpace.States[shareID]; ok {
+				delete(receivedSpace.States, shareID)
+				removed = true
+			}
+		}
+		if !removed {
+			return nil // nothing to remove, do not upload
+		}
 		if len(receivedSpace.States) == 0 {
 			delete(rss.Spaces, spaceID)
 		}
 
-		return c.persist(ctx, userID)
+		err := c.persist(ctx, userID)
+		// Without the shares in memory, the next attempt finds nothing to
+		// remove, does not upload and reports success.
+		c.dropOnFailedUpload(err, userID)
+		return err
 	})
 	if err != nil {
 		span.RecordError(err)
@@ -198,10 +249,13 @@ func (c *Cache) List(ctx context.Context, userID string) (map[string]*Space, err
 	defer span.End()
 	span.SetAttributes(attribute.String("cs3.userid", userID))
 
-	unlock := c.lockUser(userID)
+	unlock, err := c.lockUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	defer unlock()
 
-	err := c.syncWithRetry(ctx, userID)
+	err = c.syncWithRetry(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -350,13 +404,9 @@ func (c *Cache) doSync(ctx context.Context, userID string, resetOnNotFound bool)
 	case nil:
 		span.AddEvent("updating local cache")
 	case errtypes.NotFound:
-		if reset, trashed := cas.DecideNotFoundReset(ctx, c.storage, jsonPath, resetOnNotFound, rss.etag != "", log); !reset {
+		if !cas.DecideNotFoundReset(resetOnNotFound, rss.etag != "") {
 			span.SetStatus(codes.Error, err.Error())
-			if trashed {
-				log.Error().Err(err).Msg("lost update: backing file was recently trashed")
-			} else {
-				log.Error().Err(err).Msg("lost update: backing file disappeared mid-retry")
-			}
+			log.Error().Err(err).Msg("lost update: backing file disappeared mid-retry")
 			return err
 		}
 		c.ReceivedSpaces.Store(userID, &Spaces{Spaces: map[string]*Space{}})
@@ -438,6 +488,16 @@ func (c *Cache) persist(ctx context.Context, userID string) error {
 
 func userJSONPath(userID string) string {
 	return filepath.Join("/users", userID, "received.json")
+}
+
+// has reports if the in-memory state has the share. The caller must hold the user lock.
+func (c *Cache) has(userID, spaceID, shareID string) bool {
+	rss, ok := c.ReceivedSpaces.Load(userID)
+	if !ok || rss.Spaces[spaceID] == nil {
+		return false
+	}
+	_, ok = rss.Spaces[spaceID].States[shareID]
+	return ok
 }
 
 func (c *Cache) initializeIfNeeded(userID, spaceID string) {

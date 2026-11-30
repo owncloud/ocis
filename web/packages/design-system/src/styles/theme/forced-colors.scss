@@ -1,0 +1,151 @@
+// Forced colors mode (e.g. custom browser colors, Windows contrast themes).
+// The browser replaces text, background and border colors with the user's
+// colors, but leaves SVG fills and background images untouched. Map those to
+// system colors so they follow the user's color settings.
+@media (forced-colors: active) {
+  // Icons: skip `fill="none"` helper paths, otherwise they render as squares.
+  .oc-icon svg,
+  .oc-icon svg *:not([fill='none']) {
+    fill: CanvasText !important;
+  }
+
+  a .oc-icon svg,
+  a .oc-icon svg *:not([fill='none']) {
+    fill: LinkText !important;
+  }
+
+  button .oc-icon svg,
+  button .oc-icon svg *:not([fill='none']),
+  .vs__clear,
+  .vs__open-indicator,
+  .vs__deselect {
+    fill: ButtonText !important;
+  }
+
+  button:disabled .oc-icon svg,
+  button:disabled .oc-icon svg *:not([fill='none']) {
+    fill: GrayText !important;
+  }
+
+  // Masked icons are drawn via background-color, which forced colors resets.
+  .oc-remote-icon {
+    forced-color-adjust: none;
+    background-color: CanvasText !important;
+  }
+
+  button .oc-remote-icon {
+    background-color: ButtonText !important;
+  }
+
+  // Logos are images and keep their colors, so keep the brand background they
+  // are designed for (e.g. a white logo would vanish on a light background).
+  // The gradient is needed for Firefox, which still forces the background color
+  // inside visited links (the topbar logo links to "/").
+  .oc-logo-image img,
+  .oc-login-logo {
+    forced-color-adjust: none;
+    background-color: var(--oc-color-swatch-brand-default);
+    background-image: linear-gradient(
+      var(--oc-color-swatch-brand-default),
+      var(--oc-color-swatch-brand-default)
+    );
+  }
+
+  // Let the browser draw native controls in the user's colors.
+  .oc-checkbox,
+  .oc-radio {
+    appearance: auto !important;
+  }
+
+  // States that are only indicated by background color.
+  .oc-sidebar-nav-item-link.active,
+  .oc-table-highlighted,
+  [aria-pressed='true'] {
+    outline: 2px solid Highlight !important;
+    outline-offset: -2px;
+  }
+
+  // Dropdowns and tooltips are separated from the page by a box shadow only,
+  // which forced colors removes.
+  .oc-drop,
+  .oc-notification-message,
+  .tippy-box:not([data-theme~='none']) {
+    border: 1px solid CanvasText;
+  }
+
+  // Filled buttons lose their fill, give them their visible shape back.
+  .oc-button[class*='-filled'] {
+    border: 1px solid ButtonText !important;
+  }
+
+  // Hovered/focused dropdown entries are only indicated by a background color.
+  li.oc-menu-item-hover a:is(:hover, :focus-visible):not([disabled]),
+  li.oc-menu-item-hover .item-has-switch:is(:hover, :focus-visible),
+  li.oc-menu-item-hover button:not([role='switch']):is(:hover, :focus-visible):not([disabled]),
+  .vs__dropdown-option--highlight,
+  .tippy-box.tippy-box
+    li
+    > :is(a, button:not([role='switch'])):is(:hover, :focus-visible):not([disabled]) {
+    forced-color-adjust: none;
+    background-color: Highlight !important;
+    color: HighlightText !important;
+    outline: 2px solid Highlight;
+
+    * {
+      color: HighlightText !important;
+    }
+
+    .oc-icon svg,
+    .oc-icon svg *:not([fill='none']) {
+      fill: HighlightText !important;
+    }
+  }
+
+  // Needs to beat the hover text color of the drop menu items.
+  .tippy-box[data-theme]
+    li.oc-menu-item-hover.oc-menu-item-hover
+    :is(a, .item-has-switch, button):is(:hover, :focus-visible)
+    span {
+    color: HighlightText !important;
+  }
+
+  // Current app in the app switcher is only indicated by a background color.
+  .applications-list .router-link-active {
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+  }
+
+  .vs__dropdown-option--selected:not(.vs__dropdown-option--highlight) {
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+  }
+
+  .oc-switch-btn {
+    border-color: ButtonText !important;
+
+    &::before {
+      forced-color-adjust: none;
+      background-color: ButtonText !important;
+    }
+
+    &[aria-checked='true'] {
+      forced-color-adjust: none;
+      background-color: Highlight !important;
+
+      &::before {
+        background-color: HighlightText !important;
+      }
+    }
+  }
+
+  .oc-progress {
+    border: 1px solid CanvasText;
+  }
+
+  .oc-progress-current,
+  .oc-progress-indeterminate-first,
+  .oc-progress-indeterminate-second {
+    forced-color-adjust: none;
+    background-color: Highlight !important;
+  }
+}

@@ -4,17 +4,22 @@
     <div
       v-if="viewModes.length > 1"
       class="viewmode-switch-buttons oc-button-group oc-visible@s oc-mr-s"
+      role="radiogroup"
+      :aria-label="viewModeGroupLabel"
     >
       <oc-button
-        v-for="viewMode in viewModes"
+        v-for="(viewMode, index) in viewModes"
         :key="viewMode.name"
         v-oc-tooltip="$gettext(viewMode.label)"
         :class="viewMode.name"
         :appearance="viewModeCurrent === viewMode.name ? 'filled' : 'outline'"
         :aria-label="$gettext(viewMode.label)"
-        :aria-pressed="viewModeCurrent === viewMode.name"
+        role="radio"
+        :aria-checked="viewModeCurrent === viewMode.name ? 'true' : 'false'"
+        :tabindex="index === checkedViewModeIndex ? 0 : -1"
         variation="primary"
         @click="setViewMode(viewMode)"
+        @keydown="onViewModeKeydown($event, index)"
       >
         <oc-icon
           :name="viewMode.icon.name"
@@ -249,6 +254,47 @@ watch(
 const viewSizeMax = useViewSizeMax()
 const viewModeCurrent = viewModeQuery
 const viewSizeCurrent = viewSizeQuery
+
+const viewModeGroupLabel = $gettext('View mode')
+
+// Only the checked radio is part of the tab sequence (roving tabindex).
+const checkedViewModeIndex = computed(() => {
+  const index = viewModes.findIndex(({ name }) => name === unref(viewModeCurrent))
+  return index === -1 ? 0 : index
+})
+
+const onViewModeKeydown = (event: KeyboardEvent, index: number) => {
+  let nextIndex: number
+  switch (event.key) {
+    case 'ArrowRight':
+    case 'ArrowDown':
+      nextIndex = (index + 1) % viewModes.length
+      break
+    case 'ArrowLeft':
+    case 'ArrowUp':
+      nextIndex = (index - 1 + viewModes.length) % viewModes.length
+      break
+    case 'Home':
+      nextIndex = 0
+      break
+    case 'End':
+      nextIndex = viewModes.length - 1
+      break
+    case ' ':
+    case 'Enter':
+      event.preventDefault()
+      setViewMode(viewModes[index])
+      return
+    default:
+      return
+  }
+  event.preventDefault()
+  setViewMode(viewModes[nextIndex])
+  const radios = (event.currentTarget as HTMLElement)
+    .closest('[role="radiogroup"]')
+    ?.querySelectorAll<HTMLElement>('[role="radio"]')
+  radios?.[nextIndex]?.focus()
+}
 const itemsPerPageCurrent = itemsPerPageQuery
 
 const viewOptionsButtonLabel = $gettext('Display customization options of the files list')
