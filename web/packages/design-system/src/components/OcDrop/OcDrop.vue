@@ -129,7 +129,13 @@ const getTabbableItems = () =>
   ).filter((el) => el.getClientRects().length > 0)
 
 const onTriggerKeydownPanel = (e: KeyboardEvent) => {
-  if (e.key === 'Tab' && !e.shiftKey) {
+  if (e.key === 'Tab' && e.shiftKey) {
+    // focus moves away from the trigger without ever entering the panel, so the
+    // focusout handler of the panel won't close it
+    hide()
+    return
+  }
+  if (e.key === 'Tab') {
     // move focus into the open panel instead of skipping it
     const first = getTabbableItems()[0]
     if (first) {

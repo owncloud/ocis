@@ -267,6 +267,13 @@ describe('OcDrop', () => {
         expect(document.activeElement.id).toBe('first')
         expect(tippy.state.isVisible).toBe(true)
       })
+      it('closes on Shift+Tab from the trigger and lets focus move back', async () => {
+        const { tippy, open, press } = mountDrop({ isPanel: true })
+        await open()
+        document.getElementById('trigger').focus()
+        expect(press('trigger', 'Tab', true).defaultPrevented).toBe(false)
+        expect(tippy.state.isVisible).toBe(false)
+      })
       it('lets Tab move through all controls, including inputs', async () => {
         const { tippy, open, press } = mountDrop({ isPanel: true })
         await open()
