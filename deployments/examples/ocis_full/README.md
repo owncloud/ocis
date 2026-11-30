@@ -70,3 +70,29 @@ It is reachable at `https://${OCIS_MCP_DOMAIN:-mcp.owncloud.test}` once enabled.
 - `OCIS_MCP_HTTP_SECRET` — a shared secret every MCP client must send as `Authorization: Bearer <secret>`. The container refuses to start without it.
 - `OCIS_MCP_APP_TOKEN_USER` / `OCIS_MCP_APP_TOKEN_VALUE` — an oCIS app token, created with `docker-compose exec ocis ocis auth-app create --user-name="admin" --expiration="8760h"`.
   **Note:** the `auth-app` service is not started by default — add `auth-app` to `START_ADDITIONAL_SERVICES` in `.env` first, or the command above will silently create an empty token.
+
+### Tracing with Grafana Tempo
+
+[Grafana Tempo](https://grafana.com/oss/tempo/) stores the traces of oCIS, and Grafana shows them. Use this setup only for tests and debugging. Grafana gives admin access with no login.
+
+To enable it, uncomment this variable in the `.env` file:
+- `TEMPO=:monitoring_tracing/tempo.yml`
+
+The file sets the tracing settings of oCIS. It sends the traces to `tempo:4317`, also when `MONITORING` is enabled. oCIS waits only 1 second for the trace endpoint at the start, so the file starts Tempo before oCIS.
+
+Open Grafana at `http://localhost:3000`, then select **Explore** and the **Tempo** data source. 
+
+Lost spans under load: the OpenTelemetry SDK keeps at most 2048 spans in its queue, and it drops new spans when the queue is full. It does not log this. For a load test, raise the limit in the environment of oCIS, for example `OTEL_BSP_MAX_QUEUE_SIZE=65536`. Otherwise the counts from the traces are too low.
+
+Large traces: Tempo drops the spans of a trace that is larger than 5 MB. This is the default limit. A trace of a load test can have 6 to 25 MB. The file `config/tempo/tempo.yaml` sets the limit to 100 MB (`overrides.defaults.global.max_bytes_per_trace`). It also raises the ingestion rate limit, the limit for live traces, the gRPC message sizes and the timeout of a trace lookup. Tempo needs more memory for these traces. Give the Docker host at least 2 to 4 GB for the Tempo container. Traces that Tempo cut before you changed the limits stay cut. When a limit is hit, Tempo logs `TRACE_TOO_LARGE` or `RATE_LIMITED`. Check the log with `docker logs <tempo container>`.
+
+The ports of Tempo (`4317` for OTLP gRPC and `3200` for the HTTP API) and of Grafana (`3000`) are open only on `127.0.0.1`. You can change them with `TEMPO_OTLP_GRPC_PORT`, `TEMPO_HTTP_PORT` and `GRAFANA_PORT`.
+
+To trace an oCIS binary that runs on the host, enable `TEMPO` in the `.env` file. Then start only Tempo and Grafana:
+
+```bash
+docker compose up -d tempo grafana
+OCIS_TRACING_ENABLED=true OCIS_TRACING_TYPE=otlp OCIS_TRACING_ENDPOINT=localhost:4317 ocis server
+```
+
+The traces stay in the `tempo-data` volume. Remove the volume to delete them.
