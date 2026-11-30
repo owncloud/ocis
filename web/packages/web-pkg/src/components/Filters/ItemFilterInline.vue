@@ -4,6 +4,7 @@
       role="radiogroup"
       class="item-inline-filter oc-flex-inline"
       :class="`item-inline-filter-${filterName}`"
+      :aria-label="filterLabel || null"
     >
       <oc-button
         v-for="(option, index) in filterOptions"
@@ -12,9 +13,11 @@
         role="radio"
         class="item-inline-filter-option"
         :class="{ 'item-inline-filter-option-selected': activeOption === option.name }"
-        :aria-checked="activeOption === option.name"
+        :aria-checked="activeOption === option.name ? 'true' : 'false'"
+        :tabindex="index === activeOptionIndex ? 0 : -1"
         appearance="raw"
         @click="toggleFilter(option)"
+        @keydown="onOptionKeydown($event, index)"
       >
         <span class="oc-text-truncate item-inline-filter-option-label" v-text="option.label" />
       </oc-button>
@@ -23,7 +26,7 @@
 </template>
 
 <script lang="ts" setup>
-import { onMounted, ref, unref } from 'vue'
+import { computed, onMounted, ref, unref } from 'vue'
 import omit from 'lodash-es/omit'
 import { useRoute, useRouteQuery, useRouter, queryItemAsString } from '../../composables'
 import { InlineFilterOption } from './types'
@@ -31,11 +34,12 @@ import { InlineFilterOption } from './types'
 interface Props {
   filterName: string
   filterOptions: InlineFilterOption[]
+  filterLabel?: string
 }
 interface Emits {
   (e: 'toggleFilter', value: InlineFilterOption): void
 }
-const { filterName, filterOptions } = defineProps<Props>()
+const { filterName, filterOptions, filterLabel = '' } = defineProps<Props>()
 const emit = defineEmits<Emits>()
 const router = useRouter()
 const currentRoute = useRoute()
@@ -56,6 +60,45 @@ const toggleFilter = async (option: InlineFilterOption) => {
   activeOption.value = option.name
   await setRouteQuery(option.name)
   emit('toggleFilter', option)
+}
+
+// Only the checked radio is part of the tab sequence (roving tabindex).
+const activeOptionIndex = computed(() => {
+  const index = filterOptions.findIndex(({ name }) => name === unref(activeOption))
+  return index === -1 ? 0 : index
+})
+
+const onOptionKeydown = (event: KeyboardEvent, index: number) => {
+  let nextIndex: number
+  switch (event.key) {
+    case 'ArrowRight':
+    case 'ArrowDown':
+      nextIndex = (index + 1) % filterOptions.length
+      break
+    case 'ArrowLeft':
+    case 'ArrowUp':
+      nextIndex = (index - 1 + filterOptions.length) % filterOptions.length
+      break
+    case 'Home':
+      nextIndex = 0
+      break
+    case 'End':
+      nextIndex = filterOptions.length - 1
+      break
+    case ' ':
+    case 'Enter':
+      event.preventDefault()
+      toggleFilter(filterOptions[index])
+      return
+    default:
+      return
+  }
+  event.preventDefault()
+  toggleFilter(filterOptions[nextIndex])
+  const radios = (event.currentTarget as HTMLElement)
+    .closest('[role="radiogroup"]')
+    ?.querySelectorAll<HTMLElement>('[role="radio"]')
+  radios?.[nextIndex]?.focus()
 }
 
 onMounted(() => {

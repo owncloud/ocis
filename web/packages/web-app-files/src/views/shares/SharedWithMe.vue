@@ -22,6 +22,7 @@
             <item-filter-inline
               class="share-visibility-filter"
               filter-name="share-visibility"
+              :filter-label="$gettext('Share visibility')"
               :filter-options="visibilityOptions"
               @toggle-filter="setAreHiddenFilesShown"
             />
