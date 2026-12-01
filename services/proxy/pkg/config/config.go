@@ -107,6 +107,9 @@ type PoliciesMiddleware struct {
 const (
 	AccessTokenVerificationNone = "none"
 	AccessTokenVerificationJWT  = "jwt"
+
+	// AccessTokenVerifyAudAny accepts access tokens issued to any client, which disables the audience check
+	AccessTokenVerifyAudAny = "*"
 	// tdb:
 	// AccessTokenVerificationIntrospect = "introspect"
 )
@@ -121,7 +124,7 @@ type OIDC struct {
 	UserinfoCache           *Cache   `mask:"struct" yaml:"user_info_cache"`
 	JWKS                    JWKS     `yaml:"jwks"`
 	RewriteWellKnown        bool     `yaml:"rewrite_well_known" env:"PROXY_OIDC_REWRITE_WELLKNOWN" desc:"Enables rewriting the /.well-known/openid-configuration to the configured OIDC issuer. Needed by the Desktop Client, Android Client and iOS Client to discover the OIDC provider." introductionVersion:"pre5.0"`
-	AccessTokenVerifyAud    []string `yaml:"access_token_verify_aud" env:"PROXY_OIDC_ACCESS_TOKEN_VERIFY_AUD" desc:"A list of accepted audiences for OIDC access tokens, usually the OIDC client IDs used to access ownCloud (for example the web and desktop client IDs). When set, a JWT access token is only accepted if one of these values is present in its 'aud' claim or matches its 'azp' claim. This prevents tokens issued for other applications of a shared IDP from being accepted. When set via the environment variable, use a comma-separated list. Has no effect when 'PROXY_OIDC_ACCESS_TOKEN_VERIFY_METHOD' is set to 'none'. Leave empty to disable the check (default)." introductionVersion:"8.2.0"`
+	AccessTokenVerifyAud    []string `yaml:"access_token_verify_aud" env:"PROXY_OIDC_ACCESS_TOKEN_VERIFY_AUD" desc:"A list of accepted audiences for OIDC access tokens, usually the OIDC client IDs used to access ownCloud (for example the web and desktop client IDs). When set, a JWT access token is only accepted if one of these values is present in its 'aud' claim or matches its 'azp' claim. This prevents tokens issued for other applications of a shared IDP from being accepted. When set via the environment variable, use a comma-separated list. Has no effect when 'PROXY_OIDC_ACCESS_TOKEN_VERIFY_METHOD' is set to 'none'. When oCIS uses the built-in IDP and this is not set, the client IDs that are registered at the built-in IDP by default are accepted (the web, desktop, Android and iOS clients); set it when other clients are registered there. With an external IDP, leave it empty only to accept tokens issued to any client of that IDP. Set it to '*' to disable the check." introductionVersion:"8.2.0"`
 }
 
 type JWKS struct {

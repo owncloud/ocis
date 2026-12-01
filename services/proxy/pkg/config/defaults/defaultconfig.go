@@ -4,12 +4,14 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/config/defaults"
 	"github.com/owncloud/ocis/v2/ocis-pkg/shared"
 	"github.com/owncloud/ocis/v2/ocis-pkg/structs"
+	idpdefaults "github.com/owncloud/ocis/v2/services/idp/pkg/config/defaults"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/config"
 )
 
@@ -362,6 +364,8 @@ func EnsureDefaults(cfg *config.Config) {
 
 // Sanitize sanitizes the configuration
 func Sanitize(cfg *config.Config) {
+	cfg.OIDC.AccessTokenVerifyAud = accessTokenVerifyAudiences(cfg)
+
 	if cfg.Policies == nil {
 		cfg.Policies = mergePolicies(DefaultPolicies(), cfg.AdditionalPolicies)
 	}
@@ -385,6 +389,38 @@ func Sanitize(cfg *config.Config) {
 			cfg.CSPConfigFileLocation = defaultCSPConfigFilePath
 		}
 	}
+}
+
+// accessTokenVerifyAudiences returns the audiences that access tokens are checked against, an
+// empty list disables the check. A configured list is kept, "*" disables the check. Without a list,
+// the clients that are registered at the built-in IDP by default are accepted when oCIS uses the
+// built-in IDP: it issues tokens to any client that redirects to the oCIS URL, registered or not.
+// The audience of tokens of an external IDP isn't checked then, the proxy warns about that.
+func accessTokenVerifyAudiences(cfg *config.Config) []string {
+	switch {
+	case slices.Contains(cfg.OIDC.AccessTokenVerifyAud, config.AccessTokenVerifyAudAny):
+		return nil
+	case len(cfg.OIDC.AccessTokenVerifyAud) > 0:
+		return cfg.OIDC.AccessTokenVerifyAud
+	case usesBuiltinIDP(cfg):
+		clients := idpdefaults.DefaultClients()
+		ids := make([]string, 0, len(clients))
+		for _, client := range clients {
+			ids = append(ids, client.ID)
+		}
+		return ids
+	default:
+		return nil
+	}
+}
+
+// usesBuiltinIDP tells whether the issuer of the access tokens is the built-in IDP, its issuer is
+// the oCIS URL. The issuer of an external IDP is set with OCIS_OIDC_ISSUER or PROXY_OIDC_ISSUER.
+func usesBuiltinIDP(cfg *config.Config) bool {
+	if cfg.Commons == nil || cfg.Commons.OcisURL == "" {
+		return false
+	}
+	return strings.TrimSuffix(cfg.OIDC.Issuer, "/") == strings.TrimSuffix(cfg.Commons.OcisURL, "/")
 }
 
 func mergePolicies(policies []config.Policy, additionalPolicies []config.Policy) []config.Policy {

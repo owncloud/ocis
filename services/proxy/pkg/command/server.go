@@ -46,6 +46,16 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+// warnIfAudienceIsNotChecked warns when access tokens are accepted whatever client they were issued
+// to, e.g. tokens of other applications that use the same external IDP.
+func warnIfAudienceIsNotChecked(cfg *config.Config, logger log.Logger) {
+	if cfg.OIDC.AccessTokenVerifyMethod != config.AccessTokenVerificationJWT || len(cfg.OIDC.AccessTokenVerifyAud) > 0 {
+		return
+	}
+	logger.Warn().Str("issuer", cfg.OIDC.Issuer).
+		Msg("The audience of access tokens is not checked, tokens that the IDP issued to any of its clients are accepted. Set PROXY_OIDC_ACCESS_TOKEN_VERIFY_AUD to the client IDs used to access oCIS.")
+}
+
 // Server is the entrypoint for the server command.
 func Server(cfg *config.Config) *cli.Command {
 	return &cli.Command{
@@ -57,6 +67,7 @@ func Server(cfg *config.Config) *cli.Command {
 		},
 		Action: func(c *cli.Context) error {
 			logger := logging.Configure(cfg.Service.Name, cfg.Log)
+			warnIfAudienceIsNotChecked(cfg, logger)
 			traceProvider, err := tracing.GetServiceTraceProvider(cfg.Tracing, cfg.Service.Name)
 			if err != nil {
 				return err
