@@ -37,6 +37,52 @@ describe('ItemFilterInline', () => {
     await wrapper.find(selectors.filterOption).trigger('click')
     expect(wrapper.emitted('toggleFilter').length).toBeGreaterThan(0)
   })
+  describe('radio group', () => {
+    const threeOptions = [
+      mock<InlineFilterOption>({ name: 'filter1', label: 'filter1' }),
+      mock<InlineFilterOption>({ name: 'filter2', label: 'filter2' }),
+      mock<InlineFilterOption>({ name: 'filter3', label: 'filter3' })
+    ]
+    const getOptions = (wrapper: ReturnType<typeof getWrapper>['wrapper']) =>
+      wrapper.findAll(selectors.filterOption)
+
+    it('sets the group label if given', () => {
+      const { wrapper } = getWrapper({ props: { filterOptions, filterLabel: 'Visibility' } })
+      expect(wrapper.find('[role="radiogroup"]').attributes('aria-label')).toBe('Visibility')
+    })
+    it('makes only the checked option focusable', () => {
+      const { wrapper } = getWrapper({ props: { filterOptions: threeOptions } })
+      const options = getOptions(wrapper)
+      expect(options.map((o) => o.attributes('aria-checked'))).toEqual(['true', 'false', 'false'])
+      expect(options.map((o) => o.attributes('tabindex'))).toEqual(['0', '-1', '-1'])
+    })
+    it.each([
+      { key: 'ArrowRight', from: 0, to: 1 },
+      { key: 'ArrowDown', from: 0, to: 1 },
+      { key: 'ArrowRight', from: 2, to: 0 },
+      { key: 'ArrowLeft', from: 0, to: 2 },
+      { key: 'ArrowUp', from: 1, to: 0 },
+      { key: 'Home', from: 2, to: 0 },
+      { key: 'End', from: 0, to: 2 }
+    ])('selects the next option on $key (from $from to $to)', async ({ key, from, to }) => {
+      const { wrapper } = getWrapper({ props: { filterOptions: threeOptions } })
+      await getOptions(wrapper)[from].trigger('keydown', { key })
+      const options = getOptions(wrapper)
+      expect(options[to].attributes('aria-checked')).toBe('true')
+      expect(options[to].attributes('tabindex')).toBe('0')
+      expect(wrapper.emitted('toggleFilter').at(-1)).toEqual([threeOptions[to]])
+    })
+    it.each([' ', 'Enter'])('selects the focused option on "%s"', async (key) => {
+      const { wrapper } = getWrapper({ props: { filterOptions: threeOptions } })
+      await getOptions(wrapper)[2].trigger('keydown', { key })
+      expect(getOptions(wrapper)[2].attributes('aria-checked')).toBe('true')
+    })
+    it('ignores other keys', async () => {
+      const { wrapper } = getWrapper({ props: { filterOptions: threeOptions } })
+      await getOptions(wrapper)[0].trigger('keydown', { key: 'a' })
+      expect(wrapper.emitted('toggleFilter')).toBeUndefined()
+    })
+  })
   describe('route query', () => {
     it('sets the active option as query param', async () => {
       const { wrapper, mocks } = getWrapper({ props: { filterOptions } })
