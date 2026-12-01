@@ -69,6 +69,13 @@
    ENABLE_EMAIL=true make prepare-charts
    ```
 
+   To prepare charts manually for the Web E2E `part-3` suite, enable its
+   additional sharing roles:
+
+   ```bash
+   ENABLE_ADDITIONAL_ROLES=true make prepare-charts
+   ```
+
 4. Deploy oCIS
 
    ```bash
