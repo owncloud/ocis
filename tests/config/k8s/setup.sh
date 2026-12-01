@@ -72,6 +72,10 @@ if [[ "$ENABLE_MFA" == "true" ]]; then
     sed -i '/^  mfa:/{n;s|enabled: false|enabled: true|;}' $CFG_DIR/values.yaml
 fi
 
+if [[ "$ENABLE_MFA" == "true" || "$ENABLE_VAULT" == "true" ]]; then
+    sed -i "s|webClientScope: 'openid profile email'|webClientScope: 'openid profile email acr'|" $CFG_DIR/values.yaml
+fi
+
 if [[ "$ENABLE_WOPI" == "true" ]]; then
     sed -i '/appsIntegration:/{n;s|false|true|}' $CFG_DIR/values.yaml
     # patch collaboration service
