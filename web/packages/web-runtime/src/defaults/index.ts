@@ -1,7 +1,7 @@
-import merge from 'lodash-es/merge'
 import App from '../App.vue'
 import TokenRenewal from '../pages/tokenRenewal.vue'
 import missingOrInvalidConfigPage from '../pages/missingOrInvalidConfig.vue'
+import { mergeTranslations } from '../helpers/language'
 
 export * from './languages'
 
@@ -15,7 +15,7 @@ export const loadTranslations = async () => {
   const { coreTranslations, clientTranslations, pkgTranslations, odsTranslations } =
     await import('./json')
 
-  return merge({}, coreTranslations, clientTranslations, pkgTranslations, odsTranslations)
+  return mergeTranslations(coreTranslations, clientTranslations, pkgTranslations, odsTranslations)
 }
 
 export const loadDesignSystem = async () => {
