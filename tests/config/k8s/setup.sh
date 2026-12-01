@@ -64,7 +64,7 @@ if [[ "$ENABLE_TIKA" == "true" ]]; then
     sed -i 's|type: basic|type: tika|' $CFG_DIR/values.yaml
 fi
 
-if [[ "$ENABLE_KEYCLOAK" == "true" ]]; then
+if [[ "$ENABLE_KEYCLOAK" == "true" || "$ENABLE_MFA" == "true" ]]; then
     sed -i '/^  keycloak:/{n;s|enabled: false|enabled: true|;}' $CFG_DIR/values.yaml
 fi
 
@@ -122,7 +122,7 @@ if [[ "$ENABLE_AUTH_APP" == "true" ]]; then
     sed -i '/authapp:/{n;s|false|true|}' $CFG_DIR/values.yaml
 fi
 
-if [[ "$ENABLE_KEYCLOAK" == "true" || "$ENABLE_VAULT" == "true" ]]; then
+if [[ "$ENABLE_KEYCLOAK" == "true" || "$ENABLE_MFA" == "true" || "$ENABLE_VAULT" == "true" ]]; then
     sed -i "/defaultSrc:/i\\        - 'https://keycloak:8443/'" $CFG_DIR/values.yaml
     sed -i "/imgSrc:/i\\        - 'https://keycloak:8443/'" $CFG_DIR/values.yaml
 fi
