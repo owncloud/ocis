@@ -107,7 +107,6 @@ type CS3 struct {
 	dataGatewayClient *http.Client
 }
 
-
 // NewCS3 returns a new CS3 instance. Use an authenticated context and be sure to define SpaceRoot manually.
 func NewCS3(gwAddr, providerAddr string) (s *CS3) {
 	return &CS3{

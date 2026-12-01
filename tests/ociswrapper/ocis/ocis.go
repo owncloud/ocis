@@ -170,7 +170,55 @@ func WaitForConnection() (bool, string) {
 				}
 			}
 
+			// After all /readyz checks pass, verify the proxy's service discovery
+			// has registered the settings service. Without this, the first test
+			// step that calls POST /api/v0/settings/values-list may hit the proxy
+			// before it has a valid route and get a 502. See PR #13607.
+			if !waitSettingsProxyRoute() {
+				return false, "Timeout waiting for proxy to route settings service"
+			}
+
 			return true, "oCIS server is up and running"
+		}
+	}
+}
+
+// waitSettingsProxyRoute verifies that the proxy has the settings service in its
+// registry. The /readyz endpoint on the settings debug port returning 200 is not
+// enough — there is a window where the service has not yet registered itself with
+// the proxy's service discovery, causing POST /api/v0/settings/values-list to
+// return 502 "unsupported protocol scheme". We probe through the proxy until we
+// receive any response other than 502.
+func waitSettingsProxyRoute() bool {
+	url := config.Get("url") + "/api/v0/settings/values-list"
+	timeout := time.After(30 * time.Second)
+	transport := &http.Transport{
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+	}
+	client := http.Client{Timeout: 2 * time.Second, Transport: transport}
+
+	for {
+		select {
+		case <-timeout:
+			log.Println("Timeout waiting for proxy to route settings service")
+			return false
+		default:
+			req, err := http.NewRequest("POST", url, nil)
+			if err != nil {
+				time.Sleep(500 * time.Millisecond)
+				continue
+			}
+			res, err := client.Do(req)
+			if err == nil {
+				statusCode := res.StatusCode
+				res.Body.Close()
+				// 502 means the proxy has no route to the settings service yet
+				if statusCode != http.StatusBadGateway {
+					log.Println("settings service is reachable through the proxy")
+					return true
+				}
+			}
+			time.Sleep(500 * time.Millisecond)
 		}
 	}
 }

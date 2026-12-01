@@ -48,7 +48,6 @@ import {
 import { authService } from '../services/auth'
 import { init as sentryInit } from '@sentry/vue'
 import { v4 as uuidV4 } from 'uuid'
-import { merge } from 'lodash-es'
 import { MESSAGE_TYPE } from '@ownclouders/web-client/sse'
 import { getQueryParam } from '../helpers/url'
 import PQueue from 'p-queue'
@@ -78,7 +77,7 @@ import {
   refreshStaleProcessingResources,
   SseEventWrapperOptions
 } from './sse'
-import { loadAppTranslations } from '../helpers/language'
+import { loadAppTranslations, mergeTranslations } from '../helpers/language'
 import { PASSWORD_PROTECTED_FOLDER_VIEW_QUERY, urlJoin } from '@ownclouders/web-client'
 import { supportedLanguages } from '../defaults'
 
@@ -414,7 +413,7 @@ export const announceTranslations = ({
   customTranslations?: Translations
   appsStore?: AppsStore
 }) => {
-  gettext.translations = merge(coreTranslations, customTranslations || {})
+  gettext.translations = mergeTranslations(coreTranslations, customTranslations)
 
   if (appsStore) {
     loadAppTranslations({

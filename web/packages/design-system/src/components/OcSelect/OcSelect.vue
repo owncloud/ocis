@@ -593,6 +593,12 @@ defineExpose({ focus })
     .vs__dropdown-toggle {
       border-color: var(--oc-color-swatch-passive-default);
     }
+
+    // a border color change alone is too subtle in some themes
+    .vs__dropdown-toggle {
+      outline: 2px solid var(--oc-color-swatch-primary-default);
+      outline-offset: 2px;
+    }
   }
 
   // override vue-select's default opacity for the search input while
