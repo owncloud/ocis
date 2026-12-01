@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -75,7 +77,7 @@ func RunChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
 			running = runningServices(ctx, dir)
 		}
 	}
-	return append(res, commonChecks(ctx, dir, s, running["traefik"])...)
+	return append(res, commonChecks(ctx, dir, s, running["traefik"] || (s.External() && running["ocis"]))...)
 }
 
 // binaryChecks are the checks for running without Docker.
@@ -92,7 +94,11 @@ func binaryChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
 	ours := false
 	if data, err := os.ReadFile(filepath.Join(dir, ".env")); err == nil {
 		if v, _ := ParseEnv(data).Get(installedKey); v != "" {
-			status, err := probe(ctx, localClient(s, s.HTTPSPort), s.URL()+"/status.php")
+			client, url := localClient(s, s.HTTPSPort), s.URL()+"/status.php"
+			if s.External() {
+				client, url = &http.Client{Timeout: 5 * time.Second}, fmt.Sprintf("http://127.0.0.1:%d/status.php", localOcisPort)
+			}
+			status, err := probe(ctx, client, url)
 			ours = err == nil && status == 200
 		}
 	}
@@ -105,13 +111,21 @@ func commonChecks(ctx context.Context, dir string, s *Settings, portsOurs bool) 
 	add := func(name, status, format string, args ...any) {
 		res = append(res, CheckResult{name, status, fmt.Sprintf(format, args...)})
 	}
-	for _, p := range s.publishedPorts() {
+	ports := s.publishedPorts()
+	listenHost := ""
+	if s.External() {
+		ports, listenHost = s.localPorts(), "127.0.0.1"
+	}
+	for _, p := range ports {
 		name := fmt.Sprintf("Port %d", p.port)
+		if s.External() {
+			name = fmt.Sprintf("Local port %d (%s)", p.port, p.name)
+		}
 		if portsOurs {
 			add(name, CheckOK, "used by this installation")
 			continue
 		}
-		l, err := net.Listen("tcp", fmt.Sprintf(":%d", p.port))
+		l, err := net.Listen("tcp", net.JoinHostPort(listenHost, strconv.Itoa(p.port)))
 		switch {
 		case err == nil:
 			l.Close()
@@ -123,9 +137,17 @@ func commonChecks(ctx context.Context, dir string, s *Settings, portsOurs bool) 
 		}
 	}
 
-	if s.TLS == TLSLetsEncrypt {
+	switch {
+	case s.External():
+		add("HTTPS", CheckOK, "handled by your web server; the installer writes an nginx configuration for it")
+		if !s.IsIP() {
+			if _, err := net.DefaultResolver.LookupHost(ctx, s.Domain); err != nil {
+				add("Domain "+s.Domain, CheckWarn, "does not resolve yet - your web server needs it to point to this computer")
+			}
+		}
+	case s.TLS == TLSLetsEncrypt:
 		res = append(res, checkDNS(ctx, s.Domain))
-	} else {
+	default:
 		add("HTTPS", CheckWarn, "self-signed certificate: browsers show a warning once, which is expected in a local network")
 	}
 

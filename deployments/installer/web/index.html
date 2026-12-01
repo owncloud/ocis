@@ -39,6 +39,9 @@
         <label class="choice"><input type="radio" name="access" value="local">
           <span><strong>Only in my home or office network</strong><br>
           <small>Uses a self-signed certificate. Browsers warn about it once – that is expected.</small></span></label>
+        <label class="choice"><input type="radio" name="access" value="proxy">
+          <span><strong>Through my own web server</strong> (nginx, Apache, Caddy …)<br>
+          <small>Your web server already handles HTTPS. oCIS only listens on this computer, and you get a ready-to-use nginx configuration.</small></span></label>
       </fieldset>
       <div data-show="access=internet">
         <label for="domain-internet">Domain name</label>
@@ -51,6 +54,16 @@
         <label for="domain-local">Address of this computer</label>
         <input id="domain-local" data-field="domain" autocomplete="off">
         <p class="hint">Others in your network open the cloud with this address. Detected: <code id="detected"></code></p>
+      </div>
+      <div data-show="access=proxy">
+        <div class="row">
+          <div><label for="domain-proxy">Public address (domain name)</label>
+            <input id="domain-proxy" data-field="domain" placeholder="cloud.example.com" autocomplete="off"></div>
+          <div class="narrow"><label for="proxyHttpsPort">HTTPS port</label>
+            <input id="proxyHttpsPort" type="number" min="1" max="65535" value="443"></div>
+        </div>
+        <p class="hint">The address people open, served by your web server with its own certificate.</p>
+        <label class="check"><input type="checkbox" name="externalSelfSigned"> <span>My web server uses a self-signed certificate</span></label>
       </div>
     </section>
 
@@ -96,7 +109,7 @@
 
     <section class="card" id="step-advanced">
       <h2>4. Technical details</h2>
-      <fieldset data-show="runtime=docker">
+      <fieldset data-show="runtime=docker access!=proxy">
         <legend>How should Traefik, the HTTPS proxy, be set up?</legend>
         <label class="choice"><input type="radio" name="proxy" value="file">
           <span><strong>Config file, no Docker socket</strong> (recommended)<br>
@@ -105,7 +118,7 @@
           <span><strong>Container labels with the Docker socket</strong><br>
           <small>Same as the oCIS examples. The proxy can control Docker on this server.</small></span></label>
       </fieldset>
-      <fieldset>
+      <fieldset data-show="access!=proxy">
         <legend>Ports</legend>
         <p class="hint">Keep the defaults unless another program already uses a port – the check below tells you.</p>
         <div class="row ports">
@@ -150,6 +163,11 @@
     </dl>
     <p id="res-selfsigned" class="hint" hidden>Your browser will warn about the certificate once – choose to continue.</p>
     <p id="res-keycloak" class="hint" hidden></p>
+    <div id="res-nginx" class="notes" hidden>
+      <h3>Next step: set up your web server</h3>
+      <p>oCIS runs, but your web server does not forward to it yet. The nginx configuration is in <code id="res-nginx-path"></code>. Follow the steps at the top of that file and reload nginx. Then run <code>ocis-installer apply</code> once more: it checks your web server and connects the office apps.</p>
+    </div>
+    <p id="res-nginx-ok" class="hint" hidden>Your web server already forwards to oCIS.</p>
     <ul id="res-notes" class="notes"></ul>
     <p class="hint">To change settings later, run the installer again. Settings are stored in <code id="res-dir"></code>.</p>
     <div class="actions"><button type="button" id="btn-finish">Finish and close the setup page</button></div>

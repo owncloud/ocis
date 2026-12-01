@@ -30,7 +30,7 @@ function setRadio(name, value) {
 
 function readForm() {
   const access = radio('access')
-  const domain = access === 'internet' ? $('#domain-internet').value : $('#domain-local').value
+  const domain = { internet: $('#domain-internet'), local: $('#domain-local'), proxy: $('#domain-proxy') }[access]?.value || ''
   const runtime = radio('runtime')
   const docker = runtime === 'docker'
   return {
@@ -53,7 +53,8 @@ function readForm() {
     proxy: radio('proxy'),
     // the HTTP port is fixed to 80 for Let's Encrypt
     httpPort: access === 'internet' ? 80 : parseInt(form.httpPort.value, 10) || 0,
-    httpsPort: parseInt(form.httpsPort.value, 10) || 0,
+    httpsPort: access === 'proxy' ? parseInt($('#proxyHttpsPort').value, 10) || 0 : parseInt(form.httpsPort.value, 10) || 0,
+    externalSelfSigned: access === 'proxy' && form.externalSelfSigned.checked,
     collaboraPort: parseInt(form.collaboraPort.value, 10) || 0,
     onlyofficePort: parseInt(form.onlyofficePort.value, 10) || 0,
     keycloakPort: parseInt(form.keycloakPort.value, 10) || 0,
@@ -64,12 +65,12 @@ function readForm() {
 function fillForm(f) {
   setRadio('runtime', f.runtime)
   setRadio('access', f.access)
-  if (f.access === 'internet') {
-    $('#domain-internet').value = f.domain
-    $('#domain-local').value = state.detectedAddress
-  } else {
-    $('#domain-local').value = f.domain || state.detectedAddress
-  }
+  $('#domain-local').value = state.detectedAddress
+  if (f.access === 'internet') $('#domain-internet').value = f.domain
+  else if (f.access === 'proxy') $('#domain-proxy').value = f.domain
+  else $('#domain-local').value = f.domain || state.detectedAddress
+  $('#proxyHttpsPort').value = f.httpsPort || 443
+  form.externalSelfSigned.checked = f.externalSelfSigned
   form.email.value = f.email
   setRadio('office', f.office)
   form.search.checked = f.search
@@ -94,20 +95,24 @@ function checkedFeature(name) {
   return form[name].checked
 }
 
-// show/hide blocks with data-show="name", "!name" or "name=value"
+// show/hide blocks with data-show: space-separated rules that must all hold,
+// each "name", "!name", "name=value" or "name!=value"
+function ruleHolds(rule) {
+  if (rule.includes('!=')) {
+    const [name, value] = rule.split('!=')
+    return radio(name) !== value
+  }
+  if (rule.includes('=')) {
+    const [name, value] = rule.split('=')
+    return radio(name) === value
+  }
+  if (rule.startsWith('!')) return !checkedFeature(rule.slice(1))
+  return checkedFeature(rule)
+}
+
 function updateVisibility() {
   document.querySelectorAll('[data-show]').forEach((el) => {
-    const rule = el.dataset.show
-    let visible
-    if (rule.includes('=')) {
-      const [name, value] = rule.split('=')
-      visible = radio(name) === value
-    } else if (rule.startsWith('!')) {
-      visible = !checkedFeature(rule.slice(1))
-    } else {
-      visible = checkedFeature(rule)
-    }
-    el.hidden = !visible
+    el.hidden = !el.dataset.show.split(' ').every(ruleHolds)
   })
 }
 
@@ -237,7 +242,12 @@ function showDone(data) {
   } else {
     pw.textContent = 'unchanged'
   }
-  $('#res-selfsigned').hidden = !r.selfSigned
+  $('#res-selfsigned').hidden = !r.selfSigned || !!r.nginxConfig
+  if (r.nginxConfig) {
+    $('#res-nginx-path').textContent = r.nginxConfig
+    $('#res-nginx').hidden = r.reachable
+    $('#res-nginx-ok').hidden = !r.reachable
+  }
   if (r.keycloakUrl) {
     const k = $('#res-keycloak')
     k.textContent = `Keycloak admin console: ${r.keycloakUrl} (user "admin", password KEYCLOAK_ADMIN_PASSWORD in .env).`

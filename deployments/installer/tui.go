@@ -214,18 +214,32 @@ func askAll(p *Prompter, inst *Installation, s *Settings, dockerMissing bool) er
 	}
 
 	fmt.Fprintln(w, "\n2. Access")
-	access := 1
-	if s.TLS == TLSLetsEncrypt {
-		access = 0
-	}
+	access := map[string]int{TLSLetsEncrypt: 0, TLSSelfSigned: 1, TLSExternal: 2}[s.TLS]
 	access, err = p.Choose("How will people reach your cloud?", []string{
 		"From the internet, with my own domain name (e.g. cloud.example.com)",
 		"Only in my home or office network",
+		"Through my own web server (nginx, Apache, Caddy ...) that already handles HTTPS",
 	}, access)
 	if err != nil {
 		return err
 	}
-	if access == 0 {
+	if access == 2 {
+		s.TLS = TLSExternal
+		fmt.Fprintln(w, "oCIS will only listen on this computer (127.0.0.1); your web server forwards to it.\nThe installer writes a ready-to-use nginx configuration.")
+		if s.Domain, err = p.Ask("Public address of your cloud (domain name)", s.Domain); err != nil {
+			return err
+		}
+		port, err := p.Ask("HTTPS port of your web server", strconv.Itoa(s.HTTPSPort))
+		if err != nil {
+			return err
+		}
+		if s.HTTPSPort, err = strconv.Atoi(port); err != nil {
+			s.HTTPSPort = 0 // reported by Validate
+		}
+		if s.ExternalSelfSigned, err = p.YesNo("Does your web server use a self-signed certificate?", s.ExternalSelfSigned); err != nil {
+			return err
+		}
+	} else if access == 0 {
 		s.TLS = TLSLetsEncrypt
 		def := s.Domain
 		if cur := (&Settings{Domain: def}); cur.IsIP() || !strings.Contains(def, ".") || strings.HasSuffix(def, ".localhost") {
@@ -337,10 +351,12 @@ func askMailAndRest(p *Prompter, inst *Installation, s *Settings, basic bool) er
 	}
 
 	fmt.Fprintln(w, "\n4. Technical details")
-	if err := askPorts(p, s); err != nil {
-		return err
+	if !s.External() { // the web server's ports were asked already
+		if err := askPorts(p, s); err != nil {
+			return err
+		}
 	}
-	if !basic {
+	if !basic && !s.External() {
 		modes := []string{ProxyFile, ProxyDocker}
 		m, err := p.Choose("How should Traefik (the HTTPS proxy) be set up?", []string{
 			"With a generated config file, no Docker socket access (recommended, safer)",
@@ -368,7 +384,10 @@ func printSummary(w io.Writer, s *Settings) {
 	}
 	office := map[string]string{OfficeNone: "no", OfficeCollabora: "Collabora Online", OfficeOnlyOffice: "OnlyOffice"}[s.Office]
 	cert := "Let's Encrypt"
-	if s.Insecure() {
+	switch {
+	case s.External():
+		cert = "your own web server (nginx configuration is generated)"
+	case s.Insecure():
 		cert = "self-signed"
 	}
 	mail := "no"
@@ -398,7 +417,7 @@ func printSummary(w io.Writer, s *Settings) {
 	if l := s.EditLink(); l != "" {
 		fmt.Fprintf(w, "  Account edit link:   %s\n", l)
 	}
-	if s.Runtime == RuntimeDocker {
+	if s.Runtime == RuntimeDocker && !s.External() {
 		fmt.Fprintf(w, "  Traefik routing:     %s\n", proxy)
 	}
 	fmt.Fprintf(w, "  Data folder:         %s\n", s.DataDir)
@@ -428,8 +447,17 @@ func PrintResult(w io.Writer, inst *Installation, r *Result) {
 	if r.KeycloakURL != "" {
 		fmt.Fprintf(w, "  Keycloak admin console: %s (user 'admin', password KEYCLOAK_ADMIN_PASSWORD in .env)\n", r.KeycloakURL)
 	}
-	if r.SelfSigned {
+	if r.SelfSigned && r.NginxConfig == "" {
 		fmt.Fprintln(w, "  Your browser will warn about the certificate once - choose to continue.")
+	}
+	if r.NginxConfig != "" {
+		if r.Reachable {
+			fmt.Fprintf(w, "  Your web server already forwards to oCIS. Its configuration for reference: %s\n", r.NginxConfig)
+		} else {
+			fmt.Fprintf(w, "\nNext step - set up your web server:\n  The nginx configuration is in %s\n", r.NginxConfig)
+			fmt.Fprintln(w, "  Follow the steps at the top of that file, then run 'ocis-installer apply' once more:")
+			fmt.Fprintln(w, "  it checks your web server and connects the office apps.")
+		}
 	}
 	for _, n := range r.Notes {
 		fmt.Fprintf(w, "  Note: %s\n", n)

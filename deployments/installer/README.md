@@ -14,6 +14,7 @@ background services.
 - [Requirements](#requirements)
 - [Get the installer](#get-the-installer)
 - [Install oCIS](#install-ocis)
+- [Behind your own web server (nginx …)](#behind-your-own-web-server)
 - [Without Docker](#without-docker)
 - [Commands](#commands)
 - [Stop, start and remove](#stop-start-and-remove)
@@ -41,7 +42,9 @@ For access **from the internet** you also need:
   the server is at home). Open 9980 (Collabora), 9981 (OnlyOffice) or 8443
   (Keycloak) too if you enable those features.
 
-For a **local network** only, none of this is needed.
+For a **local network** only, none of this is needed. If the server already
+runs **nginx** or another web server on ports 80 and 443, see
+[Behind your own web server](#behind-your-own-web-server).
 
 ## Get the installer
 
@@ -92,8 +95,9 @@ The wizard asks:
 
 1. **How to run**: with Docker (all features) or [without Docker](#without-docker)
    (basic). If Docker is not installed, "without Docker" is preselected.
-2. **Access**: from the internet with your own domain, or only in your home or
-   office network
+2. **Access**: from the internet with your own domain, only in your home or
+   office network, or [through your own web server](#behind-your-own-web-server)
+   such as nginx
 3. **Features**: see the table below
 4. **Technical details**: how Traefik is set up, which ports to use, and
    where your files are kept
@@ -164,6 +168,10 @@ question in the terminal). The address then includes the port, e.g.
 With Let's Encrypt, port 80 cannot be changed, because Let's Encrypt only
 checks the domain on port 80.
 
+If the ports are taken by **nginx** or another web server that should keep
+running, do not move oCIS to other ports: run it
+[behind that web server](#behind-your-own-web-server) instead.
+
 ### Try it on your own computer
 
 To try oCIS on your laptop or desktop:
@@ -196,11 +204,144 @@ Every answer can be given as a flag, e.g. for scripts:
 # on your own computer, next to something that already uses 80 and 443
 ./ocis-installer --yes --domain ocis.localhost --http-port 18080 --https-port 18443
 
+# behind the nginx that already runs on this server
+sudo ./ocis-installer --yes --web-server --domain cloud.example.com
+
 # without Docker (Linux needs sudo)
 sudo ./ocis-installer --yes --without-docker --domain cloud.example.com --letsencrypt
 ```
 
 Run `./ocis-installer --help` for all flags.
+
+## Behind your own web server
+
+If the server already runs nginx (or Apache, Caddy …) for other websites,
+nginx keeps ports 80 and 443 and its certificates, and oCIS runs behind it.
+Choose **Through my own web server** in the wizard, or use `--web-server`:
+
+```bash
+sudo ./ocis-installer --web-server              # wizard, with this option preselected
+sudo ./ocis-installer --yes --web-server --domain cloud.example.com --office collabora
+```
+
+This works with and without Docker. Running as root installs to `/opt/ocis`;
+the paths below assume that.
+
+### What the installer does
+
+1. Runs oCIS **without Traefik** and without its own certificates. Everything
+   listens only on this computer:
+
+   | Service | Local address | Public port on nginx |
+   |---|---|---|
+   | oCIS | `127.0.0.1:9200` | 443 (`HTTPS_PORT`) |
+   | Collabora | `127.0.0.1:19980` | 9980 (`COLLABORA_PORT`) |
+   | OnlyOffice | `127.0.0.1:19981` | 9981 (`ONLYOFFICE_PORT`) |
+   | Keycloak | `127.0.0.1:18080` | 8443 (`KEYCLOAK_PORT`) |
+
+2. Sets the public address (`OCIS_URL`) to `https://cloud.example.com`, so
+   logins and links are right.
+3. Writes **`/opt/ocis/nginx-ocis.conf`**, ready to use: one `server` block per
+   public port, with everything oCIS needs (see below).
+4. Checks whether `https://cloud.example.com` already reaches oCIS. If not,
+   the installation still succeeds and tells you to set up nginx next.
+
+### Set up nginx
+
+The same steps are at the top of `nginx-ocis.conf`, with your paths filled in:
+
+```bash
+# 1. certificate first - the configuration points to it
+sudo certbot certonly --nginx -d cloud.example.com
+# 2. add the configuration
+sudo cp /opt/ocis/nginx-ocis.conf /etc/nginx/conf.d/ocis.conf
+# 3. test and reload
+sudo nginx -t && sudo systemctl reload nginx
+# 4. check the result and connect the office apps
+sudo ./ocis-installer apply
+```
+
+Step 4 confirms that nginx forwards to oCIS and restarts the office connector,
+which looks up Collabora or OnlyOffice through nginx only when it starts.
+Without it, office documents fail to open with "Error contacting the
+requested application".
+
+If you have no certbot: `sudo apt install certbot python3-certbot-nginx`
+(Debian/Ubuntu). With certificates from somewhere else, change the
+`ssl_certificate` and `ssl_certificate_key` lines.
+
+### What the generated configuration contains
+
+Shortened, for `cloud.example.com`:
+
+```nginx
+map $http_upgrade $ocis_connection_upgrade {   # websockets
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name cloud.example.com;
+    ssl_certificate     /etc/letsencrypt/live/cloud.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/cloud.example.com/privkey.pem;
+
+    client_max_body_size 0;          # uploads of any size
+    proxy_buffering off;             # stream uploads and downloads
+    proxy_request_buffering off;
+    proxy_read_timeout 3600s;        # long-running requests
+    proxy_send_timeout 3600s;
+
+    location / {
+        proxy_pass http://127.0.0.1:9200;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $ocis_connection_upgrade;
+    }
+}
+
+# the same block again for each office suite / Keycloak port, e.g.
+# listen 9980 ssl;  ->  proxy_pass http://127.0.0.1:19980;
+
+server {                             # http:// to https://
+    listen 80;
+    server_name cloud.example.com;
+    location /.well-known/acme-challenge/ { root /var/www/html; }
+    location / { return 301 https://$host$request_uri; }
+}
+```
+
+### Good to know
+
+- **Port 80 block:** it redirects to HTTPS. Delete it from the file if your
+  nginx already has a port 80 block for this domain (certbot often adds one),
+  otherwise `nginx -t` warns about a conflicting server name.
+- **Firewall:** open 443, and 9980 / 9981 / 8443 if you enable office editing
+  or the vault. These public ports can be changed in `.env`; `apply` then
+  rewrites `nginx-ocis.conf`, so copy it to nginx again and reload.
+- **Changing settings later:** run the wizard or `apply` as usual. Copy
+  `nginx-ocis.conf` to nginx again only if it changed (ports, domain, office
+  suite).
+- **Other HTTPS port:** with `--https-port 8443`, nginx listens on 8443 and
+  the address becomes `https://cloud.example.com:8443` (no port 80 block).
+- **Self-signed certificate on nginx:** add `--web-server-self-signed` (or tick
+  the box in the wizard) so oCIS trusts it.
+- **How oCIS reaches itself:** oCIS and the office apps call the public address
+  too. With Docker, the containers reach nginx on the host (`host-gateway`);
+  without Docker on Linux, the installer adds the domain to `/etc/hosts`.
+  nginx must therefore listen on all addresses (`listen 443 ssl;`), not only on
+  the public IP.
+- **Uninstall:** `ocis-installer uninstall` does not touch nginx. Remove
+  `/etc/nginx/conf.d/ocis.conf` yourself and reload nginx.
+- **Apache, Caddy, others:** they work the same way. Forward each public port
+  to its local address above, pass the `Host` and `X-Forwarded-*` headers,
+  allow websockets, and do not limit the upload size.
 
 ## Without Docker
 
@@ -299,7 +440,10 @@ Do not edit `docker-compose.yml` or the files in `traefik/`, `config/` and
 ## HTTPS certificates
 
 This works the same with and without Docker: Let's Encrypt for access from
-the internet, a self-signed certificate for a local network.
+the internet, a self-signed certificate for a local network. **Behind your own
+web server**, the installer does not handle certificates at all; nginx uses
+its own (e.g. from certbot), see
+[Behind your own web server](#behind-your-own-web-server).
 
 **Internet:** Traefik gets a free certificate from Let's Encrypt on the first
 start. Let's Encrypt checks that you control the domain by calling it on
@@ -320,8 +464,9 @@ the certificate.
 ~/ocis/                    (/opt/ocis when run as root)
 ├── .env                   settings and generated secrets (only readable by you)
 ├── ocis.env               your extra oCIS settings, never overwritten
+├── nginx-ocis.conf        generated nginx configuration (behind your own web server)
 ├── docker-compose.yml     generated (with Docker)
-├── traefik/               generated Traefik configuration
+├── traefik/               generated Traefik configuration (not behind your own web server)
 ├── config/                generated configs: web security policy, office suites, Keycloak
 ├── bin/                   oCIS and Traefik programs (without Docker)
 ├── runtime/               generated service environment (without Docker, Linux)
@@ -360,6 +505,8 @@ Without Docker: `sudo journalctl -u 'ocis-installer-*' -f` on Linux,
 | "permission denied" for Docker | Run with `sudo`, or add your user to the `docker` group and log in again. |
 | "Docker is not installed" | On Linux, let the installer install it, or choose "without Docker". On macOS, install Docker Desktop, or choose "without Docker". |
 | "run the installer with sudo" | Running without Docker on Linux sets up system services; run `sudo ./ocis-installer`. |
+| "not reachable yet" behind your own web server | Set up nginx with `nginx-ocis.conf` (see [Behind your own web server](#behind-your-own-web-server)), then run `ocis-installer apply` again. |
+| Office editor shows "Error contacting the requested application" behind nginx | nginx was set up after oCIS started: run `ocis-installer apply`, which restarts the office connector. Check that the office port is open in the firewall. |
 | Login fails with "access denied" without Docker | oCIS cannot reach its own address. On macOS use `localhost` or the computer's IP instead of a `*.localhost` name. |
 | Browser warns about the certificate | Expected in a local network. Choose to continue. |
 | Office editor does not open | Make sure the office port (9980 or 9981) is reachable. See `docker compose logs collaboration` or `collaboration-oo`. |

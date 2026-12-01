@@ -25,6 +25,8 @@ type ApplyOptions struct {
 
 // Result is what the user needs to know after a successful run.
 type Result struct {
+	NginxConfig   string   `json:"nginxConfig,omitempty"` // behind an external web server
+	Reachable     bool     `json:"reachable"`             // through the external web server
 	URL           string   `json:"url"`
 	AdminUser     string   `json:"adminUser"`
 	AdminPassword string   `json:"adminPassword,omitempty"` // only on first install
@@ -102,8 +104,13 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 		if err := writeBinaryBase(inst.Dir, &s, inst.Env); err != nil {
 			return nil, fmt.Errorf("writing files: %w", err)
 		}
-	} else if err := WriteFiles(inst.Dir, &s, inst.Env); err != nil {
-		return nil, fmt.Errorf("writing files: %w", err)
+	}
+	var mountedChanged bool
+	if s.Runtime != RuntimeBinary {
+		var err error
+		if mountedChanged, err = WriteFiles(inst.Dir, &s, inst.Env); err != nil {
+			return nil, fmt.Errorf("writing files: %w", err)
+		}
 	}
 	inst.Settings, inst.Existing = s, true
 
@@ -140,6 +147,7 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 		if err := WaitReady(ctx, &s, log, opt.Timeout); err != nil {
 			return res, fmt.Errorf("%w. See the logs with: %s", err, inst.LogsHint())
 		}
+		inst.checkExternal(ctx, &s, res, log)
 		return res, inst.markComplete(first)
 	}
 	if opt.Pull {
@@ -149,7 +157,11 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 		}
 	}
 	log("Starting containers (the first start downloads several GB and can take a few minutes)")
-	if err := compose(ctx, inst.Dir, log, "up", "--detach", "--remove-orphans", "--quiet-pull"); err != nil {
+	up := []string{"up", "--detach", "--remove-orphans", "--quiet-pull"}
+	if mountedChanged && !first {
+		up = append(up, "--force-recreate") // pick up the changed config files
+	}
+	if err := compose(ctx, inst.Dir, log, up...); err != nil {
 		return res, err
 	}
 	if opt.Timeout == 0 {
@@ -158,6 +170,7 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 	if err := WaitReady(ctx, &s, log, opt.Timeout); err != nil {
 		return res, fmt.Errorf("%w. See the logs with: %s", err, inst.LogsHint())
 	}
+	inst.checkExternal(ctx, &s, res, log)
 	return res, inst.markComplete(first)
 }
 
@@ -173,21 +186,38 @@ const setupCompleteKey = "SETUP_COMPLETE"
 
 // endpoint is something WaitReady waits for.
 type endpoint struct {
-	name string
-	url  string
-	port int
+	name   string
+	url    string
+	port   int
+	direct bool // plain HTTP on 127.0.0.1, behind an external web server
 }
 
 func readyEndpoints(s *Settings) []endpoint {
-	eps := []endpoint{{"oCIS", s.URL() + "/status.php", s.HTTPSPort}}
+	if s.External() {
+		local := func(name string, port int, path string) endpoint {
+			return endpoint{name, fmt.Sprintf("http://127.0.0.1:%d%s", port, path), port, true}
+		}
+		eps := []endpoint{local("oCIS", localOcisPort, "/status.php")}
+		if s.Keycloak {
+			eps = append(eps, local("Keycloak", localKeycloakPort, "/realms/oCIS/.well-known/openid-configuration"))
+		}
+		switch s.Office {
+		case OfficeCollabora:
+			eps = append(eps, local("Collabora", localCollaboraPort, "/hosting/discovery"))
+		case OfficeOnlyOffice:
+			eps = append(eps, local("OnlyOffice", localOnlyOfficePort, "/hosting/discovery"))
+		}
+		return eps
+	}
+	eps := []endpoint{{"oCIS", s.URL() + "/status.php", s.HTTPSPort, false}}
 	if s.Keycloak {
-		eps = append(eps, endpoint{"Keycloak", s.KeycloakURL() + "/realms/oCIS/.well-known/openid-configuration", s.KeycloakPort})
+		eps = append(eps, endpoint{"Keycloak", s.KeycloakURL() + "/realms/oCIS/.well-known/openid-configuration", s.KeycloakPort, false})
 	}
 	switch s.Office {
 	case OfficeCollabora:
-		eps = append(eps, endpoint{"Collabora", s.CollaboraURL() + "/hosting/discovery", s.CollaboraPort})
+		eps = append(eps, endpoint{"Collabora", s.CollaboraURL() + "/hosting/discovery", s.CollaboraPort, false})
 	case OfficeOnlyOffice:
-		eps = append(eps, endpoint{"OnlyOffice", s.OnlyOfficeURL() + "/hosting/discovery", s.OnlyOfficePort})
+		eps = append(eps, endpoint{"OnlyOffice", s.OnlyOfficeURL() + "/hosting/discovery", s.OnlyOfficePort, false})
 	}
 	return eps
 }
@@ -217,6 +247,9 @@ func WaitReady(ctx context.Context, s *Settings, log Logger, timeout time.Durati
 	for _, ep := range readyEndpoints(s) {
 		log("Waiting for %s at %s", ep.name, strings.TrimSuffix(ep.url, "/status.php"))
 		client := localClient(s, ep.port)
+		if ep.direct {
+			client = &http.Client{Timeout: 10 * time.Second}
+		}
 		lastReport := time.Now()
 		var lastErr string
 		for {
@@ -304,4 +337,37 @@ func (inst *Installation) LogsHint() string {
 		}
 	}
 	return "cd " + shellQuote(inst.Dir) + " && docker compose logs ocis traefik"
+}
+
+// checkExternal tries the public address through the user's web server and
+// tells the user what is left to do.
+func (inst *Installation) checkExternal(ctx context.Context, s *Settings, res *Result, log Logger) {
+	if !s.External() {
+		return
+	}
+	res.NginxConfig = filepath.Join(inst.Dir, nginxFile)
+	log("Checking %s through your web server", s.URL())
+	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: s.Insecure()}, //nolint:gosec // only with a self-signed web server certificate
+	}}
+	status, err := probe(ctx, client, s.URL()+"/status.php")
+	if err == nil && status == http.StatusOK {
+		res.Reachable = true
+		log("  reachable")
+		// the office connector looks up the office suite through the web
+		// server only when it starts; restart it now that this works
+		svc := map[string]string{OfficeCollabora: "collaboration", OfficeOnlyOffice: "collaboration-oo"}[s.Office]
+		if svc != "" && s.Runtime == RuntimeDocker {
+			log("Restarting the office connector")
+			if err := compose(ctx, inst.Dir, log, "restart", svc); err != nil {
+				log("  %v", err)
+			}
+		}
+		return
+	}
+	reason := fmt.Sprintf("HTTP %d", status)
+	if err != nil {
+		reason = err.Error()
+	}
+	log("  not reachable yet (%s) - set up your web server next", reason)
 }

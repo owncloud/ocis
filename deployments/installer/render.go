@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -75,6 +76,7 @@ func RenderCompose(st *Stack) string {
 				fmt.Fprintf(&b, "      %s:\n        condition: %s\n", d.Name, d.Condition)
 			}
 		}
+		writeBlock(&b, "extra_hosts", s.ExtraHosts)
 		writeBlock(&b, "labels", s.Labels)
 		writeBlock(&b, "cap_add", s.CapAdd)
 		if len(s.Healthcheck) > 0 {
@@ -83,9 +85,11 @@ func RenderCompose(st *Stack) string {
 		}
 		b.WriteString("    logging:\n      driver: local\n")
 	}
-	b.WriteString("\nvolumes:\n")
-	for _, v := range st.Volumes {
-		fmt.Fprintf(&b, "  %s: {}\n", v)
+	if len(st.Volumes) > 0 {
+		b.WriteString("\nvolumes:\n")
+		for _, v := range st.Volumes {
+			fmt.Fprintf(&b, "  %s: {}\n", v)
+		}
 	}
 	b.WriteString("\nnetworks:\n")
 	for _, n := range st.Networks {
@@ -298,66 +302,92 @@ const ocisEnvTemplate = `# Extra oCIS settings. This file is yours: the installe
 `
 
 // WriteFiles writes the whole deployment into dir.
-func WriteFiles(dir string, s *Settings, envFile *EnvFile) error {
+// WriteFiles writes the deployment. It reports whether a config file that is
+// mounted into a container changed, so the containers must be recreated.
+func WriteFiles(dir string, s *Settings, envFile *EnvFile) (mountedChanged bool, err error) {
 	st := BuildStack(s, ProjectName(dir))
 	files := map[string][]byte{
-		"docker-compose.yml":  []byte(RenderCompose(st)),
-		"traefik/traefik.yml": []byte(RenderTraefikStatic(st)),
-		"config/csp.yaml":     []byte(RenderCSP(s)),
+		"docker-compose.yml": []byte(RenderCompose(st)),
+		"config/csp.yaml":    []byte(RenderCSP(s)),
 	}
-	if s.Proxy == ProxyFile {
+	switch {
+	case s.External():
+		files[nginxFile] = []byte(RenderNginx(s, dir))
+		_ = os.RemoveAll(filepath.Join(dir, "traefik"))
+	case s.Proxy == ProxyFile:
+		files["traefik/traefik.yml"] = []byte(RenderTraefikStatic(st))
 		files["traefik/dynamic.yml"] = []byte(RenderTraefikDynamic(st))
-	} else {
+	default:
+		files["traefik/traefik.yml"] = []byte(RenderTraefikStatic(st))
 		_ = os.Remove(filepath.Join(dir, "traefik", "dynamic.yml"))
 	}
 	switch s.Office {
 	case OfficeCollabora:
 		xml, err := assets.ReadFile("assets/coolwsd.xml")
 		if err != nil {
-			return err
+			return false, err
 		}
 		files["config/collabora/coolwsd.xml"] = xml
 	case OfficeOnlyOffice:
 		sh, err := assets.ReadFile("assets/onlyoffice-entrypoint.sh")
 		if err != nil {
-			return err
+			return false, err
 		}
 		files["config/onlyoffice/entrypoint-override.sh"] = sh
 		cfg, err := RenderOnlyOfficeConfig(s)
 		if err != nil {
-			return err
+			return false, err
 		}
 		files["config/onlyoffice/local.json"] = cfg
 	}
 	if s.Keycloak {
 		realm, err := RenderRealm(s)
 		if err != nil {
-			return err
+			return false, err
 		}
 		files["config/keycloak/oCIS-realm.json"] = realm
 	}
 	for name, data := range files {
-		if err := writeFile(filepath.Join(dir, name), data, 0o644); err != nil {
-			return err
+		changed, err := writeMounted(filepath.Join(dir, name), data, 0o644)
+		if err != nil {
+			return false, err
 		}
+		// compose notices changes to docker-compose.yml itself
+		mountedChanged = mountedChanged || (changed && name != "docker-compose.yml")
 	}
 	// secrets: only readable by the owner
 	s.SaveTo(envFile)
 	if err := writeFile(filepath.Join(dir, ".env"), envFile.Bytes(), 0o600); err != nil {
-		return err
+		return false, err
 	}
 	if s.Keycloak {
 		_ = os.Chmod(filepath.Join(dir, "config/keycloak/oCIS-realm.json"), 0o644) // keycloak runs as another uid
 	}
 	if err := writeIfMissing(filepath.Join(dir, "ocis.env"), []byte(ocisEnvTemplate), 0o644); err != nil {
-		return err
+		return false, err
 	}
 	if s.Office == OfficeCollabora {
 		if err := ensureProofKey(filepath.Join(dir, "config/collabora/proof_key")); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return nil
+	return mountedChanged, nil
+}
+
+// writeMounted writes a file that a container may have bind-mounted. A mounted
+// file keeps pointing at the old inode when it is replaced, so it is left
+// alone when unchanged and otherwise overwritten in place.
+func writeMounted(path string, data []byte, mode os.FileMode) (changed bool, err error) {
+	if old, err := os.ReadFile(path); err == nil {
+		if bytes.Equal(old, data) {
+			return false, os.Chmod(path, mode)
+		}
+		if err := os.WriteFile(path, data, mode); err != nil {
+			return false, err
+		}
+		return true, os.Chmod(path, mode)
+	}
+	return true, writeFile(path, data, mode)
 }
 
 func writeFile(path string, data []byte, mode os.FileMode) error {

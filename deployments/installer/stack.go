@@ -37,6 +37,7 @@ type Service struct {
 	Healthcheck []string
 	OneShot     bool
 	NoNetwork   bool
+	ExtraHosts  []string
 }
 
 // Route is a public entry point that Traefik forwards to a container.
@@ -368,6 +369,10 @@ func BuildStack(s *Settings, project string) *Stack {
 		})
 	}
 
+	if s.External() {
+		st.useExternalWebServer()
+		return st
+	}
 	for _, r := range st.Routes {
 		traefik.Ports = append(traefik.Ports, fmt.Sprintf("%d:%d", r.Port, r.Port))
 	}
@@ -379,6 +384,61 @@ func BuildStack(s *Settings, project string) *Stack {
 		}
 	}
 	return st
+}
+
+// useExternalWebServer replaces Traefik with the user's own web server: the
+// services publish their ports on 127.0.0.1 only, and reach the public
+// address through the web server on the host.
+func (st *Stack) useExternalWebServer() {
+	local := map[string]string{
+		"ocis":       fmt.Sprintf("127.0.0.1:%d:9200", localOcisPort),
+		"collabora":  fmt.Sprintf("127.0.0.1:%d:9980", localCollaboraPort),
+		"onlyoffice": fmt.Sprintf("127.0.0.1:%d:80", localOnlyOfficePort),
+		"keycloak":   fmt.Sprintf("127.0.0.1:%d:8080", localKeycloakPort),
+	}
+	var kept []*Service
+	for _, svc := range st.Services {
+		if svc.Name == "traefik" {
+			continue
+		}
+		if p, ok := local[svc.Name]; ok {
+			svc.Ports = []string{p}
+		}
+		// containers that call the public address (oCIS's own login, the
+		// office apps, Keycloak) go to the web server on the host
+		if !st.S.IsIP() && !svc.NoNetwork && svc.Name != "tika" && svc.Name != "clamav" && svc.Name != "postgres" {
+			svc.ExtraHosts = []string{st.S.Domain + ":host-gateway"}
+		}
+		kept = append(kept, svc)
+	}
+	// One network only: a second network for Collabora would have to be
+	// non-internal to publish its port, and then the collaboration service
+	// may register its address on that network, which oCIS cannot reach.
+	for _, svc := range kept {
+		var nets []NetRef
+		seen := false
+		for _, n := range svc.Networks {
+			if n.Key == netCollabora || n.Key == netOcis {
+				if !seen {
+					nets = append(nets, NetRef{Key: netOcis, Aliases: n.Aliases})
+					seen = true
+				}
+				continue
+			}
+			nets = append(nets, n)
+		}
+		svc.Networks = nets
+	}
+	st.Services = kept
+	st.Routes = nil
+	var vols []string
+	for _, v := range st.Volumes {
+		if v != "traefik-certs" {
+			vols = append(vols, v)
+		}
+	}
+	st.Volumes = vols
+	st.Networks = []NetDef{{Key: netOcis}}
 }
 
 func collaborationService(s *Settings, name, appName, product, appAddr, icon, insecure string, nets []NetRef, office string) *Service {

@@ -26,29 +26,30 @@ var webFiles embed.FS
 // webForm is what the setup page sends and receives. Secrets are never sent
 // to the page; an empty password field means "keep the current one".
 type webForm struct {
-	Runtime         string `json:"runtime"` // "docker" or "binary"
-	Access          string `json:"access"`  // "internet" or "local"
-	Domain          string `json:"domain"`
-	Email           string `json:"email"`
-	Office          string `json:"office"`
-	Search          bool   `json:"search"`
-	Antivirus       bool   `json:"antivirus"`
-	Vault           bool   `json:"vault"`
-	Mail            bool   `json:"mail"`
-	SMTPHost        string `json:"smtpHost"`
-	SMTPPort        int    `json:"smtpPort"`
-	SMTPEncryption  string `json:"smtpEncryption"`
-	SMTPSender      string `json:"smtpSender"`
-	SMTPUsername    string `json:"smtpUsername"`
-	SMTPPassword    string `json:"smtpPassword"`
-	AccountEditLink string `json:"accountEditLink"`
-	Proxy           string `json:"proxy"`
-	HTTPPort        int    `json:"httpPort"`
-	HTTPSPort       int    `json:"httpsPort"`
-	CollaboraPort   int    `json:"collaboraPort"`
-	OnlyOfficePort  int    `json:"onlyofficePort"`
-	KeycloakPort    int    `json:"keycloakPort"`
-	DataDir         string `json:"dataDir"`
+	Runtime            string `json:"runtime"` // "docker" or "binary"
+	Access             string `json:"access"`  // "internet", "local" or "proxy"
+	ExternalSelfSigned bool   `json:"externalSelfSigned"`
+	Domain             string `json:"domain"`
+	Email              string `json:"email"`
+	Office             string `json:"office"`
+	Search             bool   `json:"search"`
+	Antivirus          bool   `json:"antivirus"`
+	Vault              bool   `json:"vault"`
+	Mail               bool   `json:"mail"`
+	SMTPHost           string `json:"smtpHost"`
+	SMTPPort           int    `json:"smtpPort"`
+	SMTPEncryption     string `json:"smtpEncryption"`
+	SMTPSender         string `json:"smtpSender"`
+	SMTPUsername       string `json:"smtpUsername"`
+	SMTPPassword       string `json:"smtpPassword"`
+	AccountEditLink    string `json:"accountEditLink"`
+	Proxy              string `json:"proxy"`
+	HTTPPort           int    `json:"httpPort"`
+	HTTPSPort          int    `json:"httpsPort"`
+	CollaboraPort      int    `json:"collaboraPort"`
+	OnlyOfficePort     int    `json:"onlyofficePort"`
+	KeycloakPort       int    `json:"keycloakPort"`
+	DataDir            string `json:"dataDir"`
 }
 
 func formFromSettings(s *Settings) webForm {
@@ -61,9 +62,13 @@ func formFromSettings(s *Settings) webForm {
 		HTTPPort: s.HTTPPort, HTTPSPort: s.HTTPSPort, CollaboraPort: s.CollaboraPort,
 		OnlyOfficePort: s.OnlyOfficePort, KeycloakPort: s.KeycloakPort,
 	}
-	if s.TLS == TLSLetsEncrypt {
+	switch s.TLS {
+	case TLSLetsEncrypt:
 		f.Access = "internet"
+	case TLSExternal:
+		f.Access = "proxy"
 	}
+	f.ExternalSelfSigned = s.ExternalSelfSigned
 	return f
 }
 
@@ -73,9 +78,13 @@ func (f webForm) apply(base Settings, existing bool) Settings {
 		s.Runtime = f.Runtime
 	}
 	s.TLS = TLSSelfSigned
-	if f.Access == "internet" {
+	switch f.Access {
+	case "internet":
 		s.TLS = TLSLetsEncrypt
+	case "proxy":
+		s.TLS = TLSExternal
 	}
+	s.ExternalSelfSigned = f.ExternalSelfSigned
 	s.Domain, s.Email, s.Office = f.Domain, f.Email, f.Office
 	s.Search, s.Antivirus, s.Vault = f.Search, f.Antivirus, f.Vault
 	if f.Vault {

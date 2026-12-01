@@ -2,9 +2,11 @@ Enhancement: Add a guided installer
 
 A new `ocis-installer` in `deployments/installer` sets up oCIS through a
 wizard in the terminal or in the browser (`--ui`). It asks whether the cloud
-is reached from the internet (Let's Encrypt certificate) or only in a local
-network (self-signed certificate), checks the computer before starting, and
-prints the address and the generated admin password.
+is reached from the internet (Let's Encrypt certificate), only in a local
+network (self-signed certificate) or through an existing web server such as
+nginx, for which it writes a ready-to-use configuration. It checks the
+computer before starting and prints the address and the generated admin
+password.
 
 Optional features: office editing with Collabora Online or OnlyOffice,
 full-text search, antivirus, the vault with multi-factor login through

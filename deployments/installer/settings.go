@@ -17,6 +17,7 @@ import (
 const (
 	TLSLetsEncrypt = "letsencrypt" // public domain, certificate from Let's Encrypt
 	TLSSelfSigned  = "selfsigned"  // local network, Traefik's self-signed certificate
+	TLSExternal    = "external"    // behind the user's own web server, which does HTTPS
 )
 
 // Traefik routing modes.
@@ -63,6 +64,8 @@ type Settings struct {
 	SMTPUsername   string
 	SMTPPassword   string
 	SMTPEncryption string
+
+	ExternalSelfSigned bool // behind a web server that uses a self-signed certificate
 
 	AccountEditLink string
 	DataDir         string
@@ -127,7 +130,8 @@ func (s *Settings) fields() []envField {
 	return []envField{
 		{key: "RUNTIME", str: &s.Runtime, comment: "How oCIS runs: 'docker' (Docker Compose, all features) or 'binary'\n(oCIS and Traefik as system services, without Docker; basic features only)."},
 		{key: "OCIS_DOMAIN", str: &s.Domain, comment: "Address of your cloud: a domain name (internet) or the IP/name of this computer (local network)."},
-		{key: "TLS_MODE", str: &s.TLS, comment: "HTTPS certificate: 'letsencrypt' (needs a public domain) or 'selfsigned' (local network)."},
+		{key: "TLS_MODE", str: &s.TLS, comment: "HTTPS certificate: 'letsencrypt' (needs a public domain), 'selfsigned' (local network)\nor 'external' (behind your own web server such as nginx, which does HTTPS;\nHTTPS_PORT is then the port of your web server)."},
+		{key: "EXTERNAL_SELF_SIGNED", flag: &s.ExternalSelfSigned, comment: "With TLS_MODE=external: set to true if your web server uses a self-signed certificate."},
 		{key: "ACME_EMAIL", str: &s.Email, comment: "Optional email for Let's Encrypt expiry notices."},
 		{key: "HTTP_PORT", num: &s.HTTPPort, comment: "Ports Traefik listens on. Let's Encrypt needs 80 and 443."},
 		{key: "HTTPS_PORT", num: &s.HTTPSPort},
@@ -281,9 +285,9 @@ func (s *Settings) Validate() error {
 		if s.HTTPPort != 80 {
 			errs = append(errs, errors.New("Let's Encrypt needs HTTP_PORT=80"))
 		}
-	case TLSSelfSigned:
+	case TLSSelfSigned, TLSExternal:
 	default:
-		errs = append(errs, fmt.Errorf("TLS_MODE must be %q or %q", TLSLetsEncrypt, TLSSelfSigned))
+		errs = append(errs, fmt.Errorf("TLS_MODE must be %q, %q or %q", TLSLetsEncrypt, TLSSelfSigned, TLSExternal))
 	}
 	if s.Email != "" && !strings.Contains(s.Email, "@") {
 		errs = append(errs, fmt.Errorf("%q is not a valid email address", s.Email))
@@ -359,9 +363,39 @@ type namedPort struct {
 	port int
 }
 
-// publishedPorts lists the host ports Traefik listens on.
+// Local ports used behind an external web server. They only listen on
+// 127.0.0.1 and differ from the public ports, so the web server can use those.
+const (
+	localOcisPort       = 9200
+	localCollaboraPort  = 19980
+	localOnlyOfficePort = 19981
+	localKeycloakPort   = 18080
+)
+
+// External reports whether the user's own web server sits in front.
+func (s *Settings) External() bool { return s.TLS == TLSExternal }
+
+// localPorts lists the ports on 127.0.0.1 behind an external web server.
+func (s *Settings) localPorts() []namedPort {
+	ports := []namedPort{{"oCIS", localOcisPort}}
+	switch s.Office {
+	case OfficeCollabora:
+		ports = append(ports, namedPort{"Collabora", localCollaboraPort})
+	case OfficeOnlyOffice:
+		ports = append(ports, namedPort{"OnlyOffice", localOnlyOfficePort})
+	}
+	if s.Keycloak {
+		ports = append(ports, namedPort{"Keycloak", localKeycloakPort})
+	}
+	return ports
+}
+
+// publishedPorts lists the public ports: Traefik's, or the web server's.
 func (s *Settings) publishedPorts() []namedPort {
 	ports := []namedPort{{"HTTP_PORT", s.HTTPPort}, {"HTTPS_PORT", s.HTTPSPort}}
+	if s.External() {
+		ports = ports[1:] // the web server's HTTP port is none of our business
+	}
 	switch s.Office {
 	case OfficeCollabora:
 		ports = append(ports, namedPort{"COLLABORA_PORT", s.CollaboraPort})
@@ -399,7 +433,9 @@ func (s *Settings) OnlyOfficeURL() string { return "https://" + s.hostPort(s.Onl
 func (s *Settings) KeycloakURL() string { return "https://" + s.hostPort(s.KeycloakPort) }
 
 // Insecure reports whether oCIS has to accept self-signed certificates.
-func (s *Settings) Insecure() bool { return s.TLS == TLSSelfSigned }
+func (s *Settings) Insecure() bool {
+	return s.TLS == TLSSelfSigned || (s.External() && s.ExternalSelfSigned)
+}
 
 // EditLink is the account edit link, automatic when Keycloak is used.
 func (s *Settings) EditLink() string {

@@ -42,6 +42,9 @@ Install flags:
   --domain NAME      domain name or address of this computer
   --letsencrypt      get a Let's Encrypt certificate (needs a public domain)
   --email ADDR       email for Let's Encrypt
+  --web-server       behind your own web server (nginx ...) that handles HTTPS;
+                     --https-port is then your web server's port
+  --web-server-self-signed   your web server uses a self-signed certificate
   --office NAME      none, collabora or onlyoffice
   --search           enable full-text search
   --antivirus        enable antivirus
@@ -171,6 +174,8 @@ func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []strin
 	skip := fs.Bool("skip-checks", false, "")
 	domain := fs.String("domain", "", "")
 	le := fs.Bool("letsencrypt", false, "")
+	webServer := fs.Bool("web-server", false, "")
+	webServerSelfSigned := fs.Bool("web-server-self-signed", false, "")
 	email := fs.String("email", "", "")
 	office := fs.String("office", "", "")
 	search := fs.Bool("search", false, "")
@@ -198,6 +203,14 @@ func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []strin
 			if *le {
 				s.TLS = TLSLetsEncrypt
 			}
+		case "web-server":
+			if *webServer {
+				s.TLS = TLSExternal
+			} else if s.TLS == TLSExternal {
+				s.TLS = TLSSelfSigned
+			}
+		case "web-server-self-signed":
+			s.ExternalSelfSigned = *webServerSelfSigned
 		case "email":
 			s.Email = *email
 		case "office":

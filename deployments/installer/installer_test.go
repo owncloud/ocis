@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -137,6 +139,15 @@ func combos() map[string]Settings {
 			}
 		}
 	}
+	for _, office := range []string{OfficeNone, OfficeCollabora, OfficeOnlyOffice} {
+		ext := base
+		ext.TLS, ext.Office = TLSExternal, office
+		if office != OfficeNone {
+			ext.Vault, ext.Search, ext.Antivirus = true, true, true
+			ext.Normalize()
+		}
+		out["external-"+office] = ext
+	}
 	ip := base
 	ip.Domain = "192.168.1.20"
 	ip.Office = OfficeCollabora
@@ -157,6 +168,23 @@ func TestRenderAllCombinations(t *testing.T) {
 
 			if strings.Contains(compose, s.AdminPassword) {
 				t.Error("secret leaked into docker-compose.yml")
+			}
+			if s.External() {
+				if strings.Contains(compose, "\n  traefik:\n") || strings.Contains(compose, "docker.sock") {
+					t.Error("traefik in external mode")
+				}
+				for _, p := range s.localPorts() {
+					if !strings.Contains(compose, fmt.Sprintf(`"127.0.0.1:%d:`, p.port)) {
+						t.Errorf("%s not published on 127.0.0.1:%d", p.name, p.port)
+					}
+				}
+				if !strings.Contains(compose, `"cloud.example.com:host-gateway"`) {
+					t.Error("extra_hosts missing")
+				}
+				if strings.Contains(compose, netCollabora) {
+					t.Error("separate collabora network behind a web server")
+				}
+				return
 			}
 			socket := strings.Contains(compose, "docker.sock")
 			if socket != (s.Proxy == ProxyDocker) {
@@ -210,7 +238,7 @@ func TestComposeConfigValid(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			e := ParseEnv(nil)
-			if err := WriteFiles(dir, &s, e); err != nil {
+			if _, err := WriteFiles(dir, &s, e); err != nil {
 				t.Fatal(err)
 			}
 			cmd := exec.Command("docker", "compose", "config", "--quiet")
@@ -452,5 +480,71 @@ func TestLaunchdPlist(t *testing.T) {
 func TestSystemdQuote(t *testing.T) {
 	if got := systemdQuote(`a "b" $c \d`); got != `"a \"b\" $$c \\d"` {
 		t.Error(got)
+	}
+}
+
+func TestNginxConfig(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.TLS, s.Office, s.Vault = "cloud.example.com", TLSExternal, OfficeCollabora, true
+	s.Normalize()
+	conf := RenderNginx(&s, "/opt/ocis")
+	for _, want := range []string{
+		"listen 443 ssl;", "proxy_pass http://127.0.0.1:9200;",
+		"listen 9980 ssl;", "proxy_pass http://127.0.0.1:19980;",
+		"listen 8443 ssl;", "proxy_pass http://127.0.0.1:18080;",
+		"client_max_body_size 0;", "proxy_set_header Upgrade $http_upgrade;",
+		"server_name cloud.example.com;", "/etc/letsencrypt/live/cloud.example.com/fullchain.pem",
+		"return 301 https://", "sudo cp /opt/ocis/nginx-ocis.conf /etc/nginx/conf.d/ocis.conf",
+	} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("nginx config missing %q", want)
+		}
+	}
+	if s.URL() != "https://cloud.example.com" {
+		t.Error(s.URL())
+	}
+	// a web server on another port: no http redirect block, address with port
+	s.HTTPSPort = 8443
+	s.Vault, s.Keycloak = false, false
+	if strings.Contains(RenderNginx(&s, "/opt/ocis"), "return 301") || s.URL() != "https://cloud.example.com:8443" {
+		t.Error("custom port handling")
+	}
+}
+
+func TestExternalBinaryHasNoTraefik(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.TLS, s.Runtime = "cloud.example.com", TLSExternal, RuntimeBinary
+	svcs := binaryServices(&s, pathsFor(t.TempDir(), &s))
+	if len(svcs) != 1 || svcs[0].name != "ocis" {
+		t.Errorf("services: %+v", svcs)
+	}
+}
+
+// Containers bind-mount single config files; replacing such a file (new
+// inode) leaves the container with a stale or missing file.
+func TestMountedFilesKeepTheirInode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "coolwsd.xml")
+	inode := func() uint64 {
+		st, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Sys().(*syscall.Stat_t).Ino
+	}
+	if changed, err := writeMounted(path, []byte("a"), 0o644); err != nil || !changed {
+		t.Fatalf("first write: %v %v", changed, err)
+	}
+	before := inode()
+	if changed, _ := writeMounted(path, []byte("a"), 0o644); changed {
+		t.Error("unchanged content reported as changed")
+	}
+	if changed, _ := writeMounted(path, []byte("b"), 0o644); !changed {
+		t.Error("change not reported")
+	}
+	if inode() != before {
+		t.Error("file was replaced instead of overwritten in place")
+	}
+	if b, _ := os.ReadFile(path); string(b) != "b" {
+		t.Errorf("content %q", b)
 	}
 }
