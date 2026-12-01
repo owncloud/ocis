@@ -1,0 +1,456 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestEnvFileKeepsUserContent(t *testing.T) {
+	in := "# my comment\nCUSTOM=keep me\nOCIS_DOMAIN=old.example.com\n"
+	e := ParseEnv([]byte(in))
+	e.Set("OCIS_DOMAIN", "new.example.com", "ignored, key exists")
+	e.Set("NEW_KEY", "with space $HOME", "added")
+	out := string(e.Bytes())
+	for _, want := range []string{"# my comment\n", "CUSTOM=keep me\n", "OCIS_DOMAIN=new.example.com\n", "# added\nNEW_KEY='with space $HOME'\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "ignored") {
+		t.Error("comment added for an existing key")
+	}
+	re := ParseEnv([]byte(out))
+	if v, _ := re.Get("NEW_KEY"); v != "with space $HOME" {
+		t.Errorf("round trip: got %q", v)
+	}
+	if v, _ := re.Get("CUSTOM"); v != "keep me" {
+		t.Errorf("unquoted value: got %q", v)
+	}
+}
+
+func TestEnvQuoting(t *testing.T) {
+	for _, v := range []string{"plain", "it's", `a\b`, "x # y", "ownCloud <noreply@x.org>", ""} {
+		e := ParseEnv(nil)
+		e.Set("K", v, "")
+		got, ok := ParseEnv(e.Bytes()).Get("K")
+		if !ok || got != v {
+			t.Errorf("value %q came back as %q", v, got)
+		}
+	}
+}
+
+func TestSettingsRoundTrip(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.TLS, s.Office, s.Vault, s.SMTPHost = "cloud.example.com", TLSLetsEncrypt, OfficeOnlyOffice, true, "smtp.example.com"
+	s.Normalize()
+	s.FillSecrets()
+	e := ParseEnv(nil)
+	s.SaveTo(e)
+	got, err := LoadSettings(ParseEnv(e.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != s {
+		t.Errorf("round trip mismatch:\n got %+v\nwant %+v", got, s)
+	}
+}
+
+func TestValidate(t *testing.T) {
+	cases := []struct {
+		name    string
+		mod     func(*Settings)
+		wantErr string
+	}{
+		{"local ip ok", func(s *Settings) { s.Domain = "192.168.1.10" }, ""},
+		{"local name ok", func(s *Settings) { s.Domain = "ocis.localhost" }, ""},
+		{"pasted url", func(s *Settings) { s.Domain = "https://Cloud.Example.com/"; s.TLS = TLSLetsEncrypt }, ""},
+		{"localhost", func(s *Settings) { s.Domain = "localhost" }, "containers"},
+		{"le with ip", func(s *Settings) { s.Domain = "1.2.3.4"; s.TLS = TLSLetsEncrypt }, "domain name"},
+		{"le with .local", func(s *Settings) { s.Domain = "nas.local"; s.TLS = TLSLetsEncrypt }, "public domain"},
+		{"le needs port 80", func(s *Settings) { s.Domain = "a.example.com"; s.TLS = TLSLetsEncrypt; s.HTTPPort = 8080 }, "HTTP_PORT=80"},
+		{"bad domain", func(s *Settings) { s.Domain = "bad_domain!" }, "not a valid domain"},
+		{"port clash", func(s *Settings) { s.Domain = "x.test"; s.Office = OfficeCollabora; s.CollaboraPort = 443 }, "both use port 443"},
+		{"bad smtp encryption", func(s *Settings) { s.Domain = "x.test"; s.SMTPHost = "m"; s.SMTPEncryption = "x" }, "SMTP_ENCRYPTION"},
+		{"bad edit link", func(s *Settings) { s.Domain = "x.test"; s.AccountEditLink = "example.com" }, "full URL"},
+		{"vault forces keycloak", func(s *Settings) { s.Domain = "x.test"; s.Vault = true }, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := DefaultSettings()
+			c.mod(&s)
+			s.Normalize()
+			err := s.Validate()
+			switch {
+			case c.wantErr == "" && err != nil:
+				t.Fatalf("unexpected error: %v", err)
+			case c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)):
+				t.Fatalf("want error containing %q, got %v", c.wantErr, err)
+			}
+		})
+	}
+}
+
+func TestURLs(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain = "cloud.example.com"
+	if s.URL() != "https://cloud.example.com" {
+		t.Error(s.URL())
+	}
+	s.HTTPSPort = 9443
+	if s.URL() != "https://cloud.example.com:9443" || s.CollaboraURL() != "https://cloud.example.com:9980" {
+		t.Error(s.URL(), s.CollaboraURL())
+	}
+	s.Keycloak = true
+	if s.EditLink() != "https://cloud.example.com:8443/realms/oCIS/account" {
+		t.Error(s.EditLink())
+	}
+	s.AccountEditLink = "https://id.example.com"
+	if s.EditLink() != "https://id.example.com" {
+		t.Error("explicit link should win")
+	}
+}
+
+// combos covers every feature in both Traefik modes and both TLS modes.
+func combos() map[string]Settings {
+	base := DefaultSettings()
+	base.Domain = "cloud.example.com"
+	base.FillSecrets()
+	out := map[string]Settings{}
+	for _, proxy := range []string{ProxyFile, ProxyDocker} {
+		for _, tls := range []string{TLSLetsEncrypt, TLSSelfSigned} {
+			minimal := base
+			minimal.Proxy, minimal.TLS = proxy, tls
+			out[proxy+"-"+tls+"-minimal"] = minimal
+			for _, office := range []string{OfficeCollabora, OfficeOnlyOffice} {
+				full := minimal
+				full.Office, full.Search, full.Antivirus, full.Vault = office, true, true, true
+				full.SMTPHost, full.SMTPUsername = "smtp.example.com", "me"
+				full.Normalize()
+				out[proxy+"-"+tls+"-full-"+office] = full
+			}
+		}
+	}
+	ip := base
+	ip.Domain = "192.168.1.20"
+	ip.Office = OfficeCollabora
+	out["ip-collabora"] = ip
+	return out
+}
+
+func TestRenderAllCombinations(t *testing.T) {
+	for name, s := range combos() {
+		t.Run(name, func(t *testing.T) {
+			if err := s.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			st := BuildStack(&s, "ocis")
+			compose := RenderCompose(st)
+			static := RenderTraefikStatic(st)
+			dynamic := RenderTraefikDynamic(st)
+
+			if strings.Contains(compose, s.AdminPassword) {
+				t.Error("secret leaked into docker-compose.yml")
+			}
+			socket := strings.Contains(compose, "docker.sock")
+			if socket != (s.Proxy == ProxyDocker) {
+				t.Errorf("docker socket mounted=%v for proxy %s", socket, s.Proxy)
+			}
+			if s.Proxy == ProxyDocker && !strings.Contains(compose, "traefik.http.routers.ocis.rule") {
+				t.Error("labels missing in docker mode")
+			}
+			if s.Proxy == ProxyFile && strings.Contains(compose, "traefik.enable") {
+				t.Error("labels present in file mode")
+			}
+			le := strings.Contains(static, "certificatesResolvers")
+			if le != (s.TLS == TLSLetsEncrypt) {
+				t.Errorf("acme resolver=%v for tls %s", le, s.TLS)
+			}
+			if s.TLS == TLSLetsEncrypt && s.Proxy == ProxyFile && !strings.Contains(dynamic, "certResolver: letsencrypt") {
+				t.Error("routers do not use the resolver")
+			}
+			for _, r := range st.Routes {
+				if !strings.Contains(static, "  "+r.EntryPoint+":\n") {
+					t.Errorf("entry point %s missing", r.EntryPoint)
+				}
+			}
+			for svc, want := range map[string]bool{
+				"collabora:": s.Office == OfficeCollabora, "onlyoffice:": s.Office == OfficeOnlyOffice,
+				"tika:": s.Search, "clamav:": s.Antivirus, "keycloak:": s.Keycloak, "storage-users-vault:": s.Vault,
+			} {
+				if got := strings.Contains(compose, "\n  "+svc+"\n"); got != want {
+					t.Errorf("service %s present=%v, want %v", svc, got, want)
+				}
+			}
+			if s.Vault && !strings.Contains(compose, "OCIS_MFA_ENABLED") {
+				t.Error("vault without MFA")
+			}
+			if s.SMTPHost != "" && !strings.Contains(compose, `OCIS_ADD_RUN_SERVICES: "antivirus,notifications"`) {
+				t.Error("notifications/antivirus services not started")
+			}
+		})
+	}
+}
+
+// TestComposeConfigValid lets docker compose itself validate every combination.
+func TestComposeConfigValid(t *testing.T) {
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("docker not installed")
+	}
+	if out, err := exec.Command("docker", "compose", "version").CombinedOutput(); err != nil {
+		t.Skipf("docker compose not available: %s", out)
+	}
+	for name, s := range combos() {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			e := ParseEnv(nil)
+			if err := WriteFiles(dir, &s, e); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("docker", "compose", "config", "--quiet")
+			cmd.Dir = dir
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("docker compose config: %v\n%s", err, out)
+			}
+			if s.Office == OfficeCollabora {
+				if b, err := os.ReadFile(filepath.Join(dir, "config/collabora/proof_key")); err != nil || !strings.Contains(string(b), "PRIVATE KEY") {
+					t.Error("proof key missing")
+				}
+			}
+			if st, _ := os.Stat(filepath.Join(dir, ".env")); st.Mode().Perm() != 0o600 {
+				t.Errorf(".env mode %v", st.Mode().Perm())
+			}
+		})
+	}
+}
+
+func TestRealm(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.HTTPSPort, s.AdminPassword = "cloud.example.com", 9443, "s3cret"
+	raw, err := RenderRealm(&s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "ocis.owncloud.test") {
+		t.Error("example domain left in realm")
+	}
+	if !strings.Contains(string(raw), "https://cloud.example.com:9443/") {
+		t.Error("realm does not use our address")
+	}
+	var realm struct {
+		Users []struct {
+			Username    string           `json:"username"`
+			Credentials []map[string]any `json:"credentials"`
+		} `json:"users"`
+	}
+	if err := json.Unmarshal(raw, &realm); err != nil {
+		t.Fatal(err)
+	}
+	if len(realm.Users) != 1 || realm.Users[0].Username != "admin" {
+		t.Fatalf("demo users not removed: %+v", realm.Users)
+	}
+	if realm.Users[0].Credentials[0]["value"] != "s3cret" {
+		t.Error("admin password not set")
+	}
+}
+
+func TestWebWizardAuth(t *testing.T) {
+	inst := &Installation{Dir: t.TempDir(), Env: ParseEnv(nil), Settings: DefaultSettings()}
+	w := NewWebWizard(inst, inst.Settings, ApplyOptions{}, func(string, ...any) {})
+	srv := httptest.NewServer(w.Handler())
+	defer srv.Close()
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+	get := func(path string, cookie *http.Cookie) *http.Response {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+path, nil)
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp
+	}
+	if r := get("/", nil); r.StatusCode != http.StatusForbidden {
+		t.Errorf("page without token: %d", r.StatusCode)
+	}
+	if r := get("/api/state", nil); r.StatusCode != http.StatusForbidden {
+		t.Errorf("api without token: %d", r.StatusCode)
+	}
+	if r := get("/?token=wrong", nil); r.StatusCode != http.StatusForbidden {
+		t.Errorf("wrong token: %d", r.StatusCode)
+	}
+	r := get("/?token="+w.token, nil)
+	if r.StatusCode != http.StatusSeeOther || len(r.Cookies()) != 1 {
+		t.Fatalf("valid token: %d %v", r.StatusCode, r.Cookies())
+	}
+	c := r.Cookies()[0]
+	if !c.HttpOnly || c.SameSite != http.SameSiteStrictMode {
+		t.Error("cookie not HttpOnly/SameSite=Strict")
+	}
+	if r := get("/", c); r.StatusCode != http.StatusOK || !strings.Contains(r.Header.Get("Content-Security-Policy"), "default-src 'self'") {
+		t.Errorf("page with cookie: %d", r.StatusCode)
+	}
+	if r := get("/api/state", c); r.StatusCode != http.StatusOK {
+		t.Errorf("api with cookie: %d", r.StatusCode)
+	}
+}
+
+func TestWebFormDoesNotLeakSecrets(t *testing.T) {
+	s := DefaultSettings()
+	s.SMTPPassword, s.AdminPassword = "mailpw", "adminpw"
+	b, _ := json.Marshal(formFromSettings(&s))
+	if strings.Contains(string(b), "mailpw") || strings.Contains(string(b), "adminpw") {
+		t.Errorf("secret in form: %s", b)
+	}
+	// an empty password from the form keeps the stored one
+	f := formFromSettings(&s)
+	f.Mail, f.SMTPHost = true, "smtp.example.com"
+	if got := f.apply(s, true); got.SMTPPassword != "mailpw" {
+		t.Errorf("password dropped: %q", got.SMTPPassword)
+	}
+}
+
+func TestVersionAtLeast(t *testing.T) {
+	for v, want := range map[string]bool{"2.24.0": true, "2.29.1-desktop.1": true, "2.23.9": false, "5.8.1": true, "1.29": false} {
+		if versionAtLeast(v, 2, 24) != want {
+			t.Errorf("%s: want %v", v, want)
+		}
+	}
+}
+
+func TestChecksRun(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.HTTPPort, s.HTTPSPort = "ocis.localhost", 18080, 18443
+	res := RunChecks(context.Background(), t.TempDir(), &s)
+	names := map[string]bool{}
+	for _, r := range res {
+		names[r.Name] = true
+	}
+	for _, want := range []string{"Docker", "Port 18080", "Port 18443", "Data folder", "Memory"} {
+		if !names[want] {
+			t.Errorf("check %q missing: %+v", want, res)
+		}
+	}
+}
+
+func TestFirstInstallUntilStarted(t *testing.T) {
+	inst, err := OpenInstallation(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := DefaultSettings()
+	s.Domain = "ocis.localhost"
+	quiet := func(string, ...any) {}
+	// files written but never started: still counts as first install,
+	// and the password stays the same between runs
+	var firstPW string
+	for i := 0; i < 2; i++ {
+		res, err := inst.Apply(context.Background(), s, quiet, ApplyOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.FirstInstall || res.AdminPassword == "" {
+			t.Fatalf("run %d: password not shown before the first successful start", i)
+		}
+		if i == 0 {
+			firstPW = res.AdminPassword
+		} else if res.AdminPassword != firstPW {
+			t.Fatal("admin password changed between runs")
+		}
+	}
+	// after a successful start the password is not shown again
+	inst.Env.Set(setupCompleteKey, "true", "")
+	res, err := inst.Apply(context.Background(), s, quiet, ApplyOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.FirstInstall || res.AdminPassword != "" {
+		t.Fatal("password shown after setup was complete")
+	}
+}
+
+func TestBinaryRuntimeValidation(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.Runtime = "localhost", RuntimeBinary
+	s.SMTPHost = "smtp.example.com"
+	s.Normalize()
+	if err := s.Validate(); err != nil {
+		t.Fatalf("basic binary setup should be valid: %v", err)
+	}
+	s.Office, s.Antivirus = OfficeCollabora, true
+	err := s.Validate()
+	if err == nil || !strings.Contains(err.Error(), "office editing, antivirus need Docker") {
+		t.Fatalf("want docker-only error, got %v", err)
+	}
+}
+
+func TestBinaryTraefikAndEnv(t *testing.T) {
+	dir := t.TempDir()
+	s := DefaultSettings()
+	s.Domain, s.Runtime, s.TLS, s.Email = "cloud.example.com", RuntimeBinary, TLSLetsEncrypt, "me@example.com"
+	s.AdminPassword = "pw"
+	p := pathsFor(dir, &s)
+	st := binaryStack(&s, p)
+	static, dynamic := RenderTraefikStatic(st), RenderTraefikDynamic(st)
+	for _, want := range []string{filepath.Join(p.traefikDir, "dynamic.yml"), filepath.Join(p.certs, "acme.json"), "certificatesResolvers"} {
+		if !strings.Contains(static, want) {
+			t.Errorf("static config missing %q:\n%s", want, static)
+		}
+	}
+	if !strings.Contains(dynamic, `url: "http://127.0.0.1:9200"`) || strings.Contains(static, "docker.sock") {
+		t.Errorf("binary routing wrong:\n%s", dynamic)
+	}
+	// ocis.env from the user is merged, managed values win
+	if err := os.WriteFile(filepath.Join(dir, "ocis.env"), []byte("OCIS_LOG_LEVEL=debug\nPROXY_TLS=true\nMY_VAR='x y'\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{}
+	for _, kv := range mergedEnv(dir, binaryEnv(&s, p)) {
+		env[kv.K] = kv.V
+	}
+	if env["MY_VAR"] != "x y" || env["PROXY_TLS"] != "false" || env["OCIS_LOG_LEVEL"] != "info" {
+		t.Errorf("merge: %v", env)
+	}
+	if env["OCIS_CONFIG_DIR"] != p.config || env["PROXY_HTTP_ADDR"] != "127.0.0.1:9200" || env["OCIS_URL"] != "https://cloud.example.com" {
+		t.Errorf("managed env: %v", env)
+	}
+}
+
+func TestLaunchdPlist(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(t.TempDir(), "my cloud")
+	s := DefaultSettings()
+	s.Domain, s.Runtime, s.AdminPassword = "localhost", RuntimeBinary, `a<b&"c`
+	p := pathsFor(dir, &s)
+	m := &launchdManager{project: ProjectName(dir)}
+	if err := m.install(context.Background(), binaryServices(&s, p), binaryEnv(&s, p), p); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(m.plist("ocis"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plist := string(raw)
+	if !strings.Contains(plist, "a&lt;b&amp;&#34;c") || !strings.Contains(plist, "<key>KeepAlive</key><true/>") {
+		t.Errorf("plist not escaped or not kept alive:\n%s", plist)
+	}
+	if st, _ := os.Stat(m.plist("ocis")); st.Mode().Perm() != 0o600 {
+		t.Errorf("plist with secrets has mode %v", st.Mode().Perm())
+	}
+}
+
+func TestSystemdQuote(t *testing.T) {
+	if got := systemdQuote(`a "b" $c \d`); got != `"a \"b\" $$c \\d"` {
+		t.Error(got)
+	}
+}

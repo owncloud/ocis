@@ -1,0 +1,307 @@
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// ApplyOptions control what Apply does after writing the files.
+type ApplyOptions struct {
+	Start      bool          // start the containers and wait until they answer
+	Pull       bool          // pull newer images first (update)
+	SkipChecks bool          // start even if pre-flight checks fail
+	Timeout    time.Duration // how long to wait for the services
+}
+
+// Result is what the user needs to know after a successful run.
+type Result struct {
+	URL           string   `json:"url"`
+	AdminUser     string   `json:"adminUser"`
+	AdminPassword string   `json:"adminPassword,omitempty"` // only on first install
+	FirstInstall  bool     `json:"firstInstall"`
+	KeycloakURL   string   `json:"keycloakUrl,omitempty"`
+	KeycloakAdmin string   `json:"keycloakAdminPassword,omitempty"`
+	SelfSigned    bool     `json:"selfSigned"`
+	Notes         []string `json:"notes,omitempty"`
+}
+
+// Installation is an install directory and its .env file.
+type Installation struct {
+	Dir      string
+	Env      *EnvFile
+	Existing bool
+	Settings Settings
+}
+
+// OpenInstallation loads dir, or returns defaults when nothing is installed yet.
+func OpenInstallation(dir string) (*Installation, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	inst := &Installation{Dir: abs, Env: ParseEnv(nil), Settings: DefaultSettings()}
+	data, err := os.ReadFile(filepath.Join(abs, ".env"))
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return inst, nil
+	case err != nil:
+		return nil, err
+	}
+	inst.Existing = true
+	inst.Env = ParseEnv(data)
+	inst.Settings, err = LoadSettings(inst.Env)
+	return inst, err
+}
+
+// Apply writes all files for s and (optionally) starts the deployment.
+func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt ApplyOptions) (*Result, error) {
+	s.Normalize()
+	if err := s.Validate(); err != nil {
+		return nil, err
+	}
+	prev := inst.Settings
+	var notes []string
+	if inst.Existing && prev.Keycloak && s.Keycloak && prev.hostPort(prev.HTTPSPort) != s.hostPort(s.HTTPSPort) {
+		notes = append(notes, "Keycloak keeps the old address in its login settings. Update the redirect URIs of the 'web' client in the Keycloak admin console ("+s.KeycloakURL()+"/admin).")
+	}
+	if inst.Existing && prev.DataDir != s.DataDir {
+		notes = append(notes, "The data folder changed. Existing files stay in "+resolveDataDir(inst.Dir, &prev)+" - move them to the new folder while oCIS is stopped.")
+	}
+	// keep the secrets of an existing installation, generate missing ones
+	for _, pair := range [][2]*string{
+		{&s.AdminPassword, &prev.AdminPassword}, {&s.CollaboraAdminPassword, &prev.CollaboraAdminPassword},
+		{&s.OnlyOfficeSecret, &prev.OnlyOfficeSecret}, {&s.KeycloakAdminPassword, &prev.KeycloakAdminPassword},
+		{&s.KeycloakDBPassword, &prev.KeycloakDBPassword},
+	} {
+		if *pair[0] == "" {
+			*pair[0] = *pair[1]
+		}
+	}
+	s.FillSecrets()
+	// "first" means oCIS never started successfully, so a failed first
+	// attempt still shows the generated password on the next run
+	done, _ := inst.Env.Get(setupCompleteKey)
+	first := done != "true"
+
+	if err := os.MkdirAll(inst.Dir, 0o700); err != nil {
+		return nil, err
+	}
+	_ = os.Chmod(inst.Dir, 0o700) // .env and the realm contain secrets
+	log("Writing configuration to %s", inst.Dir)
+	if s.Runtime == RuntimeBinary {
+		if err := writeBinaryBase(inst.Dir, &s, inst.Env); err != nil {
+			return nil, fmt.Errorf("writing files: %w", err)
+		}
+	} else if err := WriteFiles(inst.Dir, &s, inst.Env); err != nil {
+		return nil, fmt.Errorf("writing files: %w", err)
+	}
+	inst.Settings, inst.Existing = s, true
+
+	res := &Result{URL: s.URL(), AdminUser: "admin", FirstInstall: first, SelfSigned: s.Insecure(), Notes: notes}
+	if first {
+		res.AdminPassword = s.AdminPassword
+	}
+	if s.Keycloak {
+		res.KeycloakURL = s.KeycloakURL() + "/admin"
+		res.KeycloakAdmin = s.KeycloakAdminPassword
+	}
+	if !opt.Start {
+		if s.Runtime == RuntimeBinary {
+			return res, inst.applyBinary(ctx, &s, log, opt)
+		}
+		return res, nil
+	}
+
+	log("Checking this computer")
+	checks := RunChecks(ctx, inst.Dir, &s)
+	for _, c := range checks {
+		log("  [%s] %s: %s", c.Status, c.Name, c.Message)
+	}
+	if HasFailures(checks) && !opt.SkipChecks {
+		return res, errors.New("some checks failed - fix the problems above and run the installer again")
+	}
+	if s.Runtime == RuntimeBinary {
+		if err := inst.applyBinary(ctx, &s, log, opt); err != nil {
+			return res, err
+		}
+		if opt.Timeout == 0 {
+			opt.Timeout = 10 * time.Minute
+		}
+		if err := WaitReady(ctx, &s, log, opt.Timeout); err != nil {
+			return res, fmt.Errorf("%w. See the logs with: %s", err, inst.LogsHint())
+		}
+		return res, inst.markComplete(first)
+	}
+	if opt.Pull {
+		log("Downloading new versions")
+		if err := compose(ctx, inst.Dir, log, "pull", "--quiet"); err != nil {
+			return res, err
+		}
+	}
+	log("Starting containers (the first start downloads several GB and can take a few minutes)")
+	if err := compose(ctx, inst.Dir, log, "up", "--detach", "--remove-orphans", "--quiet-pull"); err != nil {
+		return res, err
+	}
+	if opt.Timeout == 0 {
+		opt.Timeout = 15 * time.Minute
+	}
+	if err := WaitReady(ctx, &s, log, opt.Timeout); err != nil {
+		return res, fmt.Errorf("%w. See the logs with: %s", err, inst.LogsHint())
+	}
+	return res, inst.markComplete(first)
+}
+
+func (inst *Installation) markComplete(first bool) error {
+	if !first {
+		return nil
+	}
+	inst.Env.Set(setupCompleteKey, "true", "Set by the installer after the first successful start.")
+	return writeFile(filepath.Join(inst.Dir, ".env"), inst.Env.Bytes(), 0o600)
+}
+
+const setupCompleteKey = "SETUP_COMPLETE"
+
+// endpoint is something WaitReady waits for.
+type endpoint struct {
+	name string
+	url  string
+	port int
+}
+
+func readyEndpoints(s *Settings) []endpoint {
+	eps := []endpoint{{"oCIS", s.URL() + "/status.php", s.HTTPSPort}}
+	if s.Keycloak {
+		eps = append(eps, endpoint{"Keycloak", s.KeycloakURL() + "/realms/oCIS/.well-known/openid-configuration", s.KeycloakPort})
+	}
+	switch s.Office {
+	case OfficeCollabora:
+		eps = append(eps, endpoint{"Collabora", s.CollaboraURL() + "/hosting/discovery", s.CollaboraPort})
+	case OfficeOnlyOffice:
+		eps = append(eps, endpoint{"OnlyOffice", s.OnlyOfficeURL() + "/hosting/discovery", s.OnlyOfficePort})
+	}
+	return eps
+}
+
+// localClient talks to Traefik on this machine, whatever DNS says, so the
+// check works before DNS has spread and from inside a NAT.
+func localClient(s *Settings, port int) *http.Client {
+	tlsCfg := &tls.Config{InsecureSkipVerify: s.Insecure()} //nolint:gosec // self-signed mode only
+	if !s.IsIP() {
+		tlsCfg.ServerName = s.Domain
+	}
+	return &http.Client{
+		Timeout: 10 * time.Second,
+		Transport: &http.Transport{
+			TLSClientConfig: tlsCfg,
+			DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+			},
+		},
+	}
+}
+
+// WaitReady waits until every enabled service answers through Traefik.
+func WaitReady(ctx context.Context, s *Settings, log Logger, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	start := time.Now()
+	for _, ep := range readyEndpoints(s) {
+		log("Waiting for %s at %s", ep.name, strings.TrimSuffix(ep.url, "/status.php"))
+		client := localClient(s, ep.port)
+		lastReport := time.Now()
+		var lastErr string
+		for {
+			status, err := probe(ctx, client, ep.url)
+			if err == nil && status == http.StatusOK {
+				log("  %s is ready", ep.name)
+				break
+			}
+			msg := fmt.Sprintf("HTTP %d", status)
+			if err != nil {
+				msg = err.Error()
+				if strings.Contains(msg, "certificate") && s.TLS == TLSLetsEncrypt {
+					msg = "waiting for the Let's Encrypt certificate"
+				}
+			}
+			lastErr = msg
+			if time.Now().After(deadline) {
+				return fmt.Errorf("%s did not become ready within %s (last result: %s)", ep.name, timeout, lastErr)
+			}
+			if time.Since(lastReport) > 30*time.Second {
+				log("  still starting after %s (%s)", time.Since(start).Round(time.Second), lastErr)
+				lastReport = time.Now()
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(3 * time.Second):
+			}
+		}
+	}
+	return nil
+}
+
+func probe(ctx context.Context, client *http.Client, url string) (int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0, err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+	return resp.StatusCode, nil
+}
+
+// Backup saves oCIS's configuration folder (secrets, keys) to backups/.
+func (inst *Installation) Backup(ctx context.Context, log Logger) (string, error) {
+	cfg := filepath.Join(resolveDataDir(inst.Dir, &inst.Settings), "ocis-config")
+	if !fileExists(cfg) {
+		return "", nil
+	}
+	backups := filepath.Join(inst.Dir, "backups")
+	if err := os.MkdirAll(backups, 0o700); err != nil {
+		return "", err
+	}
+	name := "ocis-config-" + time.Now().Format("20060102-150405") + ".tar.gz"
+	log("Backing up the oCIS configuration to backups/%s", name)
+	if inst.Settings.Runtime == RuntimeBinary {
+		dst := filepath.Join(backups, name)
+		return dst, tarGzDir(cfg, dst)
+	}
+	// the files belong to the container user, so archive them from a container
+	out, err := dockerOutput(ctx, inst.Dir, "run", "--rm",
+		"-v", cfg+":/src:ro", "-v", backups+":/dst",
+		"alpine:3", "sh", "-c", `tar czf "/dst/$0" -C /src . && chown "$1" "/dst/$0" && chmod 600 "/dst/$0"`,
+		name, fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()))
+	if err != nil {
+		return "", fmt.Errorf("backup failed: %v: %s", err, out)
+	}
+	return filepath.Join(backups, name), nil
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+// LogsHint tells the user how to look at the logs.
+func (inst *Installation) LogsHint() string {
+	if inst.Settings.Runtime == RuntimeBinary {
+		if mgr, err := newServiceManager(inst.Dir); err == nil {
+			return mgr.logsHint()
+		}
+	}
+	return "cd " + shellQuote(inst.Dir) + " && docker compose logs ocis traefik"
+}

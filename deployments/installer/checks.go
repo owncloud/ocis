@@ -1,0 +1,214 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// Check outcomes.
+const (
+	CheckOK   = "ok"
+	CheckWarn = "warn"
+	CheckFail = "fail"
+)
+
+// CheckResult is the outcome of one pre-flight check.
+type CheckResult struct {
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Message string `json:"message"`
+}
+
+// featureRAM is a rough extra memory need per feature, in GB.
+func featureRAM(s *Settings) float64 {
+	ram := 1.0 // oCIS + Traefik
+	if s.Office != OfficeNone {
+		ram += 2
+	}
+	if s.Search {
+		ram += 1
+	}
+	if s.Antivirus {
+		ram += 1.5
+	}
+	if s.Keycloak {
+		ram += 1
+	}
+	return ram
+}
+
+// RunChecks checks that the settings can work on this machine.
+func RunChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
+	var res []CheckResult
+	add := func(name, status, format string, args ...any) {
+		res = append(res, CheckResult{name, status, fmt.Sprintf(format, args...)})
+	}
+
+	if s.Runtime == RuntimeBinary {
+		return append(res, binaryChecks(ctx, dir, s)...)
+	}
+	engine, composeV, err := dockerVersions(ctx)
+	dockerOK := err == nil
+	switch {
+	case errors.Is(err, errNoDocker):
+		add("Docker", CheckFail, "Docker is not installed. See https://docs.docker.com/engine/install/")
+	case err != nil:
+		add("Docker", CheckFail, "%v", err)
+	case !versionAtLeast(composeV, 2, 24):
+		add("Docker", CheckFail, "Docker Compose %s is too old, version 2.24 or newer is needed", composeV)
+	default:
+		add("Docker", CheckOK, "Docker %s with Compose %s", engine, composeV)
+	}
+
+	// ports: skip the ones our own running Traefik already holds
+	var running map[string]bool
+	if dockerOK {
+		if _, err := os.Stat(filepath.Join(dir, "docker-compose.yml")); err == nil {
+			running = runningServices(ctx, dir)
+		}
+	}
+	return append(res, commonChecks(ctx, dir, s, running["traefik"])...)
+}
+
+// binaryChecks are the checks for running without Docker.
+func binaryChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
+	var res []CheckResult
+	if err := binaryPlatformSupported(); err != nil {
+		res = append(res, CheckResult{"System", CheckFail, err.Error()})
+	} else if runtime.GOOS == "linux" && os.Geteuid() != 0 {
+		res = append(res, CheckResult{"Permissions", CheckFail, "running without Docker sets up system services - run the installer with sudo"})
+	} else {
+		res = append(res, CheckResult{"System", CheckOK, fmt.Sprintf("oCIS and Traefik for %s/%s will be downloaded from GitHub", runtime.GOOS, runtime.GOARCH)})
+	}
+	// our own Traefik holds the ports when the installation is running
+	ours := false
+	if data, err := os.ReadFile(filepath.Join(dir, ".env")); err == nil {
+		if v, _ := ParseEnv(data).Get(installedKey); v != "" {
+			status, err := probe(ctx, localClient(s, s.HTTPSPort), s.URL()+"/status.php")
+			ours = err == nil && status == 200
+		}
+	}
+	return append(res, commonChecks(ctx, dir, s, ours)...)
+}
+
+// commonChecks are the checks for both runtimes.
+func commonChecks(ctx context.Context, dir string, s *Settings, portsOurs bool) []CheckResult {
+	var res []CheckResult
+	add := func(name, status, format string, args ...any) {
+		res = append(res, CheckResult{name, status, fmt.Sprintf(format, args...)})
+	}
+	for _, p := range s.publishedPorts() {
+		name := fmt.Sprintf("Port %d", p.port)
+		if portsOurs {
+			add(name, CheckOK, "used by this installation")
+			continue
+		}
+		l, err := net.Listen("tcp", fmt.Sprintf(":%d", p.port))
+		switch {
+		case err == nil:
+			l.Close()
+			add(name, CheckOK, "free")
+		case errors.Is(err, syscall.EACCES):
+			add(name, CheckWarn, "could not be tested without admin rights (Docker will report it if it is in use)")
+		default:
+			add(name, CheckFail, "already in use by another program - stop it or choose another port")
+		}
+	}
+
+	if s.TLS == TLSLetsEncrypt {
+		res = append(res, checkDNS(ctx, s.Domain))
+	} else {
+		add("HTTPS", CheckWarn, "self-signed certificate: browsers show a warning once, which is expected in a local network")
+	}
+
+	res = append(res, checkDataDir(dir, s))
+
+	ram := featureRAM(s)
+	if total := totalMemoryGB(); total > 0 && total < ram {
+		add("Memory", CheckWarn, "the selected features need about %.1f GB of RAM, this computer has %.1f GB", ram, total)
+	} else {
+		add("Memory", CheckOK, "the selected features need about %.1f GB of RAM", ram)
+	}
+	return res
+}
+
+func checkDNS(ctx context.Context, domain string) CheckResult {
+	name := "Domain " + domain
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	ips, err := net.DefaultResolver.LookupIPAddr(ctx, domain)
+	if err != nil || len(ips) == 0 {
+		return CheckResult{name, CheckFail, "does not point to any server yet. Add a DNS 'A' record for it with your server's public IP address at your domain provider, then try again (changes can take a while to spread)"}
+	}
+	local := localIPs()
+	var found []string
+	for _, ip := range ips {
+		found = append(found, ip.IP.String())
+		if local[ip.IP.String()] {
+			return CheckResult{name, CheckOK, "points to this server (" + ip.IP.String() + ")"}
+		}
+	}
+	for _, ip := range ips {
+		if ip.IP.IsPrivate() || ip.IP.IsLoopback() {
+			return CheckResult{name, CheckFail, fmt.Sprintf("points to %s, a private address - Let's Encrypt cannot reach it", ip.IP)}
+		}
+	}
+	return CheckResult{name, CheckWarn, fmt.Sprintf("points to %s. If that is your router's public IP, make sure ports 80 and 443 are forwarded to this computer", strings.Join(found, ", "))}
+}
+
+func localIPs() map[string]bool {
+	m := map[string]bool{}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return m
+	}
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			m[n.IP.String()] = true
+		}
+	}
+	return m
+}
+
+func checkDataDir(dir string, s *Settings) CheckResult {
+	path := resolveDataDir(dir, s)
+	name := "Data folder"
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		return CheckResult{name, CheckFail, fmt.Sprintf("cannot create %s: %v", path, err)}
+	}
+	f, err := os.CreateTemp(path, ".write-test-")
+	if err != nil {
+		return CheckResult{name, CheckFail, fmt.Sprintf("%s is not writable: %v", path, err)}
+	}
+	f.Close()
+	os.Remove(f.Name())
+	if free := freeDiskGB(path); free >= 0 && free < 5 {
+		return CheckResult{name, CheckWarn, fmt.Sprintf("%s has only %.1f GB free", path, free)}
+	}
+	return CheckResult{name, CheckOK, path}
+}
+
+func resolveDataDir(dir string, s *Settings) string {
+	if filepath.IsAbs(s.DataDir) {
+		return s.DataDir
+	}
+	return filepath.Join(dir, s.DataDir)
+}
+
+// HasFailures reports whether any check failed.
+func HasFailures(res []CheckResult) bool {
+	for _, r := range res {
+		if r.Status == CheckFail {
+			return true
+		}
+	}
+	return false
+}

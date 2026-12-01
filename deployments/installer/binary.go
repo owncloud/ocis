@@ -1,0 +1,848 @@
+package main
+
+import (
+	"archive/tar"
+	"bufio"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// The binary runtime runs the oCIS and Traefik release binaries as system
+// services (systemd on Linux, launchd on macOS), without Docker.
+
+const (
+	serviceUser     = "ocis" // Linux: services run as this system user
+	ocisRelease     = "https://github.com/owncloud/ocis/releases/download/v%[1]s/ocis-%[1]s-%[2]s-%[3]s"
+	ocisLatestAPI   = "https://api.github.com/repos/owncloud/ocis/releases/latest"
+	traefikRelease  = "https://github.com/traefik/traefik/releases/download/%[1]s/traefik_%[1]s_%[2]s_%[3]s.tar.gz"
+	traefikSums     = "https://github.com/traefik/traefik/releases/download/%[1]s/traefik_%[1]s_checksums.txt"
+	installedKey    = "OCIS_BINARY_INSTALLED"
+	hostsMarker     = "# added by ocis-installer"
+	launchdPrefix   = "com.owncloud.ocis-installer."
+	systemdPrefix   = "ocis-installer-"
+	ocisInternalURL = "http://127.0.0.1:9200"
+)
+
+var errLinuxNeedsRoot = errors.New("running without Docker sets up system services - run the installer with sudo")
+
+func binaryPlatformSupported() error {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		return fmt.Errorf("running without Docker is only supported on Linux and macOS")
+	}
+	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
+		return fmt.Errorf("running without Docker is only supported on amd64 and arm64")
+	}
+	return nil
+}
+
+// binaryPaths are the folders of a binary installation.
+type binaryPaths struct {
+	dir, bin, ocis, traefik, config, data, traefikDir, certs, logs, env string
+}
+
+func pathsFor(dir string, s *Settings) binaryPaths {
+	data := resolveDataDir(dir, s)
+	return binaryPaths{
+		dir:        dir,
+		bin:        filepath.Join(dir, "bin"),
+		ocis:       filepath.Join(dir, "bin", "ocis"),
+		traefik:    filepath.Join(dir, "bin", "traefik"),
+		config:     filepath.Join(data, "ocis-config"),
+		data:       filepath.Join(data, "ocis-data"),
+		traefikDir: filepath.Join(dir, "traefik"),
+		certs:      filepath.Join(dir, "traefik", "certs"),
+		logs:       filepath.Join(dir, "logs"),
+		env:        filepath.Join(dir, "runtime", "ocis-managed.env"),
+	}
+}
+
+// binaryStack is the Traefik routing for the binary runtime: one route to
+// oCIS on localhost.
+func binaryStack(s *Settings, p binaryPaths) *Stack {
+	copyS := *s
+	copyS.Proxy = ProxyFile
+	return &Stack{
+		S:         &copyS,
+		Project:   "ocis",
+		Routes:    []Route{{Name: "ocis", EntryPoint: "https", Port: s.HTTPSPort, Target: "127.0.0.1", TargetPort: 9200}},
+		ConfigDir: p.traefikDir,
+		CertsDir:  p.certs,
+	}
+}
+
+// binaryEnv is the managed oCIS environment of the binary runtime.
+func binaryEnv(s *Settings, p binaryPaths) []KV {
+	env := []KV{
+		{"OCIS_URL", s.URL()},
+		{"OCIS_INSECURE", strconv.FormatBool(s.Insecure())},
+		{"PROXY_TLS", "false"}, // Traefik terminates TLS
+		{"PROXY_HTTP_ADDR", "127.0.0.1:9200"},
+		{"OCIS_CONFIG_DIR", p.config},
+		{"OCIS_BASE_DATA_PATH", p.data},
+		{"OCIS_LOG_LEVEL", "info"},
+		{"IDM_ADMIN_PASSWORD", s.AdminPassword},
+	}
+	if s.SMTPHost != "" {
+		auth := "auto"
+		if s.SMTPUsername == "" {
+			auth = "none"
+		}
+		sender := s.SMTPSender
+		if sender == "" {
+			sender = "ownCloud <noreply@" + s.Domain + ">"
+		}
+		env = append(env,
+			KV{"OCIS_ADD_RUN_SERVICES", "notifications"},
+			KV{"NOTIFICATIONS_SMTP_HOST", s.SMTPHost},
+			KV{"NOTIFICATIONS_SMTP_PORT", strconv.Itoa(s.SMTPPort)},
+			KV{"NOTIFICATIONS_SMTP_SENDER", sender},
+			KV{"NOTIFICATIONS_SMTP_USERNAME", s.SMTPUsername},
+			KV{"NOTIFICATIONS_SMTP_PASSWORD", s.SMTPPassword},
+			KV{"NOTIFICATIONS_SMTP_AUTHENTICATION", auth},
+			KV{"NOTIFICATIONS_SMTP_ENCRYPTION", s.SMTPEncryption},
+		)
+	}
+	if link := s.EditLink(); link != "" {
+		env = append(env, KV{"WEB_OPTION_ACCOUNT_EDIT_LINK_HREF", link})
+	}
+	return env
+}
+
+// mergedEnv combines the user's ocis.env with the managed settings, which win.
+func mergedEnv(dir string, managed []KV) []KV {
+	keys := map[string]string{}
+	if data, err := os.ReadFile(filepath.Join(dir, "ocis.env")); err == nil {
+		e := ParseEnv(data)
+		for _, l := range e.lines {
+			if k, raw, ok := splitEnvLine(l); ok {
+				keys[k] = unquoteEnv(raw)
+			}
+		}
+	}
+	for _, kv := range managed {
+		keys[kv.K] = kv.V
+	}
+	out := make([]KV, 0, len(keys))
+	for k, v := range keys {
+		out = append(out, KV{k, v})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].K < out[j].K })
+	return out
+}
+
+// systemdQuote quotes a value for a systemd EnvironmentFile.
+func systemdQuote(v string) string {
+	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "$", "$$")
+	return `"` + r.Replace(v) + `"`
+}
+
+// ---------------------------------------------------------------------
+// services
+
+// serviceDef describes one background service.
+type serviceDef struct {
+	name string   // "ocis" or "traefik"
+	args []string // program and arguments
+	bind bool     // needs to bind ports below 1024
+}
+
+func binaryServices(s *Settings, p binaryPaths) []serviceDef {
+	initCmd := fmt.Sprintf("[ -f %s ] || %s init --insecure %t; exec %s server",
+		shellQuote(filepath.Join(p.config, "ocis.yaml")), shellQuote(p.ocis), s.Insecure(), shellQuote(p.ocis))
+	return []serviceDef{
+		{name: "ocis", args: []string{"/bin/sh", "-c", initCmd}},
+		{name: "traefik", args: []string{p.traefik, "--configFile=" + filepath.Join(p.traefikDir, "traefik.yml")}, bind: true},
+	}
+}
+
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// serviceManager installs and controls the background services.
+type serviceManager interface {
+	install(ctx context.Context, svcs []serviceDef, env []KV, p binaryPaths) error
+	start(ctx context.Context) error
+	stop(ctx context.Context) error
+	restart(ctx context.Context) error
+	remove(ctx context.Context) error
+	status(ctx context.Context, out io.Writer) error
+	logsHint() string
+}
+
+func newServiceManager(dir string) (serviceManager, error) {
+	switch runtime.GOOS {
+	case "linux":
+		return &systemdManager{project: ProjectName(dir)}, nil
+	case "darwin":
+		return &launchdManager{project: ProjectName(dir), logs: filepath.Join(dir, "logs")}, nil
+	}
+	return nil, binaryPlatformSupported()
+}
+
+func runCmd(ctx context.Context, name string, args ...string) error {
+	out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%s %s: %v: %s", name, strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// --- systemd (Linux) ---
+
+type systemdManager struct{ project string }
+
+func (m *systemdManager) unit(name string) string {
+	return systemdPrefix + m.project + "-" + name + ".service"
+}
+
+func (m *systemdManager) units() []string { return []string{m.unit("ocis"), m.unit("traefik")} }
+
+func (m *systemdManager) install(ctx context.Context, svcs []serviceDef, env []KV, p binaryPaths) error {
+	var b strings.Builder
+	b.WriteString("# Generated by ocis-installer - add your own settings to ocis.env instead.\n")
+	for _, kv := range env {
+		fmt.Fprintf(&b, "%s=%s\n", kv.K, systemdQuote(kv.V))
+	}
+	if err := writeFile(p.env, []byte(b.String()), 0o600); err != nil {
+		return err
+	}
+	for _, s := range svcs {
+		var u strings.Builder
+		fmt.Fprintf(&u, "# Generated by ocis-installer\n[Unit]\nDescription=ownCloud Infinite Scale %s (%s)\nAfter=network-online.target\nWants=network-online.target\n", s.name, p.dir)
+		if s.name == "traefik" {
+			fmt.Fprintf(&u, "After=%s\n", m.unit("ocis"))
+		}
+		fmt.Fprintf(&u, "\n[Service]\nUser=%s\nGroup=%s\n", serviceUser, serviceUser)
+		if s.name == "ocis" {
+			fmt.Fprintf(&u, "EnvironmentFile=%s\n", p.env)
+			u.WriteString("LimitNOFILE=65536\n")
+		}
+		if s.bind {
+			u.WriteString("AmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE\n")
+		}
+		quoted := make([]string, len(s.args))
+		for i, a := range s.args {
+			quoted[i] = systemdQuote(a)
+		}
+		fmt.Fprintf(&u, "ExecStart=%s\nRestart=always\nRestartSec=5\nNoNewPrivileges=true\n\n[Install]\nWantedBy=multi-user.target\n", strings.Join(quoted, " "))
+		if err := writeFile(filepath.Join("/etc/systemd/system", m.unit(s.name)), []byte(u.String()), 0o644); err != nil {
+			return err
+		}
+	}
+	if err := runCmd(ctx, "systemctl", "daemon-reload"); err != nil {
+		return err
+	}
+	return runCmd(ctx, "systemctl", append([]string{"enable"}, m.units()...)...)
+}
+
+func (m *systemdManager) start(ctx context.Context) error {
+	return runCmd(ctx, "systemctl", append([]string{"start"}, m.units()...)...)
+}
+
+func (m *systemdManager) stop(ctx context.Context) error {
+	return runCmd(ctx, "systemctl", append([]string{"stop"}, m.units()...)...)
+}
+
+func (m *systemdManager) restart(ctx context.Context) error {
+	return runCmd(ctx, "systemctl", append([]string{"restart"}, m.units()...)...)
+}
+
+func (m *systemdManager) remove(ctx context.Context) error {
+	_ = runCmd(ctx, "systemctl", append([]string{"disable", "--now"}, m.units()...)...)
+	for _, u := range m.units() {
+		_ = os.Remove(filepath.Join("/etc/systemd/system", u))
+	}
+	return runCmd(ctx, "systemctl", "daemon-reload")
+}
+
+func (m *systemdManager) status(ctx context.Context, out io.Writer) error {
+	c := exec.CommandContext(ctx, "systemctl", append([]string{"status", "--no-pager", "--lines=0"}, m.units()...)...)
+	c.Stdout, c.Stderr = out, out
+	_ = c.Run() // non-zero when a unit is stopped
+	return nil
+}
+
+func (m *systemdManager) logsHint() string {
+	return "journalctl -u " + m.unit("ocis") + " -u " + m.unit("traefik")
+}
+
+// --- launchd (macOS) ---
+
+type launchdManager struct{ project, logs string }
+
+func (m *launchdManager) label(name string) string { return launchdPrefix + m.project + "." + name }
+
+func (m *launchdManager) plist(name string) string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, "Library", "LaunchAgents", m.label(name)+".plist")
+}
+
+func (m *launchdManager) domain() string { return "gui/" + strconv.Itoa(os.Getuid()) }
+
+func (m *launchdManager) names() []string { return []string{"ocis", "traefik"} }
+
+func (m *launchdManager) install(_ context.Context, svcs []serviceDef, env []KV, p binaryPaths) error {
+	if err := os.MkdirAll(p.logs, 0o755); err != nil {
+		return err
+	}
+	esc := html.EscapeString
+	for _, s := range svcs {
+		var b strings.Builder
+		b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Generated by ocis-installer -->
+<plist version="1.0">
+<dict>
+`)
+		fmt.Fprintf(&b, "  <key>Label</key><string>%s</string>\n  <key>ProgramArguments</key>\n  <array>\n", esc(m.label(s.name)))
+		for _, a := range s.args {
+			fmt.Fprintf(&b, "    <string>%s</string>\n", esc(a))
+		}
+		b.WriteString("  </array>\n")
+		if s.name == "ocis" {
+			b.WriteString("  <key>EnvironmentVariables</key>\n  <dict>\n")
+			for _, kv := range env {
+				fmt.Fprintf(&b, "    <key>%s</key><string>%s</string>\n", esc(kv.K), esc(kv.V))
+			}
+			b.WriteString("  </dict>\n")
+		}
+		fmt.Fprintf(&b, "  <key>RunAtLoad</key><true/>\n  <key>KeepAlive</key><true/>\n  <key>WorkingDirectory</key><string>%s</string>\n", esc(p.dir))
+		fmt.Fprintf(&b, "  <key>StandardOutPath</key><string>%s</string>\n  <key>StandardErrorPath</key><string>%s</string>\n",
+			esc(filepath.Join(p.logs, s.name+".log")), esc(filepath.Join(p.logs, s.name+".log")))
+		b.WriteString("</dict>\n</plist>\n")
+		// the plist holds secrets (admin password), so keep it private
+		if err := writeFile(m.plist(s.name), []byte(b.String()), 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (m *launchdManager) loaded(ctx context.Context, name string) bool {
+	return exec.CommandContext(ctx, "launchctl", "print", m.domain()+"/"+m.label(name)).Run() == nil
+}
+
+func (m *launchdManager) start(ctx context.Context) error {
+	for _, n := range m.names() {
+		if m.loaded(ctx, n) {
+			continue
+		}
+		// launchd can refuse a bootstrap while a previous instance is still
+		// shutting down ("Input/output error"); retry for a few seconds
+		var err error
+		for i := 0; i < 10; i++ {
+			if err = runCmd(ctx, "launchctl", "bootstrap", m.domain(), m.plist(n)); err == nil || m.loaded(ctx, n) {
+				err = nil
+				break
+			}
+			time.Sleep(time.Second)
+		}
+		if err != nil {
+			return fmt.Errorf("starting %s: %w", n, err)
+		}
+	}
+	return nil
+}
+
+func (m *launchdManager) stop(ctx context.Context) error {
+	for _, n := range m.names() {
+		_ = runCmd(ctx, "launchctl", "bootout", m.domain()+"/"+m.label(n))
+		for i := 0; i < 20 && m.loaded(ctx, n); i++ { // wait until it is gone
+			time.Sleep(500 * time.Millisecond)
+		}
+	}
+	return nil
+}
+
+func (m *launchdManager) restart(ctx context.Context) error {
+	// stop + start reloads the plist, so new settings take effect
+	_ = m.stop(ctx)
+	return m.start(ctx)
+}
+
+func (m *launchdManager) remove(ctx context.Context) error {
+	_ = m.stop(ctx)
+	for _, n := range m.names() {
+		_ = os.Remove(m.plist(n))
+	}
+	return nil
+}
+
+func (m *launchdManager) status(ctx context.Context, out io.Writer) error {
+	for _, n := range m.names() {
+		o, err := exec.CommandContext(ctx, "launchctl", "print", m.domain()+"/"+m.label(n)).CombinedOutput()
+		state := "not running"
+		if err == nil {
+			state = "loaded"
+			for _, l := range strings.Split(string(o), "\n") {
+				if t := strings.TrimSpace(l); strings.HasPrefix(t, "state = ") {
+					state = strings.TrimPrefix(t, "state = ")
+				}
+			}
+		}
+		fmt.Fprintf(out, "%-8s %s\n", n, state)
+	}
+	return nil
+}
+
+func (m *launchdManager) logsHint() string {
+	return "tail -f " + shellQuote(filepath.Join(m.logs, "ocis.log")) + " " + shellQuote(filepath.Join(m.logs, "traefik.log"))
+}
+
+// ---------------------------------------------------------------------
+// downloads
+
+var httpClient = &http.Client{Timeout: 10 * time.Minute}
+
+func httpGet(ctx context.Context, url string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "ocis-installer")
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, fmt.Errorf("download %s: HTTP %d", url, resp.StatusCode)
+	}
+	return resp, nil
+}
+
+// latestOcisVersion asks GitHub for the newest oCIS release.
+func latestOcisVersion(ctx context.Context) (string, error) {
+	resp, err := httpGet(ctx, ocisLatestAPI)
+	if err != nil {
+		return "", fmt.Errorf("finding the latest oCIS version: %w", err)
+	}
+	defer resp.Body.Close()
+	var rel struct {
+		Tag string `json:"tag_name"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil || rel.Tag == "" {
+		return "", errors.New("finding the latest oCIS version: unexpected answer from GitHub")
+	}
+	return strings.TrimPrefix(rel.Tag, "v"), nil
+}
+
+// expectedSum reads the SHA-256 for asset from a sha256sum-style file.
+func expectedSum(ctx context.Context, url, asset string) (string, error) {
+	resp, err := httpGet(ctx, url)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	sc := bufio.NewScanner(resp.Body)
+	for sc.Scan() {
+		f := strings.Fields(sc.Text())
+		if len(f) == 2 && strings.TrimPrefix(f[1], "*") == asset {
+			return strings.ToLower(f[0]), nil
+		}
+	}
+	return "", fmt.Errorf("no checksum for %s in %s", asset, url)
+}
+
+// downloadVerified downloads url to a temporary file and checks its SHA-256.
+func downloadVerified(ctx context.Context, url, sum string, log Logger) (string, error) {
+	log("  downloading %s", url)
+	resp, err := httpGet(ctx, url)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	f, err := os.CreateTemp("", "ocis-installer-*")
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	if _, err := io.Copy(io.MultiWriter(f, h), resp.Body); err != nil {
+		f.Close()
+		os.Remove(f.Name())
+		return "", err
+	}
+	f.Close()
+	if got := hex.EncodeToString(h.Sum(nil)); got != sum {
+		os.Remove(f.Name())
+		return "", fmt.Errorf("checksum mismatch for %s - the download is damaged or was tampered with", url)
+	}
+	return f.Name(), nil
+}
+
+func installExecutable(tmp, dst string) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp, 0o755); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, dst); err != nil { // different filesystem: copy
+		in, err2 := os.Open(tmp)
+		if err2 != nil {
+			return err
+		}
+		defer in.Close()
+		defer os.Remove(tmp)
+		out, err2 := os.OpenFile(dst+".tmp", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+		if err2 != nil {
+			return err2
+		}
+		if _, err2 := io.Copy(out, in); err2 != nil {
+			out.Close()
+			return err2
+		}
+		out.Close()
+		return os.Rename(dst+".tmp", dst)
+	}
+	return nil
+}
+
+// ensureOcisBinary downloads the configured oCIS version if needed.
+func ensureOcisBinary(ctx context.Context, inst *Installation, s *Settings, p binaryPaths, log Logger, upgrade bool) (string, error) {
+	installed, _ := inst.Env.Get(installedKey)
+	if !upgrade && installed != "" && fileExists(p.ocis) && (s.OcisVersion == "latest" || s.OcisVersion == installed) {
+		return installed, nil // no download (and no internet access) needed
+	}
+	version := s.OcisVersion
+	if version == "latest" {
+		v, err := latestOcisVersion(ctx)
+		if err != nil {
+			return "", err
+		}
+		version = v
+	}
+	if installed == version && fileExists(p.ocis) {
+		log("oCIS %s is already the newest version", version)
+		return version, nil
+	}
+	log("Downloading oCIS %s", version)
+	asset := fmt.Sprintf("ocis-%s-%s-%s", version, runtime.GOOS, runtime.GOARCH)
+	url := fmt.Sprintf(ocisRelease, version, runtime.GOOS, runtime.GOARCH)
+	sum, err := expectedSum(ctx, url+".sha256", asset)
+	if err != nil {
+		return "", err
+	}
+	tmp, err := downloadVerified(ctx, url, sum, log)
+	if err != nil {
+		return "", err
+	}
+	return version, installExecutable(tmp, p.ocis)
+}
+
+// ensureTraefikBinary downloads Traefik if it is missing or the version changed.
+func ensureTraefikBinary(ctx context.Context, inst *Installation, s *Settings, p binaryPaths, log Logger) error {
+	version := s.TraefikTag
+	if !strings.HasPrefix(version, "v") {
+		version = "v" + version
+	}
+	if v, _ := inst.Env.Get("TRAEFIK_BINARY_INSTALLED"); v == version && fileExists(p.traefik) {
+		return nil
+	}
+	log("Downloading Traefik %s", version)
+	asset := fmt.Sprintf("traefik_%s_%s_%s.tar.gz", version, runtime.GOOS, runtime.GOARCH)
+	sum, err := expectedSum(ctx, fmt.Sprintf(traefikSums, version), asset)
+	if err != nil {
+		return err
+	}
+	tmp, err := downloadVerified(ctx, fmt.Sprintf(traefikRelease, version, runtime.GOOS, runtime.GOARCH), sum, log)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	bin, err := extractFromTarGz(tmp, "traefik")
+	if err != nil {
+		return err
+	}
+	if err := installExecutable(bin, p.traefik); err != nil {
+		return err
+	}
+	inst.Env.Set("TRAEFIK_BINARY_INSTALLED", version, "")
+	return nil
+}
+
+func extractFromTarGz(archive, name string) (string, error) {
+	f, err := os.Open(archive)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return "", err
+	}
+	tr := tar.NewReader(gz)
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return "", fmt.Errorf("%s not found in the archive", name)
+		}
+		if err != nil {
+			return "", err
+		}
+		if filepath.Base(h.Name) != name || h.Typeflag != tar.TypeReg {
+			continue
+		}
+		out, err := os.CreateTemp("", "ocis-installer-*")
+		if err != nil {
+			return "", err
+		}
+		if _, err := io.Copy(out, io.LimitReader(tr, 512<<20)); err != nil {
+			out.Close()
+			return "", err
+		}
+		out.Close()
+		return out.Name(), nil
+	}
+}
+
+// ---------------------------------------------------------------------
+// Linux system setup
+
+// ensureServiceUser creates the "ocis" system user and gives it the data.
+func ensureServiceUser(ctx context.Context, p binaryPaths) error {
+	if _, err := user.Lookup(serviceUser); err != nil {
+		shell := "/usr/sbin/nologin"
+		if !fileExists(shell) {
+			shell = "/bin/false"
+		}
+		if err := runCmd(ctx, "useradd", "--system", "--no-create-home", "--home-dir", p.data, "--shell", shell, serviceUser); err != nil {
+			return fmt.Errorf("creating the %q user: %w", serviceUser, err)
+		}
+	}
+	u, err := user.Lookup(serviceUser)
+	if err != nil {
+		return err
+	}
+	uid, _ := strconv.Atoi(u.Uid)
+	gid, _ := strconv.Atoi(u.Gid)
+	// the install folder: root owns it, the service group may enter it
+	if err := os.Chown(p.dir, 0, gid); err != nil {
+		return err
+	}
+	if err := os.Chmod(p.dir, 0o750); err != nil {
+		return err
+	}
+	for _, d := range []string{p.config, p.data, p.certs, filepath.Dir(p.config)} {
+		if err := os.MkdirAll(d, 0o750); err != nil {
+			return err
+		}
+	}
+	for _, d := range []string{filepath.Dir(p.config), p.certs} {
+		if err := filepath.WalkDir(d, func(path string, _ fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			return os.Lchown(path, uid, gid)
+		}); err != nil {
+			return err
+		}
+	}
+	// traefik reads its config, the service group needs access
+	return filepath.WalkDir(p.traefikDir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || strings.HasPrefix(path, p.certs) {
+			return err
+		}
+		return os.Lchown(path, 0, gid)
+	})
+}
+
+// ensureHostsEntry makes the cloud's name point to this computer, so oCIS
+// reaches itself through Traefik. This avoids routers that cannot connect a
+// server to its own public address, and names like ocis.localhost that the
+// static oCIS binary cannot resolve.
+func ensureHostsEntry(domain string, log Logger) error {
+	if net.ParseIP(domain) != nil {
+		return nil
+	}
+	data, err := os.ReadFile("/etc/hosts")
+	if err != nil {
+		return err
+	}
+	for _, l := range strings.Split(string(data), "\n") {
+		f := strings.Fields(strings.SplitN(l, "#", 2)[0])
+		for _, name := range f[min(1, len(f)):] {
+			if name == domain {
+				return nil
+			}
+		}
+	}
+	log("Adding %s to /etc/hosts so oCIS can reach itself", domain)
+	text := string(data)
+	if !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	text += fmt.Sprintf("127.0.0.1 %s %s\n", domain, hostsMarker)
+	return os.WriteFile("/etc/hosts", []byte(text), 0o644)
+}
+
+func removeHostsEntry() {
+	data, err := os.ReadFile("/etc/hosts")
+	if err != nil {
+		return
+	}
+	var kept []string
+	for _, l := range strings.Split(string(data), "\n") {
+		if !strings.Contains(l, hostsMarker) {
+			kept = append(kept, l)
+		}
+	}
+	_ = os.WriteFile("/etc/hosts", []byte(strings.Join(kept, "\n")), 0o644)
+}
+
+// ---------------------------------------------------------------------
+// apply for the binary runtime
+
+func (inst *Installation) applyBinary(ctx context.Context, s *Settings, log Logger, opt ApplyOptions) error {
+	p := pathsFor(inst.Dir, s)
+	for _, d := range []string{p.bin, p.config, p.data, p.certs, filepath.Dir(p.env)} {
+		if err := os.MkdirAll(d, 0o750); err != nil {
+			return err
+		}
+	}
+	// the service user runs the programs in bin/; they are not secret
+	if err := os.Chmod(p.bin, 0o755); err != nil {
+		return err
+	}
+	st := binaryStack(s, p)
+	if err := writeFile(filepath.Join(p.traefikDir, "traefik.yml"), []byte(RenderTraefikStatic(st)), 0o640); err != nil {
+		return err
+	}
+	if err := writeFile(filepath.Join(p.traefikDir, "dynamic.yml"), []byte(RenderTraefikDynamic(st)), 0o640); err != nil {
+		return err
+	}
+	if !opt.Start {
+		return nil
+	}
+	if runtime.GOOS == "linux" && os.Geteuid() != 0 {
+		return errLinuxNeedsRoot
+	}
+
+	version, err := ensureOcisBinary(ctx, inst, s, p, log, opt.Pull)
+	if err != nil {
+		return err
+	}
+	if err := ensureTraefikBinary(ctx, inst, s, p, log); err != nil {
+		return err
+	}
+	mgr, err := newServiceManager(inst.Dir)
+	if err != nil {
+		return err
+	}
+	if runtime.GOOS == "linux" {
+		if err := ensureServiceUser(ctx, p); err != nil {
+			return err
+		}
+		if err := ensureHostsEntry(s.Domain, log); err != nil {
+			return err
+		}
+	}
+	log("Starting oCIS and Traefik as background services")
+	env := mergedEnv(inst.Dir, binaryEnv(s, p))
+	if err := mgr.install(ctx, binaryServices(s, p), env, p); err != nil {
+		return err
+	}
+	if err := mgr.restart(ctx); err != nil {
+		return err
+	}
+	inst.Env.Set(installedKey, version, "Set by the installer: the downloaded oCIS version.")
+	return writeFile(filepath.Join(inst.Dir, ".env"), inst.Env.Bytes(), 0o600)
+}
+
+// ---------------------------------------------------------------------
+// stop, start and uninstall for both runtimes
+
+// Stop stops oCIS and everything around it.
+func (inst *Installation) Stop(ctx context.Context, log Logger) error {
+	if inst.Settings.Runtime == RuntimeBinary {
+		mgr, err := newServiceManager(inst.Dir)
+		if err != nil {
+			return err
+		}
+		log("Stopping oCIS")
+		return mgr.stop(ctx)
+	}
+	log("Stopping the containers")
+	return compose(ctx, inst.Dir, log, "stop")
+}
+
+// Start starts a stopped installation again.
+func (inst *Installation) Start(ctx context.Context, log Logger) error {
+	s := inst.Settings
+	if s.Runtime == RuntimeBinary {
+		mgr, err := newServiceManager(inst.Dir)
+		if err != nil {
+			return err
+		}
+		log("Starting oCIS")
+		if err := mgr.start(ctx); err != nil {
+			return err
+		}
+	} else {
+		log("Starting the containers")
+		if err := compose(ctx, inst.Dir, log, "up", "--detach"); err != nil {
+			return err
+		}
+	}
+	return WaitReady(ctx, &s, log, 10*time.Minute)
+}
+
+// Uninstall removes the services or containers; files only with deleteData.
+func (inst *Installation) Uninstall(ctx context.Context, log Logger, deleteData bool) error {
+	if inst.Settings.Runtime == RuntimeBinary {
+		mgr, err := newServiceManager(inst.Dir)
+		if err != nil {
+			return err
+		}
+		log("Removing the background services")
+		if err := mgr.remove(ctx); err != nil {
+			return err
+		}
+		if runtime.GOOS == "linux" {
+			removeHostsEntry()
+		}
+	} else {
+		args := []string{"down", "--remove-orphans"}
+		if deleteData {
+			args = append(args, "--volumes")
+		}
+		log("Removing the containers")
+		if err := compose(ctx, inst.Dir, log, args...); err != nil {
+			return err
+		}
+	}
+	if !deleteData {
+		log("Your files and settings are kept in %s. Delete that folder to remove them too.", inst.Dir)
+		return nil
+	}
+	log("Deleting %s", inst.Dir)
+	if err := os.RemoveAll(inst.Dir); err != nil && inst.Settings.Runtime == RuntimeDocker {
+		// files written by the containers may belong to another user
+		out, derr := dockerOutput(ctx, "", "run", "--rm", "-v", inst.Dir+":/target", "alpine:3", "sh", "-c", "rm -rf /target/* /target/.[!.]*")
+		if derr != nil {
+			return fmt.Errorf("deleting %s: %v: %s", inst.Dir, err, out)
+		}
+		return os.RemoveAll(inst.Dir)
+	} else if err != nil {
+		return err
+	}
+	return nil
+}

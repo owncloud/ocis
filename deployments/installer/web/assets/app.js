@@ -1,0 +1,288 @@
+'use strict'
+
+const $ = (sel) => document.querySelector(sel)
+const form = $('#setup')
+let state = null
+let checked = false
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }
+  const res = await fetch(path, opts)
+  if (res.status === 403) throw new Error('This setup session is not valid any more. Open the link shown in the terminal again.')
+  const data = res.status === 204 ? {} : await res.json()
+  if (!res.ok && !data.errors) throw new Error(data.error || `Request failed (${res.status})`)
+  return data
+}
+
+function radio(name) {
+  const el = form.querySelector(`input[name="${name}"]:checked`)
+  return el ? el.value : ''
+}
+
+function setRadio(name, value) {
+  const el = form.querySelector(`input[name="${name}"][value="${value}"]`)
+  if (el) el.checked = true
+}
+
+function readForm() {
+  const access = radio('access')
+  const domain = access === 'internet' ? $('#domain-internet').value : $('#domain-local').value
+  const runtime = radio('runtime')
+  const docker = runtime === 'docker'
+  return {
+    runtime,
+    access,
+    domain: domain.trim(),
+    email: form.email.value.trim(),
+    office: docker ? radio('office') : 'none',
+    search: docker && form.search.checked,
+    antivirus: docker && form.antivirus.checked,
+    vault: docker && form.vault.checked,
+    mail: form.mail.checked,
+    smtpHost: form.smtpHost.value.trim(),
+    smtpPort: parseInt(form.smtpPort.value, 10) || 0,
+    smtpEncryption: form.smtpEncryption.value,
+    smtpSender: form.smtpSender.value.trim(),
+    smtpUsername: form.smtpUsername.value.trim(),
+    smtpPassword: form.smtpPassword.value,
+    accountEditLink: docker && form.vault.checked ? '' : form.accountEditLink.value.trim(),
+    proxy: radio('proxy'),
+    // the HTTP port is fixed to 80 for Let's Encrypt
+    httpPort: access === 'internet' ? 80 : parseInt(form.httpPort.value, 10) || 0,
+    httpsPort: parseInt(form.httpsPort.value, 10) || 0,
+    collaboraPort: parseInt(form.collaboraPort.value, 10) || 0,
+    onlyofficePort: parseInt(form.onlyofficePort.value, 10) || 0,
+    keycloakPort: parseInt(form.keycloakPort.value, 10) || 0,
+    dataDir: form.dataDir.value.trim()
+  }
+}
+
+function fillForm(f) {
+  setRadio('runtime', f.runtime)
+  setRadio('access', f.access)
+  if (f.access === 'internet') {
+    $('#domain-internet').value = f.domain
+    $('#domain-local').value = state.detectedAddress
+  } else {
+    $('#domain-local').value = f.domain || state.detectedAddress
+  }
+  form.email.value = f.email
+  setRadio('office', f.office)
+  form.search.checked = f.search
+  form.antivirus.checked = f.antivirus
+  form.vault.checked = f.vault
+  form.mail.checked = f.mail
+  form.smtpHost.value = f.smtpHost
+  form.smtpPort.value = f.smtpPort || 587
+  form.smtpEncryption.value = f.smtpEncryption || 'starttls'
+  form.smtpSender.value = f.smtpSender
+  form.smtpUsername.value = f.smtpUsername
+  if (state.hasSmtpPassword) form.smtpPassword.placeholder = 'unchanged'
+  form.accountEditLink.value = f.accountEditLink
+  setRadio('proxy', f.proxy)
+  for (const k of ['httpPort', 'httpsPort', 'collaboraPort', 'onlyofficePort', 'keycloakPort']) form[k].value = f[k]
+  form.dataDir.value = f.dataDir
+}
+
+// docker-only features count as off when running without Docker
+function checkedFeature(name) {
+  if (['vault', 'search', 'antivirus'].includes(name) && radio('runtime') !== 'docker') return false
+  return form[name].checked
+}
+
+// show/hide blocks with data-show="name", "!name" or "name=value"
+function updateVisibility() {
+  document.querySelectorAll('[data-show]').forEach((el) => {
+    const rule = el.dataset.show
+    let visible
+    if (rule.includes('=')) {
+      const [name, value] = rule.split('=')
+      visible = radio(name) === value
+    } else if (rule.startsWith('!')) {
+      visible = !checkedFeature(rule.slice(1))
+    } else {
+      visible = checkedFeature(rule)
+    }
+    el.hidden = !visible
+  })
+}
+
+function showErrors(list) {
+  const box = $('#errors')
+  box.replaceChildren()
+  if (!list || !list.length) { box.hidden = true; return }
+  const p = document.createElement('p')
+  p.textContent = 'Please fix the following:'
+  const ul = document.createElement('ul')
+  list.forEach((e) => { const li = document.createElement('li'); li.textContent = e; ul.append(li) })
+  box.append(p, ul)
+  box.hidden = false
+}
+
+function showChecks(checks) {
+  const ul = $('#checks')
+  ul.replaceChildren()
+  const labels = { ok: 'OK', warn: 'Note', fail: 'Problem' }
+  checks.forEach((c) => {
+    const li = document.createElement('li')
+    li.className = c.status
+    const s = document.createElement('span')
+    s.className = 'status'
+    s.textContent = labels[c.status]
+    li.append(s, `${c.name}: ${c.message}`)
+    ul.append(li)
+  })
+}
+
+async function runCheck() {
+  const btn = $('#btn-check')
+  btn.disabled = true
+  btn.textContent = 'Checking…'
+  $('#btn-install').disabled = true
+  try {
+    const data = await api('/api/check', readForm())
+    if (data.errors) {
+      showErrors(data.errors)
+      showChecks([])
+      return
+    }
+    showErrors([])
+    showChecks(data.checks)
+    const failed = data.checks.some((c) => c.status === 'fail')
+    checked = !failed
+    $('#btn-install').disabled = failed
+    $('#btn-install').textContent = state.existing ? 'Apply changes' : 'Install'
+    if (failed) showErrors(['Some checks failed – fix the problems listed below and check again.'])
+  } catch (e) {
+    showErrors([e.message])
+  } finally {
+    btn.disabled = false
+    btn.textContent = 'Check this computer'
+  }
+}
+
+function invalidateCheck() {
+  if (!checked) return
+  checked = false
+  $('#btn-install').disabled = true
+  showChecks([])
+}
+
+let nextLine = 0
+async function install(ev) {
+  ev.preventDefault()
+  if (!checked) return
+  try {
+    const data = await api('/api/install', readForm())
+    if (data.errors) { showErrors(data.errors); return }
+  } catch (e) {
+    showErrors([e.message])
+    return
+  }
+  form.hidden = true
+  $('#progress').hidden = false
+  $('#install-error').hidden = true
+  $('#btn-back').hidden = true
+  $('#progress-title').textContent = state.existing ? 'Applying changes…' : 'Installing…'
+  $('#log').textContent = ''
+  nextLine = 0
+  poll()
+}
+
+async function poll() {
+  let data
+  try {
+    data = await api(`/api/progress?from=${nextLine}`)
+  } catch (e) {
+    setTimeout(poll, 3000)
+    return
+  }
+  const log = $('#log')
+  if (data.lines.length) {
+    log.textContent += data.lines.join('\n') + '\n'
+    log.scrollTop = log.scrollHeight
+    nextLine = data.next
+  }
+  if (!data.done) { setTimeout(poll, 1500); return }
+  if (data.error) {
+    $('#progress-title').textContent = 'Something went wrong'
+    const box = $('#install-error')
+    box.textContent = data.error
+    box.hidden = false
+    $('#btn-back').hidden = false
+    return
+  }
+  showDone(data)
+}
+
+function showDone(data) {
+  const r = data.result
+  $('#progress').hidden = true
+  $('#done').hidden = false
+  const a = $('#res-url')
+  a.href = r.url
+  a.textContent = r.url
+  $('#res-user').textContent = r.adminUser
+  const pw = $('#res-password')
+  if (r.adminPassword) {
+    const code = document.createElement('code')
+    code.textContent = r.adminPassword
+    pw.replaceChildren(code, ' – write it down and change it after the first login.')
+  } else if (data.passwordInTerminal) {
+    pw.textContent = 'shown in the terminal where you started the installer (not sent over this unencrypted connection).'
+  } else {
+    pw.textContent = 'unchanged'
+  }
+  $('#res-selfsigned').hidden = !r.selfSigned
+  if (r.keycloakUrl) {
+    const k = $('#res-keycloak')
+    k.textContent = `Keycloak admin console: ${r.keycloakUrl} (user "admin", password KEYCLOAK_ADMIN_PASSWORD in .env).`
+    k.hidden = false
+  }
+  const notes = $('#res-notes')
+  notes.replaceChildren()
+  ;(r.notes || []).forEach((n) => { const li = document.createElement('li'); li.textContent = n; notes.append(li) })
+  $('#res-dir').textContent = `${state.dir}/.env`
+  $('#done h2').focus()
+}
+
+async function init() {
+  try {
+    state = await api('/api/state')
+  } catch (e) {
+    document.body.textContent = e.message
+    return
+  }
+  $('#detected').textContent = state.detectedAddress
+  if (state.dockerMissing) {
+    $('#docker-missing').hidden = false
+    $('#docker-hint').textContent = state.os === 'linux'
+      ? 'Install Docker first (curl -fsSL https://get.docker.com | sudo sh), then start the installer again.'
+      : 'Install Docker Desktop first (docker.com), then start the installer again.'
+  }
+  $('#sudo-hint').hidden = state.os !== 'linux'
+  $('#installDir').textContent = state.dir
+  if (state.existing) {
+    $('#intro').textContent = `Change the settings of your installation in ${state.dir}.`
+    form.dataDir.disabled = true
+    $('#dataDirHint').textContent = 'To move your files, change DATA_DIR in .env while oCIS is stopped.'
+    $('#btn-install').textContent = 'Apply changes'
+  }
+  fillForm(state.form)
+  updateVisibility()
+  form.addEventListener('change', () => { updateVisibility(); invalidateCheck() })
+  form.addEventListener('input', invalidateCheck)
+  $('#btn-check').addEventListener('click', runCheck)
+  form.addEventListener('submit', install)
+  $('#btn-back').addEventListener('click', () => { $('#progress').hidden = true; form.hidden = false })
+  $('#btn-finish').addEventListener('click', async () => {
+    await api('/api/finish', {}).catch(() => {})
+    document.body.replaceChildren(Object.assign(document.createElement('main'), { textContent: 'Setup page closed. You can close this tab.' }))
+  })
+}
+
+init()
