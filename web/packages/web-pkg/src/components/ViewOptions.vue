@@ -40,6 +40,7 @@
       drop-id="files-view-options-drop"
       toggle="#files-view-options-btn"
       mode="click"
+      is-panel
       class="oc-width-auto"
       padding-size="medium"
     >

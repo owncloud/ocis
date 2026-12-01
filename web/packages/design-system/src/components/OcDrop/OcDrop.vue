@@ -39,6 +39,8 @@ import { onBeforeUnmount, onMounted, ref, unref, useTemplateRef, computed, watch
  * @prop {String} [paddingSize='medium'] - Padding size applied to the drop content.
  *   Options: 'xsmall', 'small', 'medium', 'large', 'xlarge', 'xxlarge', 'xxxlarge', 'remove'
  * @prop {String} [offset] - Offset distance in the format "x, y" (e.g. "10, 20").
+ * @prop {Boolean} [isPanel=false] - Treat the drop as a panel with form controls instead of a menu:
+ *   Tab moves through all controls, arrow keys are left to the controls, Escape closes the panel.
  *
  * @event showDrop - Emitted when the drop is shown
  * @event hideDrop - Emitted when the drop is hidden
@@ -75,6 +77,7 @@ interface Props {
   sameWidthAsTarget?: boolean
   focusOnOpen?: boolean
   role?: string | null
+  isPanel?: boolean
 }
 interface Emits {
   (e: 'hideDrop'): void
@@ -100,7 +103,8 @@ const {
   offset = '',
   sameWidthAsTarget = false,
   focusOnOpen = false,
-  role = null
+  role = null,
+  isPanel = false
 } = defineProps<Props>()
 
 const emit = defineEmits<Emits>()
@@ -116,9 +120,67 @@ const getFocusableItems = () =>
     ) ?? []
   )
 
+// panels can contain form controls (selects, sliders, …) which are tabbable too
+const getTabbableItems = () =>
+  Array.from(
+    unref(drop)?.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    ) ?? []
+  ).filter((el) => el.getClientRects().length > 0)
+
+const onTriggerKeydownPanel = (e: KeyboardEvent) => {
+  if (e.key === 'Tab' && e.shiftKey) {
+    // focus moves away from the trigger without ever entering the panel, so the
+    // focusout handler of the panel won't close it
+    hide()
+    return
+  }
+  if (e.key === 'Tab') {
+    // move focus into the open panel instead of skipping it
+    const first = getTabbableItems()[0]
+    if (first) {
+      e.preventDefault()
+      first.focus()
+    }
+  }
+}
+
+const onDropKeydownPanel = (e: KeyboardEvent) => {
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    hide()
+    ;(unref(triggerEl) as HTMLElement)?.focus()
+    return
+  }
+  if (e.key !== 'Tab') {
+    // arrow keys etc. belong to the focused control (slider, select, …)
+    return
+  }
+  const items = getTabbableItems()
+  const active = document.activeElement as HTMLElement
+  const isFirst = items[0]?.contains(active)
+  const isLast = items[items.length - 1]?.contains(active)
+  if (e.shiftKey && isFirst) {
+    // back to the trigger, panel stays open
+    e.preventDefault()
+    ;(unref(triggerEl) as HTMLElement)?.focus()
+  } else if (!e.shiftKey && isLast) {
+    // leaving the panel: close it right away (no hide animation that would keep it
+    // in the tab order) and continue after the trigger
+    e.preventDefault()
+    hide()
+    unref(tippyInstance)?.unmount()
+    ;(unref(triggerEl) as HTMLElement)?.focus()
+  }
+}
+
 const onTriggerKeydown = (e: KeyboardEvent) => {
   if (!unref(tippyInstance)?.state.isVisible) {
     return
+  }
+  if (isPanel) {
+    return onTriggerKeydownPanel(e)
   }
   if (e.key === 'ArrowDown') {
     e.preventDefault()
@@ -130,6 +192,9 @@ const onTriggerKeydown = (e: KeyboardEvent) => {
 }
 
 const onDropKeydown = (e: KeyboardEvent) => {
+  if (isPanel) {
+    return onDropKeydownPanel(e)
+  }
   const items = getFocusableItems()
   const currentIdx = items.indexOf(document.activeElement as HTMLElement)
 
