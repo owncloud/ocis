@@ -211,4 +211,205 @@ describe('OcDrop', () => {
       expect(tippy.state.isVisible).toBe(false)
     })
   })
+
+  describe('keyboard', () => {
+    // jsdom does not lay out elements, but panel mode only considers rendered controls
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([
+        {}
+      ] as unknown as DOMRectList)
+    })
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    const mountDrop = ({ isPanel = false } = {}) => {
+      document.body.innerHTML = ''
+      const wrapper = mount(
+        {
+          template: `<div>
+            <button id="trigger">trigger</button>
+            <oc-drop toggle="#trigger" :is-panel="isPanel">
+              <button id="first">first</button>
+              <input id="select" />
+              <input id="slider" type="range" />
+            </oc-drop>
+          </div>`,
+          components: { 'oc-drop': Drop }
+        },
+        { attachTo: document.body, data: () => ({ isPanel }) }
+      )
+      const tippy = wrapper.findComponent({ name: 'oc-drop' }).vm.tippyInstance
+      const wait = () => new Promise((resolve) => setTimeout(resolve, 100))
+      const open = async () => {
+        await wrapper.find('#trigger').trigger('click')
+        await wait()
+      }
+      const press = (id: string, key: string, shiftKey = false) => {
+        const event = new KeyboardEvent('keydown', {
+          key,
+          shiftKey,
+          bubbles: true,
+          cancelable: true
+        })
+        document.getElementById(id).dispatchEvent(event)
+        return event
+      }
+      return { tippy, open, press }
+    }
+
+    describe('as panel', () => {
+      it('moves focus into the open panel on Tab from the trigger', async () => {
+        const { tippy, open, press } = mountDrop({ isPanel: true })
+        await open()
+        document.getElementById('trigger').focus()
+        expect(press('trigger', 'Tab').defaultPrevented).toBe(true)
+        expect(document.activeElement.id).toBe('first')
+        expect(tippy.state.isVisible).toBe(true)
+      })
+      it('closes on Shift+Tab from the trigger and lets focus move back', async () => {
+        const { tippy, open, press } = mountDrop({ isPanel: true })
+        await open()
+        document.getElementById('trigger').focus()
+        expect(press('trigger', 'Tab', true).defaultPrevented).toBe(false)
+        expect(tippy.state.isVisible).toBe(false)
+      })
+      it('lets Tab move through all controls, including inputs', async () => {
+        const { tippy, open, press } = mountDrop({ isPanel: true })
+        await open()
+        document.getElementById('select').focus()
+        expect(press('select', 'Tab').defaultPrevented).toBe(false)
+        expect(tippy.state.isVisible).toBe(true)
+      })
+      it('leaves arrow keys to the focused control', async () => {
+        const { tippy, open, press } = mountDrop({ isPanel: true })
+        await open()
+        document.getElementById('slider').focus()
+        expect(press('slider', 'ArrowRight').defaultPrevented).toBe(false)
+        expect(press('slider', 'ArrowDown').defaultPrevented).toBe(false)
+        expect(tippy.state.isVisible).toBe(true)
+      })
+      it('closes and returns focus to the trigger on Tab from the last control', async () => {
+        const { tippy, open, press } = mountDrop({ isPanel: true })
+        await open()
+        document.getElementById('slider').focus()
+        press('slider', 'Tab')
+        expect(tippy.state.isVisible).toBe(false)
+        expect(document.activeElement.id).toBe('trigger')
+      })
+      it('returns focus to the trigger on Shift+Tab from the first control and stays open', async () => {
+        const { tippy, open, press } = mountDrop({ isPanel: true })
+        await open()
+        document.getElementById('first').focus()
+        press('first', 'Tab', true)
+        expect(document.activeElement.id).toBe('trigger')
+        expect(tippy.state.isVisible).toBe(true)
+      })
+      it('closes and returns focus to the trigger on Escape', async () => {
+        const { tippy, open, press } = mountDrop({ isPanel: true })
+        await open()
+        document.getElementById('select').focus()
+        press('select', 'Escape')
+        expect(tippy.state.isVisible).toBe(false)
+        expect(document.activeElement.id).toBe('trigger')
+      })
+    })
+
+    describe('as panel: focus invariant', () => {
+      // jsdom does not move focus on Tab, so emulate the browser: if the drop does not
+      // handle the key, move focus to the next/previous tabbable element in DOM order
+      const tabbables = () =>
+        Array.from(document.querySelectorAll<HTMLElement>('button, input')).filter(
+          (el) => el.isConnected
+        )
+      const pressKey = (key: 'Tab' | 'Shift+Tab' | 'Escape') => {
+        const active = document.activeElement as HTMLElement
+        const shiftKey = key === 'Shift+Tab'
+        const event = new KeyboardEvent('keydown', {
+          key: key === 'Escape' ? 'Escape' : 'Tab',
+          code: key === 'Escape' ? 'Escape' : 'Tab',
+          shiftKey,
+          bubbles: true,
+          cancelable: true
+        })
+        active.dispatchEvent(event)
+        if (key !== 'Escape' && !event.defaultPrevented && document.activeElement === active) {
+          const items = tabbables()
+          const next = items[items.indexOf(active) + (shiftKey ? -1 : 1)]
+          next?.focus()
+        }
+      }
+      // small deterministic PRNG so failures are reproducible
+      const random = (seed: number) => () => {
+        seed = (seed * 1103515245 + 12345) % 2 ** 31
+        return seed / 2 ** 31
+      }
+
+      it.each(Array.from({ length: 20 }, (_, i) => i + 1))(
+        'never stays open while focus is outside of the panel and trigger (seed %i)',
+        async (seed) => {
+          document.body.innerHTML = ''
+          const wrapper = mount(
+            {
+              template: `<div>
+                <button id="before">before</button>
+                <button id="trigger">trigger</button>
+                <button id="after">after</button>
+                <oc-drop toggle="#trigger" is-panel>
+                  <button id="first">first</button>
+                  <input id="select" />
+                  <input id="slider" type="range" />
+                </oc-drop>
+              </div>`,
+              components: { 'oc-drop': Drop }
+            },
+            { attachTo: document.body }
+          )
+          const tippy = wrapper.findComponent({ name: 'oc-drop' }).vm.tippyInstance
+          const next = random(seed)
+          const keys = ['Tab', 'Shift+Tab', 'Escape'] as const
+          const sequence: string[] = []
+
+          await wrapper.find('#trigger').trigger('click')
+          await new Promise((resolve) => setTimeout(resolve, 100))
+          document.getElementById('trigger').focus()
+
+          for (let step = 0; step < 12; step++) {
+            const key = keys[Math.floor(next() * keys.length)]
+            sequence.push(key)
+            pressKey(key)
+            await new Promise((resolve) => setTimeout(resolve, 0))
+
+            const active = document.activeElement
+            const focusInDrop = tippy.popper.contains(active)
+            const focusOnTrigger = active?.id === 'trigger'
+            if (!focusInDrop && !focusOnTrigger) {
+              expect(
+                tippy.state.isVisible,
+                `open with focus on "${active?.id || active?.tagName}" after ${sequence.join(' → ')}`
+              ).toBe(false)
+            }
+            // reopen now and then, so later steps exercise the open state again
+            if (!tippy.state.isVisible && next() < 0.5) {
+              document.getElementById('trigger').focus()
+              await wrapper.find('#trigger').trigger('click')
+              await new Promise((resolve) => setTimeout(resolve, 100))
+              document.getElementById('trigger').focus()
+              sequence.push('(reopen)')
+            }
+          }
+        }
+      )
+    })
+
+    describe('as menu', () => {
+      it('closes on Tab from the trigger', async () => {
+        const { tippy, open, press } = mountDrop()
+        await open()
+        document.getElementById('trigger').focus()
+        press('trigger', 'Tab')
+        expect(tippy.state.isVisible).toBe(false)
+      })
+    })
+  })
 })
