@@ -125,6 +125,7 @@ type userAttributeMap struct {
 	externalID          string
 	userMemberAttribute string
 	userGuestAttribute  string
+	schoolRoleAttribute string
 }
 
 type ldapAttributeValues map[string][]string
@@ -178,6 +179,7 @@ func NewLDAPBackend(lc ldap.Client, config config.LDAP, logger *log.Logger, inst
 		externalID:          config.ExternalIDAttribute,
 		userMemberAttribute: config.UserMemberAttribute,
 		userGuestAttribute:  config.UserGuestAttribute,
+		schoolRoleAttribute: config.UserSchoolRoleAttribute,
 	}
 	userSearchFilterTemplate, searchAttrErr := userSearchFilterTemplateFor(uam, config.UserSearchAttributes)
 	if searchAttrErr != nil {
@@ -839,6 +841,102 @@ func (i *LDAP) GetUserClass(ctx context.Context, id string) ([]string, bool, err
 	return e.GetEqualFoldAttributeValues(userClass), member, nil
 }
 
+// GetSchoolInfo implements the Backend Interface. It issues a single batched LDAP search across
+// all the given user IDs, reading the configured school role attribute (GRAPH_LDAP_USER_SCHOOL_ROLE_ATTRIBUTE,
+// defaulting to "userClass" if unset) and the member attribute in one round trip, and resolves each
+// user's home school via the same cached getInstanceName lookup, first-resolvable-member-wins, that
+// createUserModelFromLDAP already uses for CrossInstanceReference.
+func (i *LDAP) GetSchoolInfo(ctx context.Context, userIDs []string) (map[string]SchoolInfo, error) {
+	logger := i.logger.SubloggerWithRequestID(ctx)
+	logger.Debug().Str("backend", "ldap").Msg("GetSchoolInfo")
+
+	result := make(map[string]SchoolInfo, len(userIDs))
+	if len(userIDs) == 0 {
+		return result, nil
+	}
+
+	idFilters := make([]string, 0, len(userIDs))
+	for _, id := range userIDs {
+		idString, err := filterEscapeUUID(i.userIDisOctetString, id)
+		if err != nil {
+			return nil, fmt.Errorf("invalid User id: %w", err)
+		}
+		idFilters = append(idFilters, fmt.Sprintf("(%s=%s)", i.userAttributeMap.id, idString))
+	}
+
+	schoolRoleAttribute := i.userAttributeMap.schoolRoleAttribute
+	if schoolRoleAttribute == "" {
+		schoolRoleAttribute = newEducationUserAttributeMap().primaryRole
+	}
+	filter := fmt.Sprintf("(&(objectClass=%s)(|%s))", i.userObjectClass, strings.Join(idFilters, ""))
+	searchRequest := ldap.NewSearchRequest(
+		i.userBaseDN,
+		ldap.ScopeWholeSubtree,
+		ldap.NeverDerefAliases, 0, 0, false,
+		filter,
+		[]string{i.userAttributeMap.id, schoolRoleAttribute, i.userAttributeMap.userMemberAttribute},
+		nil,
+	)
+
+	logger.Debug().Str("backend", "ldap").
+		Str("base", searchRequest.BaseDN).
+		Str("filter", searchRequest.Filter).
+		Int("scope", searchRequest.Scope).
+		Int("sizelimit", searchRequest.SizeLimit).
+		Interface("attributes", searchRequest.Attributes).
+		Msg("GetSchoolInfo")
+
+	res, err := i.conn.Search(searchRequest)
+	if err != nil {
+		logger.Debug().Err(err).Str("backend", "ldap").Msg("Search users for school info failed")
+		return nil, errorcode.New(errorcode.ItemNotFound, "school info search failed")
+	}
+
+	for _, e := range res.Entries {
+		id, err := i.ldapUUIDtoString(e, i.userAttributeMap.id, i.userIDisOctetString)
+		if err != nil {
+			logger.Warn().Str("dn", e.DN).Str(i.userAttributeMap.id, e.GetEqualFoldAttributeValue(i.userAttributeMap.id)).Msg("Invalid User. Cannot convert UUID")
+			continue
+		}
+
+		result[id] = SchoolInfo{
+			UserClass:  e.GetEqualFoldAttributeValues(schoolRoleAttribute),
+			HomeSchool: i.homeSchool(e),
+		}
+	}
+
+	return result, nil
+}
+
+// homeSchool returns the instance name of the first of e's userMemberAttribute values that
+// resolves via the cached getInstanceName lookup, the same first-resolvable-wins rule
+// CrossInstanceReference uses. It returns "" (no home school) if the multi-instance URL/reference
+// templates or the instance mapper are not configured, or if no member value resolves.
+func (i *LDAP) homeSchool(e *ldap.Entry) string {
+	if i.instanceURLTemplate == nil || i.crossInstanceReferenceTemplate == nil || !i.instanceMapperEnabled {
+		return ""
+	}
+
+	for _, instance := range e.GetEqualFoldAttributeValues(i.userAttributeMap.userMemberAttribute) {
+		if instanceName, ok := i.resolveMemberInstanceName(e.DN, instance); ok {
+			return instanceName
+		}
+	}
+	return ""
+}
+
+// resolveMemberInstanceName resolves a single userMemberAttribute value to an instance name via
+// the cached getInstanceName lookup, logging and reporting ok=false if it does not resolve. Both
+// homeSchool and createUserModelFromLDAP use it to avoid duplicating the resolve-or-skip pattern.
+func (i *LDAP) resolveMemberInstanceName(dn, instance string) (string, bool) {
+	instanceName, err := i.getInstanceName(instance)
+	if err != nil {
+		i.logger.Warn().Err(err).Str("dn", dn).Msg("Error getting instance name")
+		return "", false
+	}
+	return instanceName, true
+}
+
 func (i *LDAP) refineUser(e *ldap.Entry, query *godata.GoDataQuery) (*libregraph.User, error) {
 	u := i.createUserModelFromLDAP(e)
 	if u == nil {
@@ -1164,9 +1262,8 @@ func (i *LDAP) createUserModelFromLDAP(e *ldap.Entry) *libregraph.User {
 	}
 
 	for _, instance := range e.GetEqualFoldAttributeValues(i.userAttributeMap.userMemberAttribute) {
-		instanceName, err := i.getInstanceName(instance)
-		if err != nil {
-			i.logger.Warn().Err(err).Str("dn", e.DN).Msg("Error getting instance name")
+		instanceName, ok := i.resolveMemberInstanceName(e.DN, instance)
+		if !ok {
 			continue
 		}
 

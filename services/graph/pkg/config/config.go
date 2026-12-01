@@ -117,6 +117,8 @@ type LDAP struct {
 	EducationConfig           LDAPEducationConfig
 	RequireExternalID         bool `yaml:"require_external_id" env:"GRAPH_LDAP_REQUIRE_EXTERNAL_ID" desc:"If enabled, the 'OCIS_LDAP_USER_SCHEMA_EXTERNAL_ID' is used as primary identifier for the provisioning API." introductionVersion:"8.0.0"`
 
+	UserSchoolRoleAttribute string `yaml:"user_school_role_attribute" env:"GRAPH_LDAP_USER_SCHOOL_ROLE_ATTRIBUTE" desc:"The LDAP attribute holding the values matched by GRAPH_USER_SEARCH_SCHOOL_ROLE_MAPPING. Default is 'userClass'." introductionVersion:"9.0.0"`
+
 	// Multi-Instance Only
 	UserMemberAttribute            string `yaml:"user_member_attribute" env:"OCIS_LDAP_USER_MEMBER_ATTRIBUTE" desc:"LDAP Attribute to signal the user is member of an instance. Requires OCIS_MULTI_INSTANCE_ENABLED." introductionVersion:"8.0.0"`
 	UserGuestAttribute             string `yaml:"user_guest_attribute" env:"OCIS_LDAP_USER_GUEST_ATTRIBUTE" desc:"LDAP Attribute to signal the user is guest of an instance. Requires OCIS_MULTI_INSTANCE_ENABLED." introductionVersion:"8.0.0"`
@@ -157,7 +159,8 @@ type API struct {
 	UsernameMatch                 string   `yaml:"graph_username_match" env:"GRAPH_USERNAME_MATCH" desc:"Apply restrictions to usernames. Supported values are 'default' and 'none'. When set to 'default', user names must not start with a number and are restricted to ASCII characters. When set to 'none', no restrictions are applied. The default value is 'default'." introductionVersion:"pre5.0"`
 	AssignDefaultUserRole         bool     `yaml:"graph_assign_default_user_role" env:"GRAPH_ASSIGN_DEFAULT_USER_ROLE" desc:"Whether to assign newly created users the default role 'User'. Set this to 'false' if you want to assign roles manually, or if the role assignment should happen at first login. Set this to 'true' (the default) to assign the role 'User' when creating a new user." introductionVersion:"pre5.0"`
 	IdentitySearchMinLength       int      `yaml:"graph_identity_search_min_length" env:"GRAPH_IDENTITY_SEARCH_MIN_LENGTH" desc:"The minimum length the search term needs to have for unprivileged users when searching for users or groups." introductionVersion:"5.0"`
-	UserSearchDisplayedAttributes []string `yaml:"user_search_displayed_attributes" env:"OCIS_USER_SEARCH_DISPLAYED_ATTRIBUTES" desc:"The attributes to display in the user search results." introductionVersion:"7.3.0"`
+	UserSearchDisplayedAttributes []string `yaml:"user_search_displayed_attributes" env:"OCIS_USER_SEARCH_DISPLAYED_ATTRIBUTES" desc:"The attributes to display in the user search results. Besides the regular user attributes, this also accepts 'schoolRole' (the user's resolved school role, translated into the caller's locale, see 'GRAPH_USER_SEARCH_SCHOOL_ROLE_MAPPING') and 'homeSchool' (the user's resolved home school number)." introductionVersion:"7.3.0"`
+	UserSearchSchoolRoleMapping   []string `yaml:"user_search_school_role_mapping" env:"GRAPH_USER_SEARCH_SCHOOL_ROLE_MAPPING" desc:"(Optional) Maps the LDAP attribute 'userClass' of a user to the school role, 'teacher' or 'student', shown for that user in the user search results when 'schoolRole' is listed in 'OCIS_USER_SEARCH_DISPLAYED_ATTRIBUTES'. Pairs are given as 'value:schoolRole', where 'value' is either an exact match or a full-match regular expression, and 'schoolRole' must be exactly 'teacher' or 'student'. Leave empty to never show a school role." introductionVersion:"9.0.0"`
 }
 
 // Events combines the configuration options for the event bus.
