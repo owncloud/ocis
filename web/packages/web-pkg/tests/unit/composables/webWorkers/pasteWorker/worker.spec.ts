@@ -146,7 +146,13 @@ describe('paste worker', () => {
     unref(worker.worker).onmessage = (e: MessageEvent) => {
       const { successful, failed } = JSON.parse(e.data)
       expect(successful.length).toBe(0)
-      expect(failed).toEqual([{ resourceName: resourceMock.name, message: 'Failed to fetch' }])
+      expect(failed).toEqual([
+        {
+          resourceName: resourceMock.name,
+          originalName: resourceMock.name,
+          message: 'Failed to fetch'
+        }
+      ])
 
       resolveTest(true)
     }
@@ -157,6 +163,46 @@ describe('paste worker', () => {
         data: {
           baseUrl: 'https://example.com',
           transferData: [{ ...transferDataMock, transferType: TransferType.DUPLICATE }]
+        }
+      })
+    )
+
+    await workerPromise
+  })
+
+  it('returns the original name of a duplicated file that failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    webDavMock.copyFiles.mockRejectedValue({ message: 'Insufficient Storage', statusCode: 507 })
+
+    unref(worker.worker).onmessage = (e: MessageEvent) => {
+      const { failed } = JSON.parse(e.data)
+      expect(failed).toEqual([
+        {
+          resourceName: 'a (1).txt',
+          originalName: 'a.txt',
+          isFolder: false,
+          message: 'Insufficient Storage',
+          statusCode: 507
+        }
+      ])
+
+      resolveTest(true)
+    }
+
+    worker.post(
+      JSON.stringify({
+        topic: 'startProcess',
+        data: {
+          baseUrl: 'https://example.com',
+          transferData: [
+            {
+              ...transferDataMock,
+              // a duplicate already carries the name of the copy
+              resource: { id: 'a', name: 'a (1).txt', path: '/a.txt', isFolder: false },
+              path: '/a (1).txt',
+              transferType: TransferType.DUPLICATE
+            }
+          ]
         }
       })
     )
@@ -413,7 +459,14 @@ describe('paste worker', () => {
       const { successful, failed } = await runWorker([folderTransferData()])
 
       expect(successful).toEqual([])
-      expect(failed).toEqual([{ resourceName: 'folder', message: 'Failed to fetch' }])
+      expect(failed).toEqual([
+        {
+          resourceName: 'folder',
+          originalName: 'folder',
+          isFolder: true,
+          message: 'Failed to fetch'
+        }
+      ])
       expect(webDavMock.createFolder).toHaveBeenCalledTimes(1)
       expect(webDavMock.copyFiles).not.toHaveBeenCalled()
     })
@@ -426,7 +479,14 @@ describe('paste worker', () => {
       const { successful, failed } = await runWorker([folderTransferData()])
 
       expect(successful).toEqual([])
-      expect(failed).toEqual([{ resourceName: 'folder', message: 'Failed to fetch' }])
+      expect(failed).toEqual([
+        {
+          resourceName: 'folder',
+          originalName: 'folder',
+          isFolder: true,
+          message: 'Failed to fetch'
+        }
+      ])
       expect(webDavMock.createFolder).not.toHaveBeenCalled()
       expect(webDavMock.copyFiles).not.toHaveBeenCalled()
     })

@@ -90,8 +90,22 @@ export class ResourceTransfer extends ConflictDialog {
       title,
       ...(description && { desc: description }),
       errors: errors.map(({ error }) => error),
-      ...(incomplete && { errorLogContent: this.getNotCopiedLog(errors) })
+      ...(this.listsNotCopied(errors, transferType, incomplete) && {
+        errorLogContent: this.getNotCopiedLog(errors)
+      })
     })
+  }
+
+  /**
+   * The title names a single resource, so the details only list what wasn't copied when a folder
+   * misses some of its content or when several resources failed. A move keeps the request ids.
+   */
+  private listsNotCopied(
+    errors: TransferFailure[],
+    transferType: TransferType,
+    incomplete: boolean
+  ): boolean {
+    return incomplete || (transferType !== TransferType.MOVE && errors.length > 1)
   }
 
   /** The copied folders exist, but some of their content is missing. Moves are one request. */
@@ -119,8 +133,13 @@ export class ResourceTransfer extends ConflictDialog {
 
   /** What the "Details" of the message show: what wasn't copied, then the request ids. */
   private getNotCopiedLog(errors: TransferFailure[]): string {
+    // a resource that wasn't copied at all is named once, by its original name like the folder
+    // content is
     const lines = errors
-      .flatMap(({ incomplete }) => incomplete.notCopied)
+      .flatMap(
+        ({ incomplete, resourceName, originalName, isFolder }) =>
+          incomplete?.notCopied ?? [`${originalName ?? resourceName}${isFolder ? '/' : ''}`]
+      )
       .sort((a, b) => a.localeCompare(b))
 
     // a big failure, e.g. running out of storage, can leave thousands of items behind
