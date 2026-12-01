@@ -37,7 +37,11 @@ export type IncompleteCopy = {
  * `HttpError`, e.g. a refused overwrite of the parent folder is reported without a request.
  */
 export type TransferFailure = {
+  // the name at the target, a duplicate or a kept copy has a new name, e.g. "a (1).txt"
   resourceName: string
+  // the name of the resource that was copied or moved, e.g. "a.txt"
+  originalName?: string
+  isFolder?: boolean
   incomplete?: IncompleteCopy
   error: Error
 }

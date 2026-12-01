@@ -1,3 +1,4 @@
+import { unref } from 'vue'
 import { mock } from 'vitest-mock-extended'
 import {
   type WebWorker,
@@ -18,6 +19,42 @@ describe('usePasteWorker', () => {
           expect(vi.mocked(webWorkersStore.createWorker)).toHaveBeenCalled()
           expect((mocks.$loadingService as LoadingService).addTask).toHaveBeenCalledTimes(1)
         }
+      })
+    })
+
+    it('passes what the worker reports about a failed resource on', () => {
+      const callback = vi.fn()
+      getWrapper({
+        setup: ({ startWorker }, { workerMock }) => {
+          startWorker([mock<TransferData>()], callback)
+          unref(workerMock.worker).onmessage({
+            data: JSON.stringify({
+              successful: [],
+              failed: [
+                {
+                  resourceName: 'a (1)',
+                  originalName: 'a',
+                  isFolder: true,
+                  message: 'Insufficient Storage',
+                  statusCode: 507,
+                  xReqId: 'req-1'
+                }
+              ]
+            })
+          } as MessageEvent)
+        }
+      })
+
+      expect(callback).toHaveBeenCalledWith({
+        successful: [],
+        failed: [
+          expect.objectContaining({
+            resourceName: 'a (1)',
+            originalName: 'a',
+            isFolder: true,
+            error: expect.objectContaining({ statusCode: 507 })
+          })
+        ]
       })
     })
   })
