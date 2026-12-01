@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -79,7 +80,7 @@ func (g Webdav) sendSearchResponse(rsp *searchsvc.SearchResponse, w http.Respons
 		hrefPrefix = "/remote.php/dav/spaces"
 	}
 
-	responsesXML, err := multistatusResponse(rsp.Matches, hrefPrefix)
+	responsesXML, err := multistatusResponse(rsp.Matches, hrefPrefix, g.config.OcisPublicURL)
 	if err != nil {
 		logger.Error().Err(err).Msg("error formatting propfind")
 		w.WriteHeader(http.StatusInternalServerError)
@@ -97,10 +98,10 @@ func (g Webdav) sendSearchResponse(rsp *searchsvc.SearchResponse, w http.Respons
 }
 
 // multistatusResponse converts a list of matches into a multistatus response string
-func multistatusResponse(matches []*searchmsg.Match, hrefPrefix string) ([]byte, error) {
+func multistatusResponse(matches []*searchmsg.Match, hrefPrefix, publicURL string) ([]byte, error) {
 	responses := make([]*propfind.ResponseXML, 0, len(matches))
 	for i := range matches {
-		res, err := matchToPropResponse(matches[i], hrefPrefix)
+		res, err := matchToPropResponse(matches[i], hrefPrefix, publicURL)
 		if err != nil {
 			return nil, err
 		}
@@ -184,7 +185,7 @@ func appendLocationProps(props []prop.PropertyXML, location *searchmsg.GeoCoordi
 	return props
 }
 
-func matchToPropResponse(match *searchmsg.Match, hrefPrefix string) (*propfind.ResponseXML, error) {
+func matchToPropResponse(match *searchmsg.Match, hrefPrefix, publicURL string) (*propfind.ResponseXML, error) {
 	// unfortunately search uses own versions of ResourceId and Ref. So we need to assert them here
 	var (
 		ref string
@@ -278,6 +279,16 @@ func matchToPropResponse(match *searchmsg.Match, hrefPrefix string) (*propfind.R
 
 	score := strconv.FormatFloat(float64(match.Score), 'f', -1, 64)
 	propstatOK.Prop = append(propstatOK.Prop, prop.Escaped("oc:score", score))
+
+	// the permanent link, built like the one in a PROPFIND response: <public url>/f/<file id>
+	if privateURL, err := url.Parse(publicURL); err == nil && match.Entity.Id != nil {
+		privateURL.Path = path.Join(privateURL.Path, "f", storagespace.FormatResourceID(&provider.ResourceId{
+			StorageId: match.Entity.Id.StorageId,
+			SpaceId:   match.Entity.Id.SpaceId,
+			OpaqueId:  match.Entity.Id.OpaqueId,
+		}))
+		propstatOK.Prop = append(propstatOK.Prop, prop.Escaped("oc:privatelink", privateURL.String()))
+	}
 
 	// Add photo and location metadata using helper functions
 	propstatOK.Prop = appendPhotoProps(propstatOK.Prop, match.Entity.Photo)
