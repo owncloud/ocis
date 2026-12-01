@@ -291,6 +291,163 @@ func TestGetUserClass(t *testing.T) {
 	})
 }
 
+func TestGetSchoolInfo(t *testing.T) {
+	t.Run("empty input sends no query", func(t *testing.T) {
+		lm := &mocks.Client{}
+		b, err := NewLDAPBackend(lm, lconfig, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		info, err := b.GetSchoolInfo(context.Background(), nil)
+		assert.NoError(t, err)
+		assert.Empty(t, info)
+		lm.AssertNotCalled(t, "Search", mock.Anything)
+	})
+
+	t.Run("single batched search returns userClass and first-resolvable home school", func(t *testing.T) {
+		cfg := lconfig
+		cfg.UserMemberAttribute = "ocMemberOfSchool"
+		cfg.InstanceMapperEnabled = true
+		cfg.InstanceMapperBaseDN = "ou=instances,dc=test"
+		cfg.InstanceMapperNameAttribute = "instanceName"
+		cfg.InstanceMapperIDAttribute = "instanceID"
+		cfg.InstanceURLTemplate = "https://{{.Instancename}}"
+		cfg.CrossInstanceReferenceTemplate = "{{.Username}}@{{.Instancename}}"
+
+		lm := &mocks.Client{}
+
+		// id1: first member instance is unresolvable, second resolves - first-resolvable-wins.
+		teacherEntry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"entryuuid":        {"id1"},
+			"userClass":        {"teacher"},
+			"ocMemberOfSchool": {"unresolvable-id", "school-b-id"},
+		})
+		// id2: guest-only, no member attribute values at all.
+		studentEntry := ldap.NewEntry("uid=student", map[string][]string{
+			"entryuuid":        {"id2"},
+			"userClass":        {"student"},
+			"ocMemberOfSchool": {},
+		})
+		// id3: has a member instance, but it never resolves.
+		unresolvedEntry := ldap.NewEntry("uid=unresolved", map[string][]string{
+			"entryuuid":        {"id3"},
+			"userClass":        {"teacher"},
+			"ocMemberOfSchool": {"unresolvable-id"},
+		})
+
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.Filter == "(&(objectClass=inetOrgPerson)(|(entryUUID=id1)(entryUUID=id2)(entryUUID=id3)))" &&
+				assert.ObjectsAreEqual([]string{"entryUUID", "userClass", "ocMemberOfSchool"}, sr.Attributes)
+		})).Return(&ldap.SearchResult{Entries: []*ldap.Entry{teacherEntry, studentEntry, unresolvedEntry}}, nil)
+
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test" && sr.Filter == "(instanceID=unresolvable-id)"
+		})).Return(&ldap.SearchResult{}, nil)
+
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test" && sr.Filter == "(instanceID=school-b-id)"
+		})).Return(&ldap.SearchResult{Entries: []*ldap.Entry{
+			ldap.NewEntry("cn=school-b", map[string][]string{"instanceName": {"school2"}}),
+		}}, nil)
+
+		b, err := NewLDAPBackend(lm, cfg, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		info, err := b.GetSchoolInfo(context.Background(), []string{"id1", "id2", "id3"})
+		assert.NoError(t, err)
+		assert.Equal(t, SchoolInfo{UserClass: []string{"teacher"}, HomeSchool: "school2"}, info["id1"])
+		assert.Equal(t, SchoolInfo{UserClass: []string{"student"}, HomeSchool: ""}, info["id2"])
+		assert.Equal(t, SchoolInfo{UserClass: []string{"teacher"}, HomeSchool: ""}, info["id3"])
+	})
+
+	t.Run("deployments without multi-instance templates get no home school", func(t *testing.T) {
+		cfg := lconfig
+		cfg.UserMemberAttribute = "ocMemberOfSchool"
+		// instanceID "" means NewLDAPBackend does not parse the URL/reference templates.
+
+		lm := &mocks.Client{}
+		entry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"entryuuid":        {"id1"},
+			"userClass":        {"teacher"},
+			"ocMemberOfSchool": {"school-b-id"},
+		})
+		lm.On("Search", mock.Anything).Return(&ldap.SearchResult{Entries: []*ldap.Entry{entry}}, nil)
+
+		b, err := NewLDAPBackend(lm, cfg, &logger, "", "")
+		assert.NoError(t, err)
+
+		info, err := b.GetSchoolInfo(context.Background(), []string{"id1"})
+		assert.NoError(t, err)
+		assert.Equal(t, SchoolInfo{UserClass: []string{"teacher"}, HomeSchool: ""}, info["id1"])
+	})
+
+	t.Run("an id with LDAP filter metacharacters is escaped in the batched filter", func(t *testing.T) {
+		lm := &mocks.Client{}
+		b, err := NewLDAPBackend(lm, lconfig, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		maliciousID := "a)(objectClass=*"
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.Filter == "(&(objectClass=inetOrgPerson)(|(entryUUID=a\\29\\28objectClass=\\2a)))"
+		})).Return(&ldap.SearchResult{}, nil)
+
+		info, err := b.GetSchoolInfo(context.Background(), []string{maliciousID})
+		assert.NoError(t, err)
+		assert.Empty(t, info)
+		lm.AssertExpectations(t)
+	})
+
+	t.Run("a configured school role attribute is requested and read instead of userClass", func(t *testing.T) {
+		cfg := lconfig
+		cfg.UserSchoolRoleAttribute = "employeeType"
+
+		lm := &mocks.Client{}
+		entry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"entryuuid":     {"id1"},
+			"employeetype": {"lehrer"},
+		})
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return assert.ObjectsAreEqual([]string{"entryUUID", "employeeType", ""}, sr.Attributes)
+		})).Return(&ldap.SearchResult{Entries: []*ldap.Entry{entry}}, nil)
+
+		b, err := NewLDAPBackend(lm, cfg, &logger, "", "")
+		assert.NoError(t, err)
+
+		info, err := b.GetSchoolInfo(context.Background(), []string{"id1"})
+		assert.NoError(t, err)
+		assert.Equal(t, SchoolInfo{UserClass: []string{"lehrer"}, HomeSchool: ""}, info["id1"])
+		lm.AssertExpectations(t)
+	})
+
+	t.Run("deployments without the instance mapper get no home school", func(t *testing.T) {
+		cfg := lconfig
+		cfg.UserMemberAttribute = "ocMemberOfSchool"
+		cfg.InstanceMapperEnabled = false
+		cfg.InstanceMapperBaseDN = "ou=instances,dc=test"
+		cfg.InstanceMapperNameAttribute = "instanceName"
+		cfg.InstanceMapperIDAttribute = "instanceID"
+		cfg.InstanceURLTemplate = "https://{{.Instancename}}"
+		cfg.CrossInstanceReferenceTemplate = "{{.Username}}@{{.Instancename}}"
+
+		lm := &mocks.Client{}
+		entry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"entryuuid":        {"id1"},
+			"userClass":        {"teacher"},
+			"ocMemberOfSchool": {"school-b-id"},
+		})
+		lm.On("Search", mock.Anything).Return(&ldap.SearchResult{Entries: []*ldap.Entry{entry}}, nil)
+
+		b, err := NewLDAPBackend(lm, cfg, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		info, err := b.GetSchoolInfo(context.Background(), []string{"id1"})
+		assert.NoError(t, err)
+		assert.Equal(t, SchoolInfo{UserClass: []string{"teacher"}, HomeSchool: ""}, info["id1"])
+		lm.AssertNotCalled(t, "Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test"
+		}))
+	})
+}
+
 func TestGetUser(t *testing.T) {
 	// Mock a Sizelimit Error
 	lm := &mocks.Client{}

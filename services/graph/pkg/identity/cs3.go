@@ -86,6 +86,12 @@ func (i *CS3) GetUserClass(_ context.Context, _ string) ([]string, bool, error) 
 	return nil, false, errNotImplemented
 }
 
+// GetSchoolInfo implements the Backend Interface. The CS3 backend has no education directory
+// attributes, so it always returns an empty map without an error.
+func (i *CS3) GetSchoolInfo(_ context.Context, _ []string) (map[string]SchoolInfo, error) {
+	return map[string]SchoolInfo{}, nil
+}
+
 // GetUsers implements the Backend Interface.
 func (i *CS3) GetUsers(ctx context.Context, oreq *godata.GoDataRequest) ([]*libregraph.User, error) {
 	logger := i.Logger.SubloggerWithRequestID(ctx)
