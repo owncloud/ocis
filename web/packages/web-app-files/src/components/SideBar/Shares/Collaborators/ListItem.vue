@@ -71,15 +71,21 @@
                   :existing-share-permissions="share.permissions"
                   :is-locked="isLocked"
                   :is-external="isExternalShare"
+                  show-icon
                   class="files-collaborators-collaborator-role"
                   mode="edit"
                   @option-change="shareRoleChanged"
                 />
               </div>
-              <div v-else-if="share.role">
+              <div v-else-if="share.role" class="oc-flex oc-flex-nowrap oc-flex-middle">
+                <oc-icon
+                  v-if="share.role.icon"
+                  :name="share.role.icon"
+                  class="files-collaborators-collaborator-role-icon oc-mr-s"
+                />
                 <span
                   v-oc-tooltip="$gettext(share.role.description)"
-                  class="oc-mr-xs"
+                  class="oc-text-truncate oc-mr-xs"
                   v-text="$gettext(share.role.displayName)"
                 />
               </div>
@@ -390,9 +396,11 @@ async function saveShareChanges({
 
 .files-collaborators-collaborator-role {
   max-width: 100%;
+  min-width: 0;
 }
 
 .files-collaborators-collaborator-name-wrapper {
   max-width: 100%;
+  min-width: 0;
 }
 </style>
