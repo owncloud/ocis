@@ -101,8 +101,9 @@ The wizard asks:
    such as nginx
 3. **Features**: see the table below
 4. **Technical details**: which [oCIS version](#ocis-versions) (stable or
-   latest), how Traefik is set up, which ports to use, and where your files
-   are kept
+   latest), how Traefik is set up, which ports to use, and
+   [where your files are stored](#where-your-files-are-stored) on this
+   computer
 
 Then it shows a summary, checks the computer, starts the containers and waits
 until everything answers. At the end it prints the address, the user `admin`
@@ -201,8 +202,8 @@ Every answer can be given as a flag, e.g. for scripts:
 ./ocis-installer --yes --domain cloud.example.com --letsencrypt \
   --email you@example.com --office collabora --search
 
-# local network, newest version including release candidates
-./ocis-installer --yes --domain 192.168.1.20 --channel latest
+# local network, files on a second disk
+./ocis-installer --yes --domain 192.168.1.20 --data-dir /mnt/bigdisk/ocis
 
 # on your own computer, next to something that already uses 80 and 443
 ./ocis-installer --yes --domain ocis.localhost --http-port 18080 --https-port 18443
@@ -384,38 +385,38 @@ folder, but run `ocis-installer stop` first so both are not running at once.
 
 ## oCIS versions
 
-The wizard asks which versions to install; `--channel` does the same on the
+The wizard asks which oCIS version to use; `--channel` does the same on the
 command line:
 
-| Choice | Installs | `update` brings |
-|---|---|---|
-| **Stable** (default) | the newest tested release, e.g. 8.2.4 | fixes and new versions of the same major version (8.x), never 9.0 |
-| **Latest** | the newest release, including release candidates, e.g. 9.0.0-rc.3 | the newest release, including release candidates |
+| Choice | Installs | `update` brings | For |
+|---|---|---|---|
+| **Stable** (default) | the newest tested release (`owncloud/ocis`, e.g. 8.2.4) | fixes and newer releases of the same major version (8.x), never 9.0 | everyone |
+| **Latest** | the daily development build of the main branch (`owncloud/ocis-rolling:latest`) | the newest development build | testing new features only |
 
 ```bash
-./ocis-installer --yes --channel latest ...     # new installation with the newest version
+./ocis-installer --yes --channel latest ...     # new installation with the development build
 ./ocis-installer --channel latest                # switch an existing installation (wizard)
 ocis-installer update                            # update within the chosen channel
 ```
 
 Good to know:
 
+- **Latest can break any day.** It is built every night from the code that
+  is still being worked on. Never keep important data on it.
+- **Latest needs Docker.** The development build is only published as a
+  Docker image, so without Docker only Stable is offered.
 - **Stable stays on its major version** because a new major version can
   require migration steps. When one is available, `update` says so. To
   switch, read the release notes, then change `OCIS_DOCKER_TAG` (with Docker)
   or `OCIS_BINARY_VERSION` (without Docker) in `.env` and run `apply`.
-- **Latest is for trying new features**, not for important data: release
-  candidates can still have bugs.
-- **No way back:** oCIS cannot be downgraded. After switching to Latest and
-  updating to a newer version, switching back to Stable is refused until a
-  stable release of that version is out; the installer explains this.
-- The version that runs is written to `.env` (`OCIS_INSTALLED_VERSION`), and
-  the versions are looked up on GitHub (owncloud/ocis releases). Without
+- **No way back:** oCIS cannot go back to an older version. The development
+  build is always ahead of the newest stable release (it reports e.g.
+  `9.0.0+be71fb46`), so after using Latest, switching to Stable is refused
+  until a stable release of that version is out. The installer explains
+  this when you try.
+- The version that runs is written to `.env` (`OCIS_INSTALLED_VERSION`).
+  Stable versions are looked up in the oCIS releases on GitHub; without
   internet access, `apply` keeps the current version.
-- The daily development builds (`owncloud/ocis-rolling`) are not offered.
-  Advanced users can set `OCIS_DOCKER_IMAGE=owncloud/ocis-rolling` and
-  `OCIS_DOCKER_TAG=latest` in `.env`; the installer then leaves the version
-  alone.
 
 ## Commands
 
@@ -519,6 +520,47 @@ then the certificate is official and nobody sees a warning.
 
 ## Files and folders
 
+### Where your files are stored
+
+Your files are stored **in a normal folder on this computer**, not inside
+Docker. With Docker, that folder is only made available to the containers
+(a *bind mount*), so the files stay when oCIS is updated or the containers
+are removed. By default it is the `data` folder inside the installation
+folder, e.g. `~/ocis/data` (or `/opt/ocis/data` when installed with `sudo`).
+The wizard shows the full path and lets you choose another one.
+
+To use **another drive** (a bigger disk, an external drive, a mounted NAS
+share), enter a full path during the installation:
+
+| System | Example |
+|---|---|
+| Linux, second disk | `/mnt/bigdisk/ocis` |
+| Linux, USB drive | `/media/usb/ocis` |
+| macOS, external drive | `/Volumes/MyDrive/ocis` |
+
+The installer checks the folder before it starts:
+
+- **macOS with Docker Desktop:** Docker Desktop can only use folders it
+  shares (by default `/Users`, `/Volumes`, `/private` and `/tmp`). For any
+  other folder the check tells you to add it in Docker Desktop → Settings →
+  Resources → File sharing.
+- **Linux:** for a folder under `/mnt` or `/media`, the check makes sure a
+  drive is mounted there; otherwise the files would end up on the system disk.
+  Add the drive to `/etc/fstab` so it is mounted when the server starts.
+
+Good to know:
+
+- oCIS stores files in its own structure (with metadata and versions), so
+  you cannot browse or change them directly in Finder or a file manager. Use
+  the web interface, the desktop and mobile apps, or WebDAV.
+- Inside the folder, `ocis-config/` holds oCIS's settings and keys, and
+  `ocis-data/` holds the files. Back up both (and `.env`).
+- **To move the files later:** run `ocis-installer stop`, move the folder,
+  set `DATA_DIR` in `.env` to the new full path, then run
+  `ocis-installer apply`.
+
+### Everything in the installation folder
+
 ```
 ~/ocis/                    (/opt/ocis when run as root)
 ├── .env                   settings and generated secrets (only readable by you)
@@ -530,15 +572,11 @@ then the certificate is official and nobody sees a warning.
 ├── bin/                   oCIS and Traefik programs (without Docker)
 ├── runtime/               generated service environment (without Docker, Linux)
 ├── logs/                  service logs (without Docker, macOS)
-├── data/
-│   ├── ocis-config/       oCIS configuration and keys
+├── data/                  your files, unless you chose another folder (see above)
+│   ├── ocis-config/       oCIS settings and keys
 │   └── ocis-data/         your files
 └── backups/               created by "update"
 ```
-
-The data folder can be changed during the first installation (`DATA_DIR` in
-`.env`). To move it later, run `ocis-installer stop`, move the folder, change
-`DATA_DIR` and run `ocis-installer apply`.
 
 ## Troubleshooting
 
@@ -568,6 +606,8 @@ Without Docker: `sudo journalctl -u 'ocis-installer-*' -f` on Linux,
 | Office editor shows "Error contacting the requested application" behind nginx | nginx was set up after oCIS started: run `ocis-installer apply`, which restarts the office connector. Check that the office port is open in the firewall. |
 | Login fails with "access denied" without Docker | oCIS cannot reach its own address. On macOS use `localhost` or the computer's IP instead of a `*.localhost` name. |
 | Browser warns about the certificate ("Your connection is not private") | Expected in a local network. Choose **Advanced**, then **Continue**. See [HTTPS certificates](#https-certificates). |
+| "Docker Desktop cannot use …" | The folder for your files is not shared with Docker Desktop. Choose a folder under `/Users` or `/Volumes`, or add it in Docker Desktop → Settings → Resources → File sharing. |
+| "… is on the system disk - the drive does not seem to be mounted" | Mount the drive (e.g. `sudo mount /dev/sdb1 /mnt/bigdisk`) and add it to `/etc/fstab`, then run the installer again. |
 | Office documents do not open in a local network | Open the office address once (e.g. `https://<address>:9980`) and accept the browser warning there too, then reload oCIS. |
 | Office editor does not open | Make sure the office port (9980 or 9981) is reachable. See `docker compose logs collaboration` or `collaboration-oo`. |
 | Lost the admin password | Change it in the web UI as another admin. With Keycloak, reset it in the Keycloak admin console (`https://<address>:8443/admin`, password `KEYCLOAK_ADMIN_PASSWORD` in `.env`). |

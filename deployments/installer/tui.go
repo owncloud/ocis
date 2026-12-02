@@ -152,7 +152,7 @@ func TerminalWizard(ctx context.Context, p *Prompter, inst *Installation, s *Set
 			fmt.Fprintf(w, "\nPlease fix the following and try again:\n  %s\n", strings.ReplaceAll(err.Error(), "\n", "\n  "))
 			continue
 		}
-		printSummary(w, s)
+		printSummary(w, inst, s)
 		fmt.Fprintln(w, "\nChecking this computer...")
 		checks := RunChecks(ctx, inst.Dir, s)
 		for _, c := range checks {
@@ -357,15 +357,20 @@ func askMailAndRest(p *Prompter, inst *Installation, s *Settings, basic bool) er
 	}
 
 	fmt.Fprintln(w, "\n4. Technical details")
-	channels := []string{ChannelStable, ChannelLatest}
-	c, err := p.Choose("Which oCIS version?", []string{
-		"Stable - the newest tested release (recommended). Updates bring fixes, but stay on the same major version",
-		"Latest - the newest release, including release candidates: new features first, but may still have bugs",
-	}, indexOf(channels, s.Channel))
-	if err != nil {
-		return err
+	if basic {
+		s.Channel = ChannelStable
+		fmt.Fprintln(w, "oCIS version: stable (the daily development build is only available with Docker).")
+	} else {
+		channels := []string{ChannelStable, ChannelLatest}
+		c, err := p.Choose("Which oCIS version?", []string{
+			"Stable - the newest tested release (recommended). Updates bring fixes, but stay on the same major version",
+			"Latest - the daily development build of the main branch: the newest features, but it can break any day. For testing only, never for important data",
+		}, indexOf(channels, s.Channel))
+		if err != nil {
+			return err
+		}
+		s.Channel = channels[c]
 	}
-	s.Channel = channels[c]
 	if !s.External() { // the web server's ports were asked already
 		if err := askPorts(p, s); err != nil {
 			return err
@@ -383,14 +388,36 @@ func askMailAndRest(p *Prompter, inst *Installation, s *Settings, basic bool) er
 		s.Proxy = modes[m]
 	}
 	if inst.Existing {
-		fmt.Fprintf(w, "Data folder: %s (change DATA_DIR in .env to move it)\n", s.DataDir)
-	} else if s.DataDir, err = p.Ask("Folder for your files", s.DataDir); err != nil {
+		fmt.Fprintf(w, "Your files are stored in %s on this computer.\n(To move them, see \"Files and folders\" in the README.)\n", resolveDataDir(inst.Dir, s))
+		return nil
+	}
+	def := resolveDataDir(inst.Dir, s)
+	fmt.Fprintf(w, `
+Where should your files be stored on this computer?
+This is a normal folder on this computer, not inside Docker. oCIS keeps your
+files and its own settings there, and they stay when oCIS is updated or the
+containers are removed. Press Enter to use %s,
+or enter a full path, for example on another drive: %s
+`, def, exampleDataDir())
+	ans, err := p.Ask("Folder", def)
+	if err != nil {
 		return err
+	}
+	if ans != def {
+		s.DataDir = ans
 	}
 	return nil
 }
 
-func printSummary(w io.Writer, s *Settings) {
+// exampleDataDir is an example path on another drive for this system.
+func exampleDataDir() string {
+	if runtime.GOOS == "darwin" {
+		return "/Volumes/MyDrive/ocis"
+	}
+	return "/mnt/bigdisk/ocis"
+}
+
+func printSummary(w io.Writer, inst *Installation, s *Settings) {
 	yes := func(b bool) string {
 		if b {
 			return "yes"
@@ -420,7 +447,7 @@ func printSummary(w io.Writer, s *Settings) {
 	fmt.Fprintln(w, "\nSummary")
 	fmt.Fprintf(w, "  Runs:                %s\n", run)
 	fmt.Fprintf(w, "  Address:             %s\n", s.URL())
-	fmt.Fprintf(w, "  oCIS version:        %s\n", map[string]string{ChannelStable: "stable (newest tested release)", ChannelLatest: "latest (including release candidates)"}[s.Channel])
+	fmt.Fprintf(w, "  oCIS version:        %s\n", map[string]string{ChannelStable: "stable (newest tested release)", ChannelLatest: "latest (daily development build, for testing only)"}[s.Channel])
 	fmt.Fprintf(w, "  HTTPS certificate:   %s\n", cert)
 	fmt.Fprintf(w, "  Office editing:      %s\n", office)
 	fmt.Fprintf(w, "  Full-text search:    %s\n", yes(s.Search))
@@ -436,7 +463,7 @@ func printSummary(w io.Writer, s *Settings) {
 	if s.Runtime == RuntimeDocker && !s.External() {
 		fmt.Fprintf(w, "  Traefik routing:     %s\n", proxy)
 	}
-	fmt.Fprintf(w, "  Data folder:         %s\n", s.DataDir)
+	fmt.Fprintf(w, "  Files stored in:     %s (on this computer)\n", resolveDataDir(inst.Dir, s))
 }
 
 func checkIcon(status string) string {

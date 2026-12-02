@@ -151,7 +151,7 @@ func commonChecks(ctx context.Context, dir string, s *Settings, portsOurs bool) 
 		add("HTTPS", CheckWarn, "your browser will show a security warning the first time - normal in a home network, the connection is still encrypted")
 	}
 
-	res = append(res, checkDataDir(dir, s))
+	res = append(res, checkDataDir(ctx, dir, s))
 
 	ram := featureRAM(s)
 	if total := totalMemoryGB(); total > 0 && total < ram {
@@ -200,9 +200,15 @@ func localIPs() map[string]bool {
 	return m
 }
 
-func checkDataDir(dir string, s *Settings) CheckResult {
+func checkDataDir(ctx context.Context, dir string, s *Settings) CheckResult {
 	path := resolveDataDir(dir, s)
-	name := "Data folder"
+	name := "Folder for your files"
+	// a drive that is not mounted: the folder would end up on the system disk
+	if runtime.GOOS == "linux" && isRemovableMountPath(path) {
+		if same, ok := sameFilesystemAsRoot(path); ok && same {
+			return CheckResult{name, CheckFail, fmt.Sprintf("%s is on the system disk - the drive does not seem to be mounted. Mount it (and add it to /etc/fstab so it is mounted at boot), then try again", path)}
+		}
+	}
 	if err := os.MkdirAll(path, 0o755); err != nil {
 		return CheckResult{name, CheckFail, fmt.Sprintf("cannot create %s: %v", path, err)}
 	}
@@ -212,10 +218,29 @@ func checkDataDir(dir string, s *Settings) CheckResult {
 	}
 	f.Close()
 	os.Remove(f.Name())
+	// Docker Desktop only reaches the folders it shares
+	if runtime.GOOS == "darwin" && s.Runtime == RuntimeDocker {
+		if out, err := dockerOutput(ctx, "", "run", "--rm", "-v", path+":/check", "alpine:3", "true"); err != nil {
+			low := strings.ToLower(out)
+			if strings.Contains(low, "mounts denied") || strings.Contains(low, "not shared") || strings.Contains(low, "file sharing") {
+				return CheckResult{name, CheckFail, fmt.Sprintf("Docker Desktop cannot use %s - it only shares some folders (by default /Users, /Volumes, /private and /tmp). Add this folder in Docker Desktop -> Settings -> Resources -> File sharing, or choose a folder under /Users or /Volumes", path)}
+			}
+		}
+	}
 	if free := freeDiskGB(path); free >= 0 && free < 5 {
 		return CheckResult{name, CheckWarn, fmt.Sprintf("%s has only %.1f GB free", path, free)}
 	}
-	return CheckResult{name, CheckOK, path}
+	return CheckResult{name, CheckOK, path + " (on this computer)"}
+}
+
+// isRemovableMountPath reports whether path is where extra drives are mounted.
+func isRemovableMountPath(path string) bool {
+	for _, p := range []string{"/mnt/", "/media/", "/run/media/"} {
+		if strings.HasPrefix(path+"/", p) && len(path) > len(p) {
+			return true
+		}
+	}
+	return false
 }
 
 func resolveDataDir(dir string, s *Settings) string {

@@ -7,6 +7,8 @@ import (
 	"math/big"
 	"net"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -159,7 +161,7 @@ func (s *Settings) fields() []envField {
 		{key: "ONLYOFFICE_SECRET", str: &s.OnlyOfficeSecret},
 		{key: "KEYCLOAK_ADMIN_PASSWORD", str: &s.KeycloakAdminPassword},
 		{key: "KEYCLOAK_DB_PASSWORD", str: &s.KeycloakDBPassword},
-		{key: "OCIS_CHANNEL", str: &s.Channel, comment: "Which oCIS versions to install and update to: 'stable' (newest tested release;\nupdates stay on the same major version) or 'latest' (newest release,\nincluding release candidates)."},
+		{key: "OCIS_CHANNEL", str: &s.Channel, comment: "Which oCIS versions to install and update to: 'stable' (newest tested release;\nupdates stay on the same major version) or 'latest' (daily development build\nof the main branch, owncloud/ocis-rolling - for testing only, needs Docker)."},
 		{key: "OCIS_BINARY_VERSION", str: &s.OcisVersion, comment: "Without Docker: oCIS version to download ('latest' or e.g. 8.2.4)."},
 		{key: "OCIS_DOCKER_IMAGE", str: &s.OcisImage, comment: "Image versions. 'ocis-installer update' pulls new images for these tags."},
 		{key: "OCIS_DOCKER_TAG", str: &s.OcisTag},
@@ -242,6 +244,11 @@ func (s *Settings) Normalize() {
 	s.SMTPHost = strings.TrimSpace(s.SMTPHost)
 	s.AccountEditLink = strings.TrimSpace(s.AccountEditLink)
 	s.DataDir = strings.TrimSpace(s.DataDir)
+	if strings.HasPrefix(s.DataDir, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			s.DataDir = filepath.Join(home, s.DataDir[2:])
+		}
+	}
 	if s.Vault {
 		s.Keycloak = true // vault needs multi-factor login, which needs Keycloak
 	}
@@ -322,6 +329,9 @@ func (s *Settings) Validate() error {
 		}
 		if err := binaryPlatformSupported(); err != nil {
 			errs = append(errs, err)
+		}
+		if s.Channel == ChannelLatest {
+			errs = append(errs, errors.New("'latest' (the daily development build) is only available with Docker - choose 'stable' without Docker"))
 		}
 	default:
 		errs = append(errs, fmt.Errorf("RUNTIME must be %q or %q", RuntimeDocker, RuntimeBinary))

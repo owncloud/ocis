@@ -51,7 +51,7 @@ function readForm() {
     smtpPassword: form.smtpPassword.value,
     accountEditLink: docker && form.vault.checked ? '' : form.accountEditLink.value.trim(),
     proxy: radio('proxy'),
-    channel: radio('channel'),
+    channel: docker ? radio('channel') : 'stable',
     // the HTTP port is fixed to 80 for Let's Encrypt
     httpPort: access === 'internet' ? 80 : parseInt(form.httpPort.value, 10) || 0,
     httpsPort: access === 'proxy' ? parseInt($('#proxyHttpsPort').value, 10) || 0 : parseInt(form.httpsPort.value, 10) || 0,
@@ -283,14 +283,24 @@ async function init() {
       : 'Install Docker Desktop first (docker.com), then start the installer again.'
   }
   $('#sudo-hint').hidden = state.os !== 'linux'
-  $('#installDir').textContent = state.dir
+  $('#dataDirExample').textContent = state.os === 'darwin' ? '/Volumes/MyDrive/ocis' : '/mnt/bigdisk/ocis'
+  const showDataDir = () => {
+    const v = form.dataDir.value.trim()
+    let p = state.dataDirResolved
+    if (v.startsWith('/')) p = v
+    else if (v.startsWith('~/')) p = 'your home folder/' + v.slice(2)
+    else if (v) p = state.dir + '/' + v.replace(/^\.\//, '')
+    $('#dataDirResolved').textContent = p
+  }
+  form.dataDir.addEventListener('input', showDataDir)
   if (state.existing) {
     $('#intro').textContent = `Change the settings of your installation in ${state.dir}.`
     form.dataDir.disabled = true
-    $('#dataDirHint').textContent = 'To move your files, change DATA_DIR in .env while oCIS is stopped.'
+    $('#dataDirHint').textContent = 'Your files stay where they are. To move them, see "Files and folders" in the README.'
     $('#btn-install').textContent = 'Apply changes'
   }
   fillForm(state.form)
+  showDataDir()
   updateVisibility()
   form.addEventListener('change', () => { updateVisibility(); invalidateCheck() })
   form.addEventListener('input', invalidateCheck)

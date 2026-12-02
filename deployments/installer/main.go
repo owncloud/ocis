@@ -39,9 +39,11 @@ Install flags:
   --yes              no questions; use the flags below and the current settings
   --without-docker   run oCIS and Traefik as system services instead of Docker
                      (basic: no office, search, antivirus or vault)
-  --channel NAME     stable (newest tested release, default) or latest (newest
-                     release, including release candidates)
+  --channel NAME     stable (newest tested release, default) or latest (daily
+                     development build of the main branch, testing only, needs Docker)
   --domain NAME      domain name or address of this computer
+  --data-dir PATH    folder on this computer for your files (default: data
+                     inside the installation folder)
   --letsencrypt      get a Let's Encrypt certificate (needs a public domain)
   --email ADDR       email for Let's Encrypt
   --web-server       behind your own web server (nginx ...) that handles HTTPS;
@@ -177,6 +179,7 @@ func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []strin
 	skip := fs.Bool("skip-checks", false, "")
 	domain := fs.String("domain", "", "")
 	channel := fs.String("channel", "", "")
+	dataDir := fs.String("data-dir", "", "")
 	le := fs.Bool("letsencrypt", false, "")
 	webServer := fs.Bool("web-server", false, "")
 	webServerSelfSigned := fs.Bool("web-server-self-signed", false, "")
@@ -204,6 +207,11 @@ func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []strin
 			s.Domain = *domain
 		case "channel":
 			s.Channel = *channel
+		case "data-dir":
+			if inst.Existing && *dataDir != s.DataDir {
+				log("Note: your files stay in %s - move them by hand (see \"Files and folders\" in the README)", resolveDataDir(inst.Dir, &s))
+			}
+			s.DataDir = *dataDir
 		case "letsencrypt":
 			s.TLS = TLSSelfSigned
 			if *le {

@@ -6,8 +6,9 @@ is reached from the internet (Let's Encrypt certificate), only in a local
 network (self-signed certificate) or through an existing web server such as
 nginx, for which it writes a ready-to-use configuration. Users choose between
 the stable channel (newest tested release, updates stay on the same major
-version) and latest (including release candidates). It checks the computer
-before starting and prints the address and the generated admin password.
+version) and latest (the daily development build, with Docker), and where on
+the computer their files are stored. It checks the computer before starting
+and prints the address and the generated admin password.
 
 Optional features: office editing with Collabora Online or OnlyOffice,
 full-text search, antivirus, the vault with multi-factor login through

@@ -268,6 +268,7 @@ func (w *WebWizard) handleState(rw http.ResponseWriter, _ *http.Request) {
 		"detectedAddress": defaultLocalAddress(),
 		"dockerMissing":   errors.Is(dockerErr(), errNoDocker),
 		"os":              runtime.GOOS,
+		"dataDirResolved": resolveDataDir(w.inst.Dir, &base),
 	})
 }
 

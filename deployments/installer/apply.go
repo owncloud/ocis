@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -183,7 +184,11 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 		return res, fmt.Errorf("%w. See the logs with: %s", err, inst.LogsHint())
 	}
 	inst.checkExternal(ctx, &s, res, log)
-	inst.Env.Set(installedKey, s.OcisTag, "Set by the installer: the oCIS version that runs now.")
+	running := runningVersion(ctx, &s)
+	if running == "" {
+		running = s.OcisTag
+	}
+	inst.Env.Set(installedKey, running, "Set by the installer: the oCIS version that runs now.")
 	if err := writeFile(filepath.Join(inst.Dir, ".env"), inst.Env.Bytes(), 0o600); err != nil {
 		return res, err
 	}
@@ -405,10 +410,21 @@ func (inst *Installation) resolveVersion(ctx context.Context, s *Settings, prev 
 	if s.Runtime == RuntimeBinary {
 		current = s.OcisVersion
 	}
-	if s.Runtime == RuntimeDocker && s.OcisImage != "owncloud/ocis" {
-		return nil // a custom image (e.g. owncloud/ocis-rolling) is managed by hand
+	if s.Runtime == RuntimeDocker && s.OcisImage != stableImage && s.OcisImage != rollingImage {
+		return nil // a custom image is managed by hand
 	}
 	installed := installedVersion(inst.Env)
+	if s.Channel == ChannelLatest {
+		// the daily development build; "update" pulls the newest one
+		if s.OcisImage != rollingImage || s.OcisTag != "latest" {
+			log("oCIS version: newest development build (%s:latest)", rollingImage)
+		}
+		s.OcisImage, s.OcisTag = rollingImage, "latest"
+		return nil
+	}
+	if s.OcisImage == rollingImage { // back from latest to stable
+		s.OcisImage, current = stableImage, ""
+	}
 	_, exact := parseVersion(current)
 	if !update && exact && inst.Existing && prev.Channel == s.Channel {
 		return nil
@@ -439,4 +455,28 @@ func (inst *Installation) resolveVersion(ctx context.Context, s *Settings, prev 
 		s.OcisTag = v
 	}
 	return nil
+}
+
+// runningVersion asks the running oCIS for its version ("" if unknown).
+func runningVersion(ctx context.Context, s *Settings) string {
+	client, url := localClient(s, s.HTTPSPort), s.URL()+"/status.php"
+	if s.External() {
+		client, url = &http.Client{Timeout: 10 * time.Second}, fmt.Sprintf("http://127.0.0.1:%d/status.php", localOcisPort)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return ""
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	var st struct {
+		Version string `json:"productversion"`
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&st) != nil {
+		return ""
+	}
+	return st.Version
 }

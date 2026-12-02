@@ -11,7 +11,13 @@ import (
 // Version channels.
 const (
 	ChannelStable = "stable" // newest tested release, stays on its major version
-	ChannelLatest = "latest" // newest release, including release candidates
+	ChannelLatest = "latest" // daily development build of the main branch (Docker only)
+)
+
+// Docker images of the channels.
+const (
+	stableImage  = "owncloud/ocis"
+	rollingImage = "owncloud/ocis-rolling" // built daily from master
 )
 
 const ocisReleasesAPI = "https://api.github.com/repos/owncloud/ocis/releases?per_page=50"
@@ -56,6 +62,7 @@ type semver struct {
 }
 
 func parseVersion(v string) (semver, bool) {
+	v, _, _ = strings.Cut(v, "+") // build metadata, e.g. 9.0.0+be71fb46 from a development build
 	core, pre, _ := strings.Cut(strings.TrimPrefix(v, "v"), "-")
 	parts := strings.Split(core, ".")
 	if len(parts) != 3 {
@@ -113,9 +120,9 @@ func comparePre(a, b string) int {
 	return len(as) - len(bs)
 }
 
-// pickVersion chooses the oCIS version for a channel. installed is the
-// version running now ("" for a new installation): stable stays on its
-// major version, and no channel goes back to an older version.
+// pickVersion chooses the stable oCIS version. installed is the version
+// running now ("" for a new installation): stable stays on its major version
+// and never goes back to an older version.
 func pickVersion(releases []release, channel, installed string) (string, error) {
 	cur, hasCur := parseVersion(installed)
 	var best string
@@ -127,10 +134,6 @@ func pickVersion(releases []release, channel, installed string) (string, error) 
 		}
 	}
 	switch channel {
-	case ChannelLatest:
-		for _, r := range releases {
-			consider(r)
-		}
 	case ChannelStable:
 		major := -1
 		if hasCur && cur.pre == "" {
@@ -155,12 +158,23 @@ func pickVersion(releases []release, channel, installed string) (string, error) 
 	default:
 		return "", fmt.Errorf("unknown version channel %q", channel)
 	}
+	if best == "" && hasCur {
+		// e.g. a development build of 9.0 while the newest stable release is 8.x
+		newest := ""
+		var newestV semver
+		for _, r := range releases {
+			if v, _ := parseVersion(r.Version); !r.Prerelease && (newest == "" || newestV.less(v)) {
+				newest, newestV = r.Version, v
+			}
+		}
+		return "", fmt.Errorf("this installation runs oCIS %s, which is newer than the newest stable release %s. oCIS cannot go back to an older version - keep 'latest' until a stable release of version %d.%d is out", installed, newest, cur.major, cur.minor)
+	}
 	if best == "" {
 		return "", fmt.Errorf("no oCIS release found for %q", channel)
 	}
 	if hasCur && bestV.less(cur) {
 		if channel == ChannelStable {
-			return "", fmt.Errorf("this installation runs oCIS %s, which is newer than the newest stable release %s. oCIS cannot go back to an older version - keep 'latest' until a stable release of version %d is out", installed, best, cur.major)
+			return "", fmt.Errorf("this installation runs oCIS %s, which is newer than the newest stable release %s. oCIS cannot go back to an older version - keep 'latest' until a stable release of version %d.%d is out", installed, best, cur.major, cur.minor)
 		}
 		return installed, nil
 	}

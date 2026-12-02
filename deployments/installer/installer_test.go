@@ -363,7 +363,7 @@ func TestChecksRun(t *testing.T) {
 	for _, r := range res {
 		names[r.Name] = true
 	}
-	for _, want := range []string{"Docker", "Port 18080", "Port 18443", "Data folder", "Memory"} {
+	for _, want := range []string{"Docker", "Port 18080", "Port 18443", "Folder for your files", "Memory"} {
 		if !names[want] {
 			t.Errorf("check %q missing: %+v", want, res)
 		}
@@ -561,14 +561,13 @@ func TestPickVersion(t *testing.T) {
 		rels                              []release
 	}{
 		{ChannelStable, "", "8.2.4", "", testReleases},
-		{ChannelLatest, "", "9.0.0-rc.10", "", testReleases}, // rc.10 is newer than rc.3
 		{ChannelStable, "8.0.10", "8.2.4", "", testReleases}, // newest 8.x, never 9
 		{ChannelStable, "7.3.0", "7.3.1", "", testReleases},  // stays on 7.x
-		{ChannelLatest, "8.2.4", "9.0.0-rc.10", "", testReleases},
+		// a development build of 9.0 is newer than any 8.x release
+		{ChannelStable, "9.0.0+be71fb46", "", "cannot go back", testReleases},
 		{ChannelStable, "9.0.0-rc.3", "", "cannot go back", testReleases}, // no downgrade
 		// once 9.0.0 is out, stable on a release candidate moves to it
 		{ChannelStable, "9.0.0-rc.3", "9.0.0", "", append([]release{{"9.0.0", false}}, testReleases...)},
-		{ChannelLatest, "9.0.0-rc.3", "9.0.0", "", append([]release{{"9.0.0", false}}, testReleases...)},
 	}
 	for _, c := range cases {
 		got, err := pickVersion(c.rels, c.channel, c.installed)
@@ -607,17 +606,47 @@ func TestResolveVersionOnlyWhenNeeded(t *testing.T) {
 	if err := inst.resolveVersion(context.Background(), &s, s, quiet, false); err != nil || calls != 1 {
 		t.Fatalf("looked up again without need (%d calls)", calls)
 	}
-	// switching to latest upgrades
+	// switching to latest uses the daily development build
 	prev := s
 	s.Channel = ChannelLatest
-	if err := inst.resolveVersion(context.Background(), &s, prev, quiet, false); err != nil || s.OcisTag != "9.0.0-rc.10" {
-		t.Fatalf("switch to latest: %q %v", s.OcisTag, err)
+	if err := inst.resolveVersion(context.Background(), &s, prev, quiet, false); err != nil || s.OcisImage != rollingImage || s.OcisTag != "latest" {
+		t.Fatalf("switch to latest: %s:%s %v", s.OcisImage, s.OcisTag, err)
 	}
-	// and back to stable is refused once the preview runs
-	inst.Env.Set(installedKey, "9.0.0-rc.10", "")
+	// and back to stable is refused once the development build runs
+	inst.Env.Set(installedKey, "9.0.0+be71fb46", "")
 	prev = s
 	s.Channel = ChannelStable
 	if err := inst.resolveVersion(context.Background(), &s, prev, quiet, false); err == nil {
 		t.Fatal("downgrade to stable was allowed")
+	}
+}
+
+func TestLatestNeedsDocker(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.Runtime, s.Channel = "localhost", RuntimeBinary, ChannelLatest
+	if err := s.Validate(); err == nil || !strings.Contains(err.Error(), "only available with Docker") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestRemovableMountPath(t *testing.T) {
+	for p, want := range map[string]bool{"/mnt/bigdisk/ocis": true, "/media/usb": true, "/mnt": false, "/opt/ocis": false, "/mntx/a": false} {
+		if isRemovableMountPath(p) != want {
+			t.Errorf("%s: want %v", p, want)
+		}
+	}
+	// a folder in the temp dir is on some filesystem; just make sure it is found
+	if _, ok := sameFilesystemAsRoot(filepath.Join(t.TempDir(), "not", "there", "yet")); !ok {
+		t.Error("nearest existing parent not found")
+	}
+}
+
+func TestDataDirTilde(t *testing.T) {
+	home, _ := os.UserHomeDir()
+	s := DefaultSettings()
+	s.DataDir = "~/cloud-files"
+	s.Normalize()
+	if s.DataDir != filepath.Join(home, "cloud-files") {
+		t.Error(s.DataDir)
 	}
 }
