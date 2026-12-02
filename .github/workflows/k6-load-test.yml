@@ -67,8 +67,26 @@ jobs:
           # login. The default is true, so each of the k6 logins writes to LDAP.
           #
           # SHARING_USER_JSONCS3_MAX_CONCURRENCY raises the parallel go-routines
-          # of the jsoncs3 share manager from the default of 1 to 5. The share
+          # of the jsoncs3 share manager from the default of 1 to 10. The share
           # removal uses at least 3.
+          #
+          # FRONTEND_MAX_CONCURRENCY is the number of workers that auto-accept
+          # shares. The default is 1. Each worker starts the same number of
+          # go-routines again for the members of a group, so the load grows with
+          # the square of the value. In a local test, 10 made the requests about
+          # 70% slower, and 2 did not.
+          #
+          # GRAPH_MAX_CONCURRENCY=20 is the default of oCIS. The workflow sets
+          # it, so that a change of the default does not change the test.
+          #
+          # STORAGE_USERS_OCIS_MAX_CONCURRENCY and
+          # STORAGE_USERS_S3NG_MAX_CONCURRENCY raise the parallel go-routines of
+          # the storage driver from the default of 5 to 10. oCIS uses the first
+          # for the driver ocis, and the second only for the driver s3ng.
+          #
+          # USERLOG_MAX_CONCURRENCY raises the parallel go-routines of the
+          # userlog service from the default of 1 to 10. With 1, the service
+          # falls behind the events of this load.
           #
           # IDP_ACCESS_TOKEN_EXPIRATION=3600 sets the lifetime of the access token
           # to 1 hour. The default is 5 minutes. With 5 minutes, each VU logs in
@@ -76,7 +94,7 @@ jobs:
           # does not cover the LDAP connection of the IDP login. With 1 hour, each
           # VU logs in once, and the test measures less of the login.
           ssh $SSH_OPTS "loadtest@$OCIS_HOST" \
-            "OCIS_COMMIT_ID='$OCIS_COMMIT_ID' OCIS_LDAP_POOL_ENABLED=true OCIS_LDAP_POOL_SIZE=20 OCIS_LDAP_UPDATE_LAST_SIGNIN_DATE=false SHARING_USER_JSONCS3_MAX_CONCURRENCY=5 IDP_ACCESS_TOKEN_EXPIRATION=3600 /usr/local/bin/ocis.sh start"
+            "OCIS_COMMIT_ID='$OCIS_COMMIT_ID' OCIS_LDAP_POOL_ENABLED=true OCIS_LDAP_POOL_SIZE=20 OCIS_LDAP_UPDATE_LAST_SIGNIN_DATE=false SHARING_USER_JSONCS3_MAX_CONCURRENCY=10 FRONTEND_MAX_CONCURRENCY=3 GRAPH_MAX_CONCURRENCY=20 STORAGE_USERS_OCIS_MAX_CONCURRENCY=10 STORAGE_USERS_S3NG_MAX_CONCURRENCY=10 USERLOG_MAX_CONCURRENCY=10 IDP_ACCESS_TOKEN_EXPIRATION=3600 /usr/local/bin/ocis.sh start"
 
       # The variables reach the oCIS process only if ocis.sh passes its
       # environment on. Fail here, and not after a 30 minute run.
@@ -87,7 +105,12 @@ jobs:
              grep -x "OCIS_LDAP_POOL_ENABLED=true" /tmp/ocis-env.$$ &&
              grep -x "OCIS_LDAP_POOL_SIZE=20" /tmp/ocis-env.$$ &&
              grep -x "OCIS_LDAP_UPDATE_LAST_SIGNIN_DATE=false" /tmp/ocis-env.$$ &&
-             grep -x "SHARING_USER_JSONCS3_MAX_CONCURRENCY=5" /tmp/ocis-env.$$ &&
+             grep -x "SHARING_USER_JSONCS3_MAX_CONCURRENCY=10" /tmp/ocis-env.$$ &&
+             grep -x "FRONTEND_MAX_CONCURRENCY=3" /tmp/ocis-env.$$ &&
+             grep -x "GRAPH_MAX_CONCURRENCY=20" /tmp/ocis-env.$$ &&
+             grep -x "STORAGE_USERS_OCIS_MAX_CONCURRENCY=10" /tmp/ocis-env.$$ &&
+             grep -x "STORAGE_USERS_S3NG_MAX_CONCURRENCY=10" /tmp/ocis-env.$$ &&
+             grep -x "USERLOG_MAX_CONCURRENCY=10" /tmp/ocis-env.$$ &&
              grep -x "IDP_ACCESS_TOKEN_EXPIRATION=3600" /tmp/ocis-env.$$;
              rc=$?; rm -f /tmp/ocis-env.$$; exit $rc'
 
