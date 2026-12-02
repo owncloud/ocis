@@ -79,6 +79,7 @@
         <item-filter-inline
           v-if="fullTextSearchEnabled"
           :filter-options="searchTermScopeOptions"
+          :filter-label="$gettext('Search scope')"
           filter-name="titleOnly"
           class="files-search-filter-title-only oc-mr-s"
         />

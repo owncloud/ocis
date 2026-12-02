@@ -144,7 +144,10 @@ func DefaultConfig() *config.Config {
 			MaxTagLength: 100,
 		},
 		MultiFactorAuthentication: config.MFAConfig{
-			AuthLevelNames: []string{"advanced"},
+			AuthLevelNames:         []string{"advanced"},
+			SessionDuration:        3600,
+			EnforceSessionDuration: true,
+			TimeClaim:              "auth_time",
 		},
 		DefaultVaultShareExpirationDays: 30,
 	}
