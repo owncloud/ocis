@@ -9,10 +9,10 @@ seconds.
 The workflow `.github/workflows/k6-load-test.yml` now starts oCIS with these
 settings:
 
+- `OCIS_LDAP_POOL_SIZE=50` raises the number of LDAP connections of each pool
+  from 20 to 50.
 - `FRONTEND_MAX_CONCURRENCY=3` sets 3 workers that auto-accept shares. The
-  default is 1. Each worker starts the same number of go-routines again for the
-  members of a group. In a local test, 10 made the requests about 70% slower,
-  and 2 did not.
+  default is 1.
 - `GRAPH_MAX_CONCURRENCY=20` is the default of oCIS. The workflow sets it, so
   that a change of the default does not change the test.
 - `SHARING_USER_JSONCS3_MAX_CONCURRENCY=10` raises the parallel work of the
