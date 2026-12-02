@@ -34,6 +34,7 @@ type Result struct {
 	KeycloakURL   string   `json:"keycloakUrl,omitempty"`
 	KeycloakAdmin string   `json:"keycloakAdminPassword,omitempty"`
 	SelfSigned    bool     `json:"selfSigned"`
+	OfficeURL     string   `json:"officeUrl,omitempty"` // with SelfSigned: also needs the warning accepted once
 	Notes         []string `json:"notes,omitempty"`
 }
 
@@ -90,6 +91,11 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 		}
 	}
 	s.FillSecrets()
+	if opt.Start {
+		if err := inst.resolveVersion(ctx, &s, prev, log, opt.Pull); err != nil {
+			return nil, err
+		}
+	}
 	// "first" means oCIS never started successfully, so a failed first
 	// attempt still shows the generated password on the next run
 	done, _ := inst.Env.Get(setupCompleteKey)
@@ -117,6 +123,12 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 	res := &Result{URL: s.URL(), AdminUser: "admin", FirstInstall: first, SelfSigned: s.Insecure(), Notes: notes}
 	if first {
 		res.AdminPassword = s.AdminPassword
+	}
+	switch s.Office {
+	case OfficeCollabora:
+		res.OfficeURL = s.CollaboraURL()
+	case OfficeOnlyOffice:
+		res.OfficeURL = s.OnlyOfficeURL()
 	}
 	if s.Keycloak {
 		res.KeycloakURL = s.KeycloakURL() + "/admin"
@@ -171,6 +183,10 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 		return res, fmt.Errorf("%w. See the logs with: %s", err, inst.LogsHint())
 	}
 	inst.checkExternal(ctx, &s, res, log)
+	inst.Env.Set(installedKey, s.OcisTag, "Set by the installer: the oCIS version that runs now.")
+	if err := writeFile(filepath.Join(inst.Dir, ".env"), inst.Env.Bytes(), 0o600); err != nil {
+		return res, err
+	}
 	return res, inst.markComplete(first)
 }
 
@@ -370,4 +386,57 @@ func (inst *Installation) checkExternal(ctx context.Context, s *Settings, res *R
 		reason = err.Error()
 	}
 	log("  not reachable yet (%s) - set up your web server next", reason)
+}
+
+// installedVersion is the oCIS version that runs now ("" if unknown).
+func installedVersion(e *EnvFile) string {
+	if v, _ := e.Get(installedKey); v != "" {
+		return v
+	}
+	v, _ := e.Get(oldInstalledKey)
+	return v
+}
+
+// resolveVersion picks the oCIS version for the chosen channel. It asks
+// GitHub only when needed: on the first installation, on update, when the
+// channel changed, or when no exact version is set yet.
+func (inst *Installation) resolveVersion(ctx context.Context, s *Settings, prev Settings, log Logger, update bool) error {
+	current := s.OcisTag
+	if s.Runtime == RuntimeBinary {
+		current = s.OcisVersion
+	}
+	if s.Runtime == RuntimeDocker && s.OcisImage != "owncloud/ocis" {
+		return nil // a custom image (e.g. owncloud/ocis-rolling) is managed by hand
+	}
+	installed := installedVersion(inst.Env)
+	_, exact := parseVersion(current)
+	if !update && exact && inst.Existing && prev.Channel == s.Channel {
+		return nil
+	}
+	releases, err := fetchReleases(ctx)
+	if err != nil {
+		if exact {
+			log("Could not check for oCIS versions (%v) - keeping %s", err, current)
+			return nil
+		}
+		return err
+	}
+	v, err := pickVersion(releases, s.Channel, installed)
+	if err != nil {
+		return err
+	}
+	if v != current {
+		log("oCIS version: %s (%s)", v, s.Channel)
+	}
+	if s.Channel == ChannelStable {
+		if nm := newerMajor(releases, v); nm != "" {
+			log("Note: oCIS %s is available. Updates stay on version %s.x; read the release notes before switching to a new major version.", nm, strings.SplitN(v, ".", 2)[0])
+		}
+	}
+	if s.Runtime == RuntimeBinary {
+		s.OcisVersion = v
+	} else {
+		s.OcisTag = v
+	}
+	return nil
 }

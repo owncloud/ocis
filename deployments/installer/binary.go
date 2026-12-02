@@ -35,7 +35,8 @@ const (
 	ocisLatestAPI   = "https://api.github.com/repos/owncloud/ocis/releases/latest"
 	traefikRelease  = "https://github.com/traefik/traefik/releases/download/%[1]s/traefik_%[1]s_%[2]s_%[3]s.tar.gz"
 	traefikSums     = "https://github.com/traefik/traefik/releases/download/%[1]s/traefik_%[1]s_checksums.txt"
-	installedKey    = "OCIS_BINARY_INSTALLED"
+	installedKey    = "OCIS_INSTALLED_VERSION"
+	oldInstalledKey = "OCIS_BINARY_INSTALLED" // name used by earlier installer versions
 	hostsMarker     = "# added by ocis-installer"
 	launchdPrefix   = "com.owncloud.ocis-installer."
 	systemdPrefix   = "ocis-installer-"
@@ -570,7 +571,7 @@ func installExecutable(tmp, dst string) error {
 
 // ensureOcisBinary downloads the configured oCIS version if needed.
 func ensureOcisBinary(ctx context.Context, inst *Installation, s *Settings, p binaryPaths, log Logger, upgrade bool) (string, error) {
-	installed, _ := inst.Env.Get(installedKey)
+	installed := installedVersion(inst.Env)
 	if !upgrade && installed != "" && fileExists(p.ocis) && (s.OcisVersion == "latest" || s.OcisVersion == installed) {
 		return installed, nil // no download (and no internet access) needed
 	}
@@ -827,7 +828,7 @@ func (inst *Installation) applyBinary(ctx context.Context, s *Settings, log Logg
 	if err := mgr.restart(ctx); err != nil {
 		return err
 	}
-	inst.Env.Set(installedKey, version, "Set by the installer: the downloaded oCIS version.")
+	inst.Env.Set(installedKey, version, "Set by the installer: the oCIS version that runs now.")
 	return writeFile(filepath.Join(inst.Dir, ".env"), inst.Env.Bytes(), 0o600)
 }
 

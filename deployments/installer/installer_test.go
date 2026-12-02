@@ -548,3 +548,76 @@ func TestMountedFilesKeepTheirInode(t *testing.T) {
 		t.Errorf("content %q", b)
 	}
 }
+
+// the releases on GitHub when this was written
+var testReleases = []release{
+	{"8.2.4", false}, {"8.0.11", false}, {"9.0.0-rc.3", true}, {"9.0.0-rc.2", true},
+	{"8.2.3", false}, {"8.0.10", false}, {"9.0.0-rc.10", true}, {"7.3.1", false},
+}
+
+func TestPickVersion(t *testing.T) {
+	cases := []struct {
+		channel, installed, want, wantErr string
+		rels                              []release
+	}{
+		{ChannelStable, "", "8.2.4", "", testReleases},
+		{ChannelLatest, "", "9.0.0-rc.10", "", testReleases}, // rc.10 is newer than rc.3
+		{ChannelStable, "8.0.10", "8.2.4", "", testReleases}, // newest 8.x, never 9
+		{ChannelStable, "7.3.0", "7.3.1", "", testReleases},  // stays on 7.x
+		{ChannelLatest, "8.2.4", "9.0.0-rc.10", "", testReleases},
+		{ChannelStable, "9.0.0-rc.3", "", "cannot go back", testReleases}, // no downgrade
+		// once 9.0.0 is out, stable on a release candidate moves to it
+		{ChannelStable, "9.0.0-rc.3", "9.0.0", "", append([]release{{"9.0.0", false}}, testReleases...)},
+		{ChannelLatest, "9.0.0-rc.3", "9.0.0", "", append([]release{{"9.0.0", false}}, testReleases...)},
+	}
+	for _, c := range cases {
+		got, err := pickVersion(c.rels, c.channel, c.installed)
+		switch {
+		case c.wantErr != "":
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Errorf("%s from %q: want error %q, got %q %v", c.channel, c.installed, c.wantErr, got, err)
+			}
+		case err != nil || got != c.want:
+			t.Errorf("%s from %q: got %q %v, want %q", c.channel, c.installed, got, err, c.want)
+		}
+	}
+	if nm := newerMajor(testReleases, "7.3.1"); nm != "8.2.4" {
+		t.Errorf("newer major: %q", nm)
+	}
+	if nm := newerMajor(testReleases, "8.2.4"); nm != "" {
+		t.Errorf("release candidates are not a newer stable major: %q", nm)
+	}
+}
+
+func TestResolveVersionOnlyWhenNeeded(t *testing.T) {
+	calls := 0
+	old := fetchReleases
+	fetchReleases = func(context.Context) ([]release, error) { calls++; return testReleases, nil }
+	defer func() { fetchReleases = old }()
+	quiet := func(string, ...any) {}
+
+	inst := &Installation{Dir: t.TempDir(), Env: ParseEnv(nil)}
+	s := DefaultSettings()
+	if err := inst.resolveVersion(context.Background(), &s, s, quiet, false); err != nil || s.OcisTag != "8.2.4" {
+		t.Fatalf("new install: %q %v", s.OcisTag, err)
+	}
+	// existing installation with an exact version: no lookup, no change
+	inst.Existing = true
+	inst.Env.Set(installedKey, "8.2.4", "")
+	if err := inst.resolveVersion(context.Background(), &s, s, quiet, false); err != nil || calls != 1 {
+		t.Fatalf("looked up again without need (%d calls)", calls)
+	}
+	// switching to latest upgrades
+	prev := s
+	s.Channel = ChannelLatest
+	if err := inst.resolveVersion(context.Background(), &s, prev, quiet, false); err != nil || s.OcisTag != "9.0.0-rc.10" {
+		t.Fatalf("switch to latest: %q %v", s.OcisTag, err)
+	}
+	// and back to stable is refused once the preview runs
+	inst.Env.Set(installedKey, "9.0.0-rc.10", "")
+	prev = s
+	s.Channel = ChannelStable
+	if err := inst.resolveVersion(context.Background(), &s, prev, quiet, false); err == nil {
+		t.Fatal("downgrade to stable was allowed")
+	}
+}

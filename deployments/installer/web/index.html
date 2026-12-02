@@ -38,7 +38,7 @@
           <small>Gets a free HTTPS certificate from Let's Encrypt automatically.</small></span></label>
         <label class="choice"><input type="radio" name="access" value="local">
           <span><strong>Only in my home or office network</strong><br>
-          <small>Uses a self-signed certificate. Browsers warn about it once – that is expected.</small></span></label>
+          <small>Your browser shows a security warning the first time – that is normal in a home network, and the connection is still encrypted. <a href="#cert-help" class="more">Why?</a></small></span></label>
         <label class="choice"><input type="radio" name="access" value="proxy">
           <span><strong>Through my own web server</strong> (nginx, Apache, Caddy …)<br>
           <small>Your web server already handles HTTPS. oCIS only listens on this computer, and you get a ready-to-use nginx configuration.</small></span></label>
@@ -54,6 +54,11 @@
         <label for="domain-local">Address of this computer</label>
         <input id="domain-local" data-field="domain" autocomplete="off">
         <p class="hint">Others in your network open the cloud with this address. Detected: <code id="detected"></code></p>
+        <details id="cert-help" class="explain">
+          <summary>About the security warning</summary>
+          <p>Official HTTPS certificates are only given to addresses on the internet. In a home network, the cloud makes its own certificate instead. Your browser does not know it yet, so the first time it shows a warning such as <em>"Your connection is not private"</em>.</p>
+          <p>That is expected: choose <strong>Advanced</strong> and then <strong>Continue</strong> (or <strong>Accept the risk</strong>). The connection is still encrypted. With office editing, do the same once for the office address that is shown at the end.</p>
+        </details>
       </div>
       <div data-show="access=proxy">
         <div class="row">
@@ -63,7 +68,7 @@
             <input id="proxyHttpsPort" type="number" min="1" max="65535" value="443"></div>
         </div>
         <p class="hint">The address people open, served by your web server with its own certificate.</p>
-        <label class="check"><input type="checkbox" name="externalSelfSigned"> <span>My web server uses a self-signed certificate</span></label>
+        <label class="check"><input type="checkbox" name="externalSelfSigned"> <span>Browsers show a security warning for my web server<br><small>Its certificate is made by myself, not from Let's Encrypt or another provider.</small></span></label>
       </div>
     </section>
 
@@ -109,6 +114,15 @@
 
     <section class="card" id="step-advanced">
       <h2>4. Technical details</h2>
+      <fieldset>
+        <legend>Which oCIS version?</legend>
+        <label class="choice"><input type="radio" name="channel" value="stable">
+          <span><strong>Stable</strong> (recommended)<br>
+          <small>The newest tested release. Updates bring fixes, but stay on the same major version.</small></span></label>
+        <label class="choice"><input type="radio" name="channel" value="latest">
+          <span><strong>Latest</strong><br>
+          <small>The newest release, including release candidates: new features first, but may still have bugs. Not for important data.</small></span></label>
+      </fieldset>
       <fieldset data-show="runtime=docker access!=proxy">
         <legend>How should Traefik, the HTTPS proxy, be set up?</legend>
         <label class="choice"><input type="radio" name="proxy" value="file">
@@ -161,7 +175,10 @@
       <dt>User</dt><dd><code id="res-user"></code></dd>
       <dt>Password</dt><dd id="res-password"></dd>
     </dl>
-    <p id="res-selfsigned" class="hint" hidden>Your browser will warn about the certificate once – choose to continue.</p>
+    <div id="res-selfsigned" class="notes" hidden>
+      <p>The first time, your browser shows a security warning (<em>"Your connection is not private"</em>). That is expected: choose <strong>Advanced</strong>, then <strong>Continue</strong>. The connection is still encrypted.</p>
+      <p id="res-office-cert" hidden>Do the same once for the office editor, or documents do not open: open <a id="res-office-url" target="_blank" rel="noopener"></a> and continue.</p>
+    </div>
     <p id="res-keycloak" class="hint" hidden></p>
     <div id="res-nginx" class="notes" hidden>
       <h3>Next step: set up your web server</h3>

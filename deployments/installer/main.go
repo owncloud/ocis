@@ -39,12 +39,15 @@ Install flags:
   --yes              no questions; use the flags below and the current settings
   --without-docker   run oCIS and Traefik as system services instead of Docker
                      (basic: no office, search, antivirus or vault)
+  --channel NAME     stable (newest tested release, default) or latest (newest
+                     release, including release candidates)
   --domain NAME      domain name or address of this computer
   --letsencrypt      get a Let's Encrypt certificate (needs a public domain)
   --email ADDR       email for Let's Encrypt
   --web-server       behind your own web server (nginx ...) that handles HTTPS;
                      --https-port is then your web server's port
-  --web-server-self-signed   your web server uses a self-signed certificate
+  --web-server-self-signed   browsers warn about your web server's certificate
+                     (made by yourself, not from Let's Encrypt or another provider)
   --office NAME      none, collabora or onlyoffice
   --search           enable full-text search
   --antivirus        enable antivirus
@@ -173,6 +176,7 @@ func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []strin
 	noStart := fs.Bool("no-start", false, "")
 	skip := fs.Bool("skip-checks", false, "")
 	domain := fs.String("domain", "", "")
+	channel := fs.String("channel", "", "")
 	le := fs.Bool("letsencrypt", false, "")
 	webServer := fs.Bool("web-server", false, "")
 	webServerSelfSigned := fs.Bool("web-server-self-signed", false, "")
@@ -198,6 +202,8 @@ func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []strin
 		switch f.Name {
 		case "domain":
 			s.Domain = *domain
+		case "channel":
+			s.Channel = *channel
 		case "letsencrypt":
 			s.TLS = TLSSelfSigned
 			if *le {

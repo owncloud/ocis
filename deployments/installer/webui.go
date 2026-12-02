@@ -44,6 +44,7 @@ type webForm struct {
 	SMTPPassword       string `json:"smtpPassword"`
 	AccountEditLink    string `json:"accountEditLink"`
 	Proxy              string `json:"proxy"`
+	Channel            string `json:"channel"`
 	HTTPPort           int    `json:"httpPort"`
 	HTTPSPort          int    `json:"httpsPort"`
 	CollaboraPort      int    `json:"collaboraPort"`
@@ -54,7 +55,7 @@ type webForm struct {
 
 func formFromSettings(s *Settings) webForm {
 	f := webForm{
-		Runtime: s.Runtime, Access: "local", Domain: s.Domain, Email: s.Email, Office: s.Office,
+		Runtime: s.Runtime, Access: "local", Channel: s.Channel, Domain: s.Domain, Email: s.Email, Office: s.Office,
 		Search: s.Search, Antivirus: s.Antivirus, Vault: s.Vault,
 		Mail: s.SMTPHost != "", SMTPHost: s.SMTPHost, SMTPPort: s.SMTPPort, SMTPEncryption: s.SMTPEncryption,
 		SMTPSender: s.SMTPSender, SMTPUsername: s.SMTPUsername,
@@ -109,6 +110,9 @@ func (f webForm) apply(base Settings, existing bool) Settings {
 		if p.v != 0 {
 			*p.dst = p.v
 		}
+	}
+	if f.Channel != "" {
+		s.Channel = f.Channel
 	}
 	if f.Proxy != "" {
 		s.Proxy = f.Proxy

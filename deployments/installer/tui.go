@@ -236,7 +236,7 @@ func askAll(p *Prompter, inst *Installation, s *Settings, dockerMissing bool) er
 		if s.HTTPSPort, err = strconv.Atoi(port); err != nil {
 			s.HTTPSPort = 0 // reported by Validate
 		}
-		if s.ExternalSelfSigned, err = p.YesNo("Does your web server use a self-signed certificate?", s.ExternalSelfSigned); err != nil {
+		if s.ExternalSelfSigned, err = p.YesNo("Do browsers show a security warning for your web server's certificate\n(it is made by yourself, not from Let's Encrypt or another provider)?", s.ExternalSelfSigned); err != nil {
 			return err
 		}
 	} else if access == 0 {
@@ -258,7 +258,13 @@ func askAll(p *Prompter, inst *Installation, s *Settings, dockerMissing bool) er
 		if def == "" {
 			def = defaultLocalAddress()
 		}
-		fmt.Fprintln(w, "Others in your network open the cloud with this computer's address.\nBrowsers will warn about the self-signed certificate once - that is expected.")
+		fmt.Fprintln(w, `Others in your network open the cloud with this computer's address.
+
+About the security warning: in a home network the cloud cannot get an
+official HTTPS certificate, so it makes its own. The first time, your browser
+shows a warning such as "Your connection is not private". That is expected:
+choose "Advanced" and then "Continue" (or "Accept the risk"). The connection
+is still encrypted.`)
 		if s.Domain, err = p.Ask("Address of this computer", def); err != nil {
 			return err
 		}
@@ -351,6 +357,15 @@ func askMailAndRest(p *Prompter, inst *Installation, s *Settings, basic bool) er
 	}
 
 	fmt.Fprintln(w, "\n4. Technical details")
+	channels := []string{ChannelStable, ChannelLatest}
+	c, err := p.Choose("Which oCIS version?", []string{
+		"Stable - the newest tested release (recommended). Updates bring fixes, but stay on the same major version",
+		"Latest - the newest release, including release candidates: new features first, but may still have bugs",
+	}, indexOf(channels, s.Channel))
+	if err != nil {
+		return err
+	}
+	s.Channel = channels[c]
 	if !s.External() { // the web server's ports were asked already
 		if err := askPorts(p, s); err != nil {
 			return err
@@ -388,7 +403,7 @@ func printSummary(w io.Writer, s *Settings) {
 	case s.External():
 		cert = "your own web server (nginx configuration is generated)"
 	case s.Insecure():
-		cert = "self-signed"
+		cert = "made by the cloud itself (browser warning the first time)"
 	}
 	mail := "no"
 	if s.SMTPHost != "" {
@@ -405,6 +420,7 @@ func printSummary(w io.Writer, s *Settings) {
 	fmt.Fprintln(w, "\nSummary")
 	fmt.Fprintf(w, "  Runs:                %s\n", run)
 	fmt.Fprintf(w, "  Address:             %s\n", s.URL())
+	fmt.Fprintf(w, "  oCIS version:        %s\n", map[string]string{ChannelStable: "stable (newest tested release)", ChannelLatest: "latest (including release candidates)"}[s.Channel])
 	fmt.Fprintf(w, "  HTTPS certificate:   %s\n", cert)
 	fmt.Fprintf(w, "  Office editing:      %s\n", office)
 	fmt.Fprintf(w, "  Full-text search:    %s\n", yes(s.Search))
@@ -447,8 +463,14 @@ func PrintResult(w io.Writer, inst *Installation, r *Result) {
 	if r.KeycloakURL != "" {
 		fmt.Fprintf(w, "  Keycloak admin console: %s (user 'admin', password KEYCLOAK_ADMIN_PASSWORD in .env)\n", r.KeycloakURL)
 	}
-	if r.SelfSigned && r.NginxConfig == "" {
-		fmt.Fprintln(w, "  Your browser will warn about the certificate once - choose to continue.")
+	if r.SelfSigned {
+		fmt.Fprintln(w, `
+  The first time, your browser shows a security warning ("Your connection is
+  not private"). That is expected: choose "Advanced", then "Continue". The
+  connection is still encrypted.`)
+		if r.OfficeURL != "" {
+			fmt.Fprintf(w, "  Do the same once for the office editor, or documents do not open:\n    open %s and continue.\n", r.OfficeURL)
+		}
 	}
 	if r.NginxConfig != "" {
 		if r.Reachable {

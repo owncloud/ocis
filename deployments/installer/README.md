@@ -16,6 +16,7 @@ background services.
 - [Install oCIS](#install-ocis)
 - [Behind your own web server (nginx …)](#behind-your-own-web-server)
 - [Without Docker](#without-docker)
+- [oCIS versions](#ocis-versions)
 - [Commands](#commands)
 - [Stop, start and remove](#stop-start-and-remove)
 - [Change settings later](#change-settings-later)
@@ -99,8 +100,9 @@ The wizard asks:
    office network, or [through your own web server](#behind-your-own-web-server)
    such as nginx
 3. **Features**: see the table below
-4. **Technical details**: how Traefik is set up, which ports to use, and
-   where your files are kept
+4. **Technical details**: which [oCIS version](#ocis-versions) (stable or
+   latest), how Traefik is set up, which ports to use, and where your files
+   are kept
 
 Then it shows a summary, checks the computer, starts the containers and waits
 until everything answers. At the end it prints the address, the user `admin`
@@ -180,8 +182,9 @@ To try oCIS on your laptop or desktop:
 2. Enter `ocis.localhost` as the address. Browsers open it on the same
    computer, and the installer makes it work inside the containers too.
 3. If ports 80 or 443 are taken, choose e.g. 18080 and 18443.
-4. Open the address shown at the end (e.g. `https://ocis.localhost:18443`) and
-   accept the certificate warning once.
+4. Open the address shown at the end (e.g. `https://ocis.localhost:18443`).
+   The browser shows a security warning the first time: choose **Advanced**,
+   then **Continue** (see [HTTPS certificates](#https-certificates)).
 
 Without Docker on macOS, enter `localhost` instead of `ocis.localhost` (see
 [Without Docker](#without-docker)).
@@ -198,8 +201,8 @@ Every answer can be given as a flag, e.g. for scripts:
 ./ocis-installer --yes --domain cloud.example.com --letsencrypt \
   --email you@example.com --office collabora --search
 
-# local network
-./ocis-installer --yes --domain 192.168.1.20
+# local network, newest version including release candidates
+./ocis-installer --yes --domain 192.168.1.20 --channel latest
 
 # on your own computer, next to something that already uses 80 and 443
 ./ocis-installer --yes --domain ocis.localhost --http-port 18080 --https-port 18443
@@ -330,8 +333,10 @@ server {                             # http:// to https://
   suite).
 - **Other HTTPS port:** with `--https-port 8443`, nginx listens on 8443 and
   the address becomes `https://cloud.example.com:8443` (no port 80 block).
-- **Self-signed certificate on nginx:** add `--web-server-self-signed` (or tick
-  the box in the wizard) so oCIS trusts it.
+- **Browsers warn about your nginx certificate** (you made it yourself, it is
+  not from Let's Encrypt or another provider): add `--web-server-self-signed`,
+  or tick "Browsers show a security warning for my web server" in the wizard,
+  so oCIS trusts it.
 - **How oCIS reaches itself:** oCIS and the office apps call the public address
   too. With Docker, the containers reach nginx on the host (`host-gateway`);
   without Docker on Linux, the installer adds the domain to `/etc/hosts`.
@@ -349,11 +354,11 @@ If Docker is not available or not wanted, the installer can run oCIS directly:
 it downloads the official oCIS and Traefik release binaries from GitHub,
 checks their SHA-256 checksums, and starts them as background services that
 also start when the computer boots. Traefik handles HTTPS exactly as with
-Docker (Let's Encrypt or self-signed).
+Docker (Let's Encrypt, or the cloud's own certificate in a local network).
 
 | | With Docker | Without Docker |
 |---|---|---|
-| oCIS with HTTPS (Let's Encrypt or self-signed) | yes | yes |
+| oCIS with HTTPS (Let's Encrypt or own certificate) | yes | yes |
 | Email notifications, account edit link | yes | yes |
 | Office editing, full-text search, antivirus, vault | yes | no |
 | Runs as | containers | systemd services (Linux), launchd agents (macOS) |
@@ -372,10 +377,45 @@ Choose **Without Docker** in the wizard, or use `--without-docker`.
   computer use `localhost` as the address; names like `ocis.localhost` do
   not work without Docker on macOS.
 
-`update` downloads the newest oCIS release (or the version in
-`OCIS_BINARY_VERSION` in `.env`) and restarts. To switch from or to Docker,
+`update` downloads the newest oCIS release of the chosen
+[channel](#ocis-versions) (stable or latest) and restarts. To switch from or to Docker,
 run the wizard again and change "How to run"; your files stay in the data
 folder, but run `ocis-installer stop` first so both are not running at once.
+
+## oCIS versions
+
+The wizard asks which versions to install; `--channel` does the same on the
+command line:
+
+| Choice | Installs | `update` brings |
+|---|---|---|
+| **Stable** (default) | the newest tested release, e.g. 8.2.4 | fixes and new versions of the same major version (8.x), never 9.0 |
+| **Latest** | the newest release, including release candidates, e.g. 9.0.0-rc.3 | the newest release, including release candidates |
+
+```bash
+./ocis-installer --yes --channel latest ...     # new installation with the newest version
+./ocis-installer --channel latest                # switch an existing installation (wizard)
+ocis-installer update                            # update within the chosen channel
+```
+
+Good to know:
+
+- **Stable stays on its major version** because a new major version can
+  require migration steps. When one is available, `update` says so. To
+  switch, read the release notes, then change `OCIS_DOCKER_TAG` (with Docker)
+  or `OCIS_BINARY_VERSION` (without Docker) in `.env` and run `apply`.
+- **Latest is for trying new features**, not for important data: release
+  candidates can still have bugs.
+- **No way back:** oCIS cannot be downgraded. After switching to Latest and
+  updating to a newer version, switching back to Stable is refused until a
+  stable release of that version is out; the installer explains this.
+- The version that runs is written to `.env` (`OCIS_INSTALLED_VERSION`), and
+  the versions are looked up on GitHub (owncloud/ocis releases). Without
+  internet access, `apply` keeps the current version.
+- The daily development builds (`owncloud/ocis-rolling`) are not offered.
+  Advanced users can set `OCIS_DOCKER_IMAGE=owncloud/ocis-rolling` and
+  `OCIS_DOCKER_TAG=latest` in `.env`; the installer then leaves the version
+  alone.
 
 ## Commands
 
@@ -384,7 +424,7 @@ folder, but run `ocis-installer stop` first so both are not running at once.
 | `ocis-installer` | Install, or change an existing installation. The wizard shows the current values. |
 | `ocis-installer --ui` | The same in the browser |
 | `ocis-installer apply` | Apply changes you made by hand in `.env` or `ocis.env`, and restart what changed |
-| `ocis-installer update` | Back up the oCIS configuration, download new versions and restart |
+| `ocis-installer update` | Back up the oCIS configuration, download new versions of the chosen [channel](#ocis-versions) and restart |
 | `ocis-installer check` | Check Docker, ports, DNS, disk and memory |
 | `ocis-installer status` | Show what is running, the address and where the logs are |
 | `ocis-installer stop` | Stop oCIS |
@@ -440,7 +480,8 @@ Do not edit `docker-compose.yml` or the files in `traefik/`, `config/` and
 ## HTTPS certificates
 
 This works the same with and without Docker: Let's Encrypt for access from
-the internet, a self-signed certificate for a local network. **Behind your own
+the internet, a certificate the cloud makes itself for a local network (see
+below). **Behind your own
 web server**, the installer does not handle certificates at all; nginx uses
 its own (e.g. from certbot), see
 [Behind your own web server](#behind-your-own-web-server).
@@ -453,10 +494,28 @@ automatically. The installer checks DNS before starting and waits until the
 certificate is in place. The certificate is stored in the Docker volume
 `traefik-certs`, or in `traefik/certs/` without Docker.
 
-**Local network:** Let's Encrypt cannot reach your network, so Traefik uses a
-self-signed certificate. The connection is encrypted, but browsers warn about it
-once; choose to continue. Desktop and mobile apps may also ask you to accept
-the certificate.
+**Local network:** official certificates like Let's Encrypt's are only given
+to addresses on the internet, so in a home or office network the cloud makes
+its own certificate (a *self-signed* certificate). The connection is just as
+encrypted, but your browser does not know this certificate yet.
+
+What that means for you:
+
+- **The first time** you open the cloud, the browser shows a security warning,
+  for example *"Your connection is not private"* (Chrome, Edge) or *"Warning:
+  Potential Security Risk Ahead"* (Firefox). That is expected. Choose
+  **Advanced** and then **Continue to …** (or **Accept the risk and continue**).
+  The browser remembers this.
+- **Office editing:** Collabora and OnlyOffice run on their own port, which
+  the browser treats as a separate site. Open their address once and continue
+  there too (the installer shows it at the end, e.g.
+  `https://192.168.1.20:9980`). Otherwise documents do not open, because the
+  editor is shown inside oCIS where the browser cannot ask you.
+- **Desktop and mobile apps** ask once whether to trust the certificate.
+  Confirm it.
+
+For a cloud reachable from the internet, use the **Internet** option instead:
+then the certificate is official and nobody sees a warning.
 
 ## Files and folders
 
@@ -508,7 +567,8 @@ Without Docker: `sudo journalctl -u 'ocis-installer-*' -f` on Linux,
 | "not reachable yet" behind your own web server | Set up nginx with `nginx-ocis.conf` (see [Behind your own web server](#behind-your-own-web-server)), then run `ocis-installer apply` again. |
 | Office editor shows "Error contacting the requested application" behind nginx | nginx was set up after oCIS started: run `ocis-installer apply`, which restarts the office connector. Check that the office port is open in the firewall. |
 | Login fails with "access denied" without Docker | oCIS cannot reach its own address. On macOS use `localhost` or the computer's IP instead of a `*.localhost` name. |
-| Browser warns about the certificate | Expected in a local network. Choose to continue. |
+| Browser warns about the certificate ("Your connection is not private") | Expected in a local network. Choose **Advanced**, then **Continue**. See [HTTPS certificates](#https-certificates). |
+| Office documents do not open in a local network | Open the office address once (e.g. `https://<address>:9980`) and accept the browser warning there too, then reload oCIS. |
 | Office editor does not open | Make sure the office port (9980 or 9981) is reachable. See `docker compose logs collaboration` or `collaboration-oo`. |
 | Lost the admin password | Change it in the web UI as another admin. With Keycloak, reset it in the Keycloak admin console (`https://<address>:8443/admin`, password `KEYCLOAK_ADMIN_PASSWORD` in `.env`). |
 

@@ -51,6 +51,7 @@ function readForm() {
     smtpPassword: form.smtpPassword.value,
     accountEditLink: docker && form.vault.checked ? '' : form.accountEditLink.value.trim(),
     proxy: radio('proxy'),
+    channel: radio('channel'),
     // the HTTP port is fixed to 80 for Let's Encrypt
     httpPort: access === 'internet' ? 80 : parseInt(form.httpPort.value, 10) || 0,
     httpsPort: access === 'proxy' ? parseInt($('#proxyHttpsPort').value, 10) || 0 : parseInt(form.httpsPort.value, 10) || 0,
@@ -85,6 +86,7 @@ function fillForm(f) {
   if (state.hasSmtpPassword) form.smtpPassword.placeholder = 'unchanged'
   form.accountEditLink.value = f.accountEditLink
   setRadio('proxy', f.proxy)
+  setRadio('channel', f.channel)
   for (const k of ['httpPort', 'httpsPort', 'collaboraPort', 'onlyofficePort', 'keycloakPort']) form[k].value = f[k]
   form.dataDir.value = f.dataDir
 }
@@ -242,7 +244,13 @@ function showDone(data) {
   } else {
     pw.textContent = 'unchanged'
   }
-  $('#res-selfsigned').hidden = !r.selfSigned || !!r.nginxConfig
+  $('#res-selfsigned').hidden = !r.selfSigned
+  if (r.selfSigned && r.officeUrl) {
+    const o = $('#res-office-url')
+    o.href = r.officeUrl
+    o.textContent = r.officeUrl
+    $('#res-office-cert').hidden = false
+  }
   if (r.nginxConfig) {
     $('#res-nginx-path').textContent = r.nginxConfig
     $('#res-nginx').hidden = r.reachable
@@ -287,6 +295,10 @@ async function init() {
   form.addEventListener('change', () => { updateVisibility(); invalidateCheck() })
   form.addEventListener('input', invalidateCheck)
   $('#btn-check').addEventListener('click', runCheck)
+  document.querySelectorAll('a.more').forEach((a) => a.addEventListener('click', () => {
+    const d = document.querySelector(a.getAttribute('href'))
+    if (d) d.open = true
+  }))
   form.addEventListener('submit', install)
   $('#btn-back').addEventListener('click', () => { $('#progress').hidden = true; form.hidden = false })
   $('#btn-finish').addEventListener('click', async () => {

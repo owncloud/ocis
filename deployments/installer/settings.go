@@ -76,6 +76,7 @@ type Settings struct {
 	KeycloakAdminPassword  string
 	KeycloakDBPassword     string
 
+	Channel       string // ChannelStable or ChannelLatest
 	OcisVersion   string // binary runtime: "latest" or a version like 8.2.4
 	OcisImage     string
 	OcisTag       string
@@ -92,6 +93,7 @@ type Settings struct {
 func DefaultSettings() Settings {
 	return Settings{
 		Runtime:        RuntimeDocker,
+		Channel:        ChannelStable,
 		OcisVersion:    "latest",
 		Domain:         defaultLocalAddress(),
 		TLS:            TLSSelfSigned,
@@ -130,8 +132,8 @@ func (s *Settings) fields() []envField {
 	return []envField{
 		{key: "RUNTIME", str: &s.Runtime, comment: "How oCIS runs: 'docker' (Docker Compose, all features) or 'binary'\n(oCIS and Traefik as system services, without Docker; basic features only)."},
 		{key: "OCIS_DOMAIN", str: &s.Domain, comment: "Address of your cloud: a domain name (internet) or the IP/name of this computer (local network)."},
-		{key: "TLS_MODE", str: &s.TLS, comment: "HTTPS certificate: 'letsencrypt' (needs a public domain), 'selfsigned' (local network)\nor 'external' (behind your own web server such as nginx, which does HTTPS;\nHTTPS_PORT is then the port of your web server)."},
-		{key: "EXTERNAL_SELF_SIGNED", flag: &s.ExternalSelfSigned, comment: "With TLS_MODE=external: set to true if your web server uses a self-signed certificate."},
+		{key: "TLS_MODE", str: &s.TLS, comment: "HTTPS certificate: 'letsencrypt' (needs a public domain), 'selfsigned' (local network;\nthe cloud makes its own certificate and browsers warn about it the first time)\nor 'external' (behind your own web server such as nginx, which does HTTPS;\nHTTPS_PORT is then the port of your web server)."},
+		{key: "EXTERNAL_SELF_SIGNED", flag: &s.ExternalSelfSigned, comment: "With TLS_MODE=external: true if browsers warn about your web server's certificate\n(self-signed: made by yourself, not from Let's Encrypt or another provider)."},
 		{key: "ACME_EMAIL", str: &s.Email, comment: "Optional email for Let's Encrypt expiry notices."},
 		{key: "HTTP_PORT", num: &s.HTTPPort, comment: "Ports Traefik listens on. Let's Encrypt needs 80 and 443."},
 		{key: "HTTPS_PORT", num: &s.HTTPSPort},
@@ -157,6 +159,7 @@ func (s *Settings) fields() []envField {
 		{key: "ONLYOFFICE_SECRET", str: &s.OnlyOfficeSecret},
 		{key: "KEYCLOAK_ADMIN_PASSWORD", str: &s.KeycloakAdminPassword},
 		{key: "KEYCLOAK_DB_PASSWORD", str: &s.KeycloakDBPassword},
+		{key: "OCIS_CHANNEL", str: &s.Channel, comment: "Which oCIS versions to install and update to: 'stable' (newest tested release;\nupdates stay on the same major version) or 'latest' (newest release,\nincluding release candidates)."},
 		{key: "OCIS_BINARY_VERSION", str: &s.OcisVersion, comment: "Without Docker: oCIS version to download ('latest' or e.g. 8.2.4)."},
 		{key: "OCIS_DOCKER_IMAGE", str: &s.OcisImage, comment: "Image versions. 'ocis-installer update' pulls new images for these tags."},
 		{key: "OCIS_DOCKER_TAG", str: &s.OcisTag},
@@ -248,6 +251,9 @@ func (s *Settings) Normalize() {
 	if s.Runtime == "" {
 		s.Runtime = RuntimeDocker
 	}
+	if s.Channel == "" {
+		s.Channel = ChannelStable
+	}
 	if s.OcisVersion == "" {
 		s.OcisVersion = "latest"
 	}
@@ -291,6 +297,9 @@ func (s *Settings) Validate() error {
 	}
 	if s.Email != "" && !strings.Contains(s.Email, "@") {
 		errs = append(errs, fmt.Errorf("%q is not a valid email address", s.Email))
+	}
+	if s.Channel != ChannelStable && s.Channel != ChannelLatest {
+		errs = append(errs, fmt.Errorf("OCIS_CHANNEL must be %q or %q", ChannelStable, ChannelLatest))
 	}
 	switch s.Runtime {
 	case RuntimeDocker:

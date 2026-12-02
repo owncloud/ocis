@@ -59,3 +59,7 @@ a { color: var(--accent); }
 .notes li { margin: .3rem 0; }
 [hidden] { display: none !important; }
 @media (max-width: 560px) { .row { flex-direction: column; gap: 0; } .row > .narrow { flex: 1; } }
+details.explain { margin: .6rem 0 0; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: 6px; font-size: .9rem; }
+details.explain summary { cursor: pointer; font-weight: 600; }
+details.explain p { margin: .5rem 0 0; }
+a.more { font-size: .85rem; }

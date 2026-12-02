@@ -93,7 +93,7 @@ func binaryChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
 	// our own Traefik holds the ports when the installation is running
 	ours := false
 	if data, err := os.ReadFile(filepath.Join(dir, ".env")); err == nil {
-		if v, _ := ParseEnv(data).Get(installedKey); v != "" {
+		if v := installedVersion(ParseEnv(data)); v != "" {
 			client, url := localClient(s, s.HTTPSPort), s.URL()+"/status.php"
 			if s.External() {
 				client, url = &http.Client{Timeout: 5 * time.Second}, fmt.Sprintf("http://127.0.0.1:%d/status.php", localOcisPort)
@@ -148,7 +148,7 @@ func commonChecks(ctx context.Context, dir string, s *Settings, portsOurs bool) 
 	case s.TLS == TLSLetsEncrypt:
 		res = append(res, checkDNS(ctx, s.Domain))
 	default:
-		add("HTTPS", CheckWarn, "self-signed certificate: browsers show a warning once, which is expected in a local network")
+		add("HTTPS", CheckWarn, "your browser will show a security warning the first time - normal in a home network, the connection is still encrypted")
 	}
 
 	res = append(res, checkDataDir(dir, s))
