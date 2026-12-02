@@ -1572,3 +1572,10 @@ Feature: vault
       | user-role  |
       | User Light |
       | User       |
+
+
+  Scenario: user downloads a file
+    Given keycloak user "Alice" has been set up in oCIS
+    And user "Alice" has created a space "vault-space" in vault with the default quota using the Graph API
+    And user "Alice" has uploaded a file inside space "vault-space" with content "some content" to "vaultFile.txt" in vault
+    Then user "Alice" should be able to download file "vaultFile.txt" from space "vault-space" in vault using pre-signed URL
