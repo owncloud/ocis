@@ -1762,3 +1762,12 @@ Feature: vault
   Scenario: try to list users with vaultEligible set to false
     When user "Admin" sends HTTP method "GET" to URL "/graph/v1.0/users?$filter=vaultEligible eq false"
     Then the HTTP status code should be "501"
+
+
+  Scenario: user downloads a file from the vault project space using a pre-signed URL
+    Given keycloak user "Alice" has been set up in oCIS
+    And user "Alice" has created a space "vault-space" in vault with the default quota using the Graph API
+    And user "Alice" has uploaded a file inside space "vault-space" with content "some content" to "vaultFile.txt" in vault
+    When user "Alice" downloads file "vaultFile.txt" from space "vault-space" in vault using pre-signed URL
+    Then the HTTP status code should be "200"
+    And the downloaded content should be "some content"

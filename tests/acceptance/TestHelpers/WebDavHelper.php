@@ -908,4 +908,17 @@ class WebDavHelper {
 		$mtime = new DateTime($xmlPart[0]->__toString());
 		return $mtime->format('U');
 	}
+
+	/**
+	 * URL encodes the given path but keeps the slashes
+	 *
+	 * @param string $path to encode
+	 *
+	 * @return string encoded path
+	 */
+	public static function encodePath(string $path): string {
+		// slashes need to stay
+		// in ocis even brackets are encoded
+		return \str_replace('%2F', '/', \rawurlencode($path));
+	}
 }
