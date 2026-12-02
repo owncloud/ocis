@@ -1,0 +1,75 @@
+name: 'Install apt packages'
+description: >
+  Installs apt packages with up to 3 retries and infra-error annotations (option 1).
+  Caches downloaded .deb files so cache-hit runs skip apt-get update entirely (option 3).
+
+inputs:
+  packages:
+    description: 'Space-separated list of packages to install (e.g. "libvips42t64")'
+    required: true
+  cache-key:
+    description: >
+      Short alphanumeric slug used as the apt cache key — must not contain spaces.
+      Use a descriptive name that matches the package set (e.g. "libvips42t64" or "libvips-dev-build").
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Restore apt cache for ${{ inputs.cache-key }}
+      id: cache-apt
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /var/cache/apt/archives
+        # ImageOS is a GitHub Actions default env var ("ubuntu24", etc.). It changes when the
+        # runner image is updated, preventing a cache from one image running on another.
+        key: apt-${{ inputs.cache-key }}-${{ runner.os }}-${{ env.ImageOS }}
+
+    - name: Install ${{ inputs.packages }}
+      shell: bash
+      run: |
+        infra_error() {
+          echo "::error title=Infrastructure Failure::apt-get $1 failed after 3 attempts — transient mirror error (HTTP 429, connection reset, DNS failure). Re-run the job to recover."
+          exit 1
+        }
+
+        # On a cache hit the .deb files are already in /var/cache/apt/archives.
+        # Skip apt-get update (needs network) and go straight to install.
+        if [[ "${{ steps.cache-apt.outputs.cache-hit }}" != 'true' ]]; then
+          for attempt in 1 2 3; do
+            if sudo apt-get update -qq 2>&1 | tee /tmp/apt-update.log; then
+              break
+            fi
+            if grep -qE "Failed to fetch|429|Connection reset|Temporary failure" /tmp/apt-update.log; then
+              echo "::warning title=apt infrastructure::apt-get update attempt $attempt failed with network error"
+            fi
+            [[ $attempt -eq 3 ]] && infra_error "update"
+            sleep $((attempt * 15))
+          done
+        fi
+
+        for attempt in 1 2 3; do
+          # shellcheck disable=SC2086
+          if sudo NEEDRESTART_MODE=a apt-get install -y ${{ inputs.packages }} 2>&1 | tee /tmp/apt-install.log; then
+            exit 0
+          fi
+          if grep -qE "Failed to fetch|429|Connection reset|Temporary failure" /tmp/apt-install.log; then
+            echo "::warning title=apt infrastructure::apt-get install attempt $attempt failed with network error"
+          fi
+          [[ $attempt -eq 3 ]] && infra_error "install ${{ inputs.packages }}"
+          sleep $((attempt * 15))
+        done
+
+    - name: Write infra-failure summary
+      if: failure()
+      shell: bash
+      run: |
+        if grep -qE "Failed to fetch|429|Connection reset|Temporary failure" \
+              /tmp/apt-update.log /tmp/apt-install.log 2>/dev/null; then
+          {
+            echo "## :warning: Infrastructure Failure — apt mirror network error"
+            echo ""
+            echo "**apt-get failed after 3 attempts** (HTTP 429, connection reset, or DNS failure)."
+            echo "This is transient — re-run the job."
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
