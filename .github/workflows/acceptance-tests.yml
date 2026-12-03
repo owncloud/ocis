@@ -79,10 +79,10 @@ jobs:
           tools: composer
 
       - name: Install libvips-dev for ENABLE_VIPS build
-        run: |
-          sudo apt-get update -qq
-          # NEEDRESTART_MODE=a: auto-restart services silently; without this, needrestart can fail with exit code 6
-          sudo NEEDRESTART_MODE=a apt-get install -y libvips-dev
+        uses: $/.github/actions/apt-install
+        with:
+          packages: libvips-dev
+          cache-key: libvips-dev
 
       - name: Pre-checks and generate
         run: |
@@ -173,6 +173,19 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/apt-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
+            else
+              echo "**:x: Code or build failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   local-api-tests:
     name: ${{ matrix.suite }}
     needs: [build-and-test]
@@ -258,10 +271,10 @@ jobs:
 
       - name: Install libcurl 8.12.0 build dependencies
         # Always run: libvips-dev is needed at runtime (govips thumbnails in the pre-built binary)
-        run: |
-          sudo apt-get update -qq
-          # NEEDRESTART_MODE=a: auto-restart services silently; without this, needrestart can fail with exit code 6
-          sudo NEEDRESTART_MODE=a apt-get install -y libssl-dev libnghttp2-dev libpsl-dev libldap-dev libssh-dev zlib1g-dev libvips-dev
+        uses: $/.github/actions/apt-install
+        with:
+          packages: libssl-dev libnghttp2-dev libpsl-dev libldap-dev libssh-dev zlib1g-dev libvips-dev
+          cache-key: libvips-dev-build
 
       - name: Compile libcurl 8.12.0 from source
         if: steps.php-libcurl.outputs.build == 'true' && steps.cache-libcurl.outputs.cache-hit != 'true'
@@ -305,6 +318,19 @@ jobs:
       - name: Run ${{ matrix.suite }}
         run: BEHAT_SUITES=${{ matrix.suite }} python3 tests/acceptance/run-github.py
 
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/apt-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
+            else
+              echo "**:x: Code or test failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   cli-tests:
     needs: [build-and-test]
     name: ${{ matrix.suite }}
@@ -324,10 +350,10 @@ jobs:
           tools: composer
 
       - name: Install libvips runtime
-        run: |
-          sudo apt-get update -qq
-          # NEEDRESTART_MODE=a: auto-restart services silently; without this, needrestart can fail with exit code 6
-          sudo NEEDRESTART_MODE=a apt-get install -y libvips42t64
+        uses: $/.github/actions/apt-install
+        with:
+          packages: libvips42t64
+          cache-key: libvips42t64
 
       - name: Download build artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -339,6 +365,19 @@ jobs:
 
       - name: Run ${{ matrix.suite }}
         run: BEHAT_SUITES="${{ matrix.suite }}" python3 tests/acceptance/run-github.py
+
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/apt-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
+            else
+              echo "**:x: Code or test failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   ldap-pool-tests:
     needs: [build-and-test]
@@ -359,10 +398,10 @@ jobs:
           tools: composer
 
       - name: Install libvips runtime
-        run: |
-          sudo apt-get update -qq
-          # NEEDRESTART_MODE=a: auto-restart services silently; without this, needrestart can fail with exit code 6
-          sudo NEEDRESTART_MODE=a apt-get install -y libvips42t64
+        uses: $/.github/actions/apt-install
+        with:
+          packages: libvips42t64
+          cache-key: libvips42t64
 
       - name: Download build artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -374,6 +413,19 @@ jobs:
 
       - name: Run ${{ matrix.suite }} with OCIS_LDAP_POOL_ENABLED=true
         run: BEHAT_SUITES="${{ matrix.suite }}" OCIS_LDAP_POOL_ENABLED=true python3 tests/acceptance/run-github.py
+
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/apt-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
+            else
+              echo "**:x: Code or test failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   core-api-tests:
     name: ${{ matrix.suite }}
@@ -426,10 +478,10 @@ jobs:
 
       - name: Install libcurl 8.12.0 build dependencies
         # Always run: libvips-dev is needed at runtime (govips thumbnails in the pre-built binary)
-        run: |
-          sudo apt-get update -qq
-          # NEEDRESTART_MODE=a: auto-restart services silently; without this, needrestart can fail with exit code 6
-          sudo NEEDRESTART_MODE=a apt-get install -y libssl-dev libnghttp2-dev libpsl-dev libldap-dev libssh-dev zlib1g-dev libvips-dev
+        uses: $/.github/actions/apt-install
+        with:
+          packages: libssl-dev libnghttp2-dev libpsl-dev libldap-dev libssh-dev zlib1g-dev libvips-dev
+          cache-key: libvips-dev-build
 
       - name: Compile libcurl 8.12.0 from source
         if: steps.php-libcurl.outputs.build == 'true' && steps.cache-libcurl.outputs.cache-hit != 'true'
@@ -476,6 +528,27 @@ jobs:
           ACCEPTANCE_TEST_TYPE=core-api
           WITH_REMOTE_PHP=true
           python3 tests/acceptance/run-github.py
+
+      - name: Upload raw coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-coverage-core-${{ matrix.suite }}
+          path: ${{ env.GOCOVERDIR }}
+          if-no-files-found: error
+
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/apt-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
+            else
+              echo "**:x: Code or test failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   e2e-tests:
     name: e2e-${{ matrix.suite }}
@@ -530,10 +603,10 @@ jobs:
           pnpm config set store-dir ./.pnpm-store
 
       - name: Install libvips runtime
-        run: |
-          sudo apt-get update -qq
-          # NEEDRESTART_MODE=a: auto-restart services silently; without this, needrestart can fail with exit code 6
-          sudo NEEDRESTART_MODE=a apt-get install -y libvips42t64
+        uses: $/.github/actions/apt-install
+        with:
+          packages: libvips42t64
+          cache-key: libvips42t64
 
       - name: Download build artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -681,6 +754,19 @@ jobs:
           path: web/reports/e2e/a11y-report.json
           retention-days: 7
 
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/apt-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
+            else
+              echo "**:x: Code or test failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   litmus:
     name: litmus
     needs: [build-and-test]
@@ -689,10 +775,10 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
       - name: Install libvips runtime
-        run: |
-          sudo apt-get update -qq
-          # NEEDRESTART_MODE=a: auto-restart services silently; without this, needrestart can fail with exit code 6
-          sudo NEEDRESTART_MODE=a apt-get install -y libvips42t64
+        uses: $/.github/actions/apt-install
+        with:
+          packages: libvips42t64
+          cache-key: libvips42t64
 
       - name: Download build artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -705,6 +791,19 @@ jobs:
       - name: Run litmus
         run: python3 tests/acceptance/run-litmus.py
 
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/apt-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
+            else
+              echo "**:x: Code or test failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   cs3api:
     name: cs3api
     needs: [build-and-test]
@@ -713,10 +812,10 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
       - name: Install libvips runtime
-        run: |
-          sudo apt-get update -qq
-          # NEEDRESTART_MODE=a: auto-restart services silently; without this, needrestart can fail with exit code 6
-          sudo NEEDRESTART_MODE=a apt-get install -y libvips42t64
+        uses: $/.github/actions/apt-install
+        with:
+          packages: libvips42t64
+          cache-key: libvips42t64
 
       - name: Download build artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -729,6 +828,19 @@ jobs:
       - name: Run cs3api validator
         run: python3 tests/acceptance/run-cs3api.py
 
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/apt-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
+            else
+              echo "**:x: Code or test failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   wopi-builtin:
     name: wopi-builtin
     needs: [build-and-test]
@@ -737,10 +849,10 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
       - name: Install libvips runtime
-        run: |
-          sudo apt-get update -qq
-          # NEEDRESTART_MODE=a: auto-restart services silently; without this, needrestart can fail with exit code 6
-          sudo NEEDRESTART_MODE=a apt-get install -y libvips42t64
+        uses: $/.github/actions/apt-install
+        with:
+          packages: libvips42t64
+          cache-key: libvips42t64
 
       - name: Download build artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -753,6 +865,19 @@ jobs:
       - name: Run WOPI validator (builtin)
         run: python3 tests/acceptance/run-wopi.py --type builtin
 
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/apt-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
+            else
+              echo "**:x: Code or test failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   wopi-cs3:
     name: wopi-cs3
     needs: [build-and-test]
@@ -761,10 +886,10 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
       - name: Install libvips runtime
-        run: |
-          sudo apt-get update -qq
-          # NEEDRESTART_MODE=a: auto-restart services silently; without this, needrestart can fail with exit code 6
-          sudo NEEDRESTART_MODE=a apt-get install -y libvips42t64
+        uses: $/.github/actions/apt-install
+        with:
+          packages: libvips42t64
+          cache-key: libvips42t64
 
       - name: Download build artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -776,6 +901,19 @@ jobs:
 
       - name: Run WOPI validator (cs3)
         run: python3 tests/acceptance/run-wopi.py --type cs3
+
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/apt-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
+            else
+              echo "**:x: Code or test failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   external-ldap-tests:
     name: external-ldap-smoke
@@ -844,6 +982,65 @@ jobs:
     runs-on: ubuntu-latest
     if: always()
     steps:
+      - name: Print job result summary
+        run: |
+          print_row() {
+            local name="$1" result="$2"
+            local icon
+            case "$result" in
+              success)   icon="✅" ;;
+              failure)   icon="❌" ;;
+              cancelled) icon="⊘ " ;;
+              skipped)   icon="○ " ;;
+              *)         icon="?" ;;
+            esac
+            echo "| \`$name\` | $icon $result |"
+          }
+          {
+            echo "## Acceptance Tests — Job Results"
+            echo ""
+            echo "| Job | Result |"
+            echo "|-----|--------|"
+            print_row "detect-changes"                  "$DETECT_CHANGES"
+            print_row "build-and-test"                  "$BUILD_AND_TEST"
+            print_row "local-api-tests"                 "$LOCAL_API_TESTS"
+            print_row "cli-tests"                       "$CLI_TESTS"
+            print_row "ldap-pool-tests"                 "$LDAP_POOL_TESTS"
+            print_row "core-api-tests"                  "$CORE_API_TESTS"
+            print_row "litmus"                          "$LITMUS"
+            print_row "cs3api"                          "$CS3API"
+            print_row "wopi-builtin"                    "$WOPI_BUILTIN"
+            print_row "wopi-cs3"                        "$WOPI_CS3"
+            print_row "e2e-tests"                       "$E2E_TESTS"
+            print_row "external-ldap-tests"             "$EXTERNAL_LDAP_TESTS"
+            print_row "external-ldap-distributed-tests" "$EXTERNAL_LDAP_DISTRIBUTED"
+            print_row "nats-jwt-tests"                  "$NATS_JWT_TESTS"
+            print_row "nats-jwt-startup-check"          "$NATS_JWT_STARTUP_CHECK"
+            echo ""
+            if [[ "$BUILD_AND_TEST $LOCAL_API_TESTS $CLI_TESTS $LDAP_POOL_TESTS $CORE_API_TESTS \
+                  $LITMUS $CS3API $WOPI_BUILTIN $WOPI_CS3 $E2E_TESTS $EXTERNAL_LDAP_TESTS \
+                  $EXTERNAL_LDAP_DISTRIBUTED $NATS_JWT_TESTS $NATS_JWT_STARTUP_CHECK" == *failure* ]]; then
+              echo "> :information_source: If a job failed due to a network error (apt mirror, TUS upload timeout, composer HTTP 429),"
+              echo "> it is a **transient infrastructure issue** — re-run only the failed job(s)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          DETECT_CHANGES:            ${{ needs.detect-changes.result }}
+          BUILD_AND_TEST:            ${{ needs.build-and-test.result }}
+          LOCAL_API_TESTS:           ${{ needs.local-api-tests.result }}
+          CLI_TESTS:                 ${{ needs.cli-tests.result }}
+          LDAP_POOL_TESTS:           ${{ needs.ldap-pool-tests.result }}
+          CORE_API_TESTS:            ${{ needs.core-api-tests.result }}
+          LITMUS:                    ${{ needs.litmus.result }}
+          CS3API:                    ${{ needs.cs3api.result }}
+          WOPI_BUILTIN:              ${{ needs.wopi-builtin.result }}
+          WOPI_CS3:                  ${{ needs.wopi-cs3.result }}
+          E2E_TESTS:                 ${{ needs.e2e-tests.result }}
+          EXTERNAL_LDAP_TESTS:       ${{ needs.external-ldap-tests.result }}
+          EXTERNAL_LDAP_DISTRIBUTED: ${{ needs.external-ldap-distributed-tests.result }}
+          NATS_JWT_TESTS:            ${{ needs.nats-jwt-tests.result }}
+          NATS_JWT_STARTUP_CHECK:    ${{ needs.nats-jwt-startup-check.result }}
+
       - name: Check all jobs passed
         run: |
           # If docs-only, all test jobs are expected to be skipped — that's a pass
