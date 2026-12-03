@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/md5"  //nolint:gosec
 	"crypto/sha1" //nolint:gosec
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -472,6 +473,11 @@ func calculateChecksums(_ context.Context, path string) (hash.Hash, hash.Hash, h
 
 func checkHash(expected string, h hash.Hash) error {
 	got := hex.EncodeToString(h.Sum(nil))
+	// TUS spec requires base64-encoded checksums in Upload-Checksum.
+	// Decode from base64 and re-encode as hex; plain hex values fall through unchanged.
+	if decoded, err := base64.StdEncoding.DecodeString(expected); err == nil && len(decoded) == h.Size() {
+		expected = hex.EncodeToString(decoded)
+	}
 	if expected != got {
 		return errtypes.ChecksumMismatch(fmt.Sprintf("invalid checksum: expected %s got %s", expected, got))
 	}
