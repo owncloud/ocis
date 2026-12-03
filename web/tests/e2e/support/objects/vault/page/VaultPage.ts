@@ -32,4 +32,12 @@ export class VaultPage {
     this.accessDeniedCardTitle = page.locator('.oc-login-card-title')
     this.accessDeniedCardHint = page.locator('.oc-login-card-body p')
   }
+
+  public resourceCheckbox(resource: string): Locator {
+    return this.page.locator(`//*[@data-test-resource-name="${resource}"]//ancestor::tr//input`)
+  }
+
+  public notification(title: string): Locator {
+    return this.page.locator('.oc-notification-message-title', { hasText: title })
+  }
 }
