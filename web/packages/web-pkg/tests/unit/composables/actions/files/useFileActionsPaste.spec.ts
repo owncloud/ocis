@@ -157,8 +157,9 @@ describe('paste', () => {
       const clearedMessage =
         'To protect your data, the clipboard was cleared when switching context.'
 
-      it('warns and clears the clipboard if the last copy happened in the vault', async () => {
+      it('warns and clears the marker if the clipboard is empty and the last copy was in the vault', async () => {
         await getWrapper({
+          emptyClipboard: true,
           setup: async ({ actions }) => {
             const clipboardStore = useClipboardStore()
             vi.mocked(clipboardStore.hasVaultClipboardMarker).mockReturnValue(true)
@@ -184,6 +185,26 @@ describe('paste', () => {
             expect(showMessage).toHaveBeenCalledWith({ title: clearedMessage, status: 'warning' })
             const clipboardStore = useClipboardStore()
             expect(clipboardStore.clearClipboard).toHaveBeenCalledWith()
+          }
+        }).done
+      })
+
+      it('pastes the own drive clipboard even if another tab copied in the vault', async () => {
+        await getWrapper({
+          sourceMode: ClipboardMode.Default,
+          setup: async ({ actions }, { $clientService }) => {
+            const clipboardStore = useClipboardStore()
+            vi.mocked(clipboardStore.hasVaultClipboardMarker).mockReturnValue(true)
+            $clientService.webdav.listFiles.mockResolvedValue(
+              mock<ListFilesResult>({ children: [] })
+            )
+
+            await unref(actions)[0].handler({ space: mockSpace, resources: [] })
+
+            const { showMessage } = useMessages()
+            expect(showMessage).not.toHaveBeenCalled()
+            const { startWorker } = usePasteWorker()
+            expect(startWorker).toHaveBeenCalled()
           }
         }).done
       })
@@ -216,11 +237,13 @@ function getWrapper({
   setup,
   clipboardAction = ClipboardActions.Copy,
   sourceMode,
-  isInVault = false
+  isInVault = false,
+  emptyClipboard = false
 }: {
   clipboardAction?: string
   sourceMode?: ClipboardMode
   isInVault?: boolean
+  emptyClipboard?: boolean
   setup: (
     instance: ReturnType<typeof useFileActionsPaste>,
     mocks: ReturnType<typeof defaultComponentMocks>
@@ -255,7 +278,7 @@ function getWrapper({
           piniaOptions: {
             clipboardState: {
               action: clipboardAction as ClipboardActions,
-              resources: [clipboardResource],
+              resources: emptyClipboard ? [] : [clipboardResource],
               sourceMode
             },
             configState: { isInVault },

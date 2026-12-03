@@ -172,13 +172,16 @@ export const useFileActionsPaste = () => {
     return clipboardStore.action === ClipboardActions.Cut && unref(isPastingIntoSameFolder)
   })
 
-  // The vault marker is shared between tabs, so it also covers a copy made in a vault tab
-  // while this tab's own clipboard is empty or holds something older.
+  // The tab's own clipboard decides. The vault marker is shared between tabs, so it is only used
+  // when this tab has nothing to paste, e.g. after switching from the vault to the drive.
   const isPastingVaultClipboardOutsideVault = () => {
     if (configStore.isInVault) {
       return false
     }
-    return !unref(isCrossModePasteAllowed) || clipboardStore.hasVaultClipboardMarker()
+    if (clipboardStore.resources.length > 0) {
+      return !unref(isCrossModePasteAllowed)
+    }
+    return clipboardStore.hasVaultClipboardMarker()
   }
 
   const handler = async ({ space: targetSpace }: FileActionOptions) => {
