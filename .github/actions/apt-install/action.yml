@@ -16,11 +16,12 @@ runs:
   using: 'composite'
   steps:
     - name: Export runner image version for cache key
+      id: image-version
       shell: bash
       # ImageVersion (not ImageOS) changes on each weekly runner image update, busting the
       # cache when the package versions shipped on the image change. It is a runner-level env
-      # var, not in the env context, so we export it to GITHUB_ENV for use in the cache key.
-      run: echo "RUNNER_IMAGE_VERSION=${ImageVersion}" >> "$GITHUB_ENV"
+      # var, not in the env context, so we write it to GITHUB_OUTPUT for use in the cache key.
+      run: echo "value=${ImageVersion}" >> "$GITHUB_OUTPUT"
 
     - name: Restore apt cache for ${{ inputs.cache-key }}
       id: cache-apt
@@ -31,7 +32,7 @@ runs:
         # apt-get is told to use this directory via -o Dir::Cache::archives=... so downloaded
         # .deb files land here and are reused on cache hits without network access.
         path: ${{ runner.temp }}/apt-archives
-        key: apt-${{ inputs.cache-key }}-${{ runner.os }}-${{ env.RUNNER_IMAGE_VERSION }}
+        key: apt-${{ inputs.cache-key }}-${{ runner.os }}-${{ steps.image-version.outputs.value }}
 
     - name: Install ${{ inputs.packages }}
       shell: bash
