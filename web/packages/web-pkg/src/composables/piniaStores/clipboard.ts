@@ -218,6 +218,38 @@ export const useClipboardStore = defineStore('clipboard', () => {
     }
   }
 
+  /**
+   * Whether vault files are still in the clipboard although the user is not in the vault.
+   * The tab's own clipboard decides. The vault marker is shared between tabs, so it is only used
+   * when this tab has nothing in its clipboard, e.g. after switching from the vault to the drive.
+   */
+  const isVaultClipboardOutsideVault = () => {
+    if (unref(configStore.isInVault)) {
+      return false
+    }
+    if (resources.value.length > 0) {
+      return sourceMode.value === ClipboardMode.Vault
+    }
+    return hasVaultClipboardMarker()
+  }
+
+  /**
+   * Empties the clipboard and tells the user why, if it still holds vault files outside the vault.
+   * Returns whether the clipboard was cleared.
+   */
+  const clearVaultClipboardOutsideVault = (): boolean => {
+    if (!isVaultClipboardOutsideVault()) {
+      return false
+    }
+
+    clearClipboard()
+    showMessage({
+      title: $gettext('To protect your data, the clipboard was cleared when switching context.'),
+      status: 'warning'
+    })
+    return true
+  }
+
   hydrateClipboard()
 
   return {
@@ -227,6 +259,7 @@ export const useClipboardStore = defineStore('clipboard', () => {
     sourceSpaces,
     getClipboardSourceSpaceKey,
     hasVaultClipboardMarker,
+    clearVaultClipboardOutsideVault,
 
     copyResources,
     cutResources,

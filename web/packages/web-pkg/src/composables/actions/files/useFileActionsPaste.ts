@@ -14,7 +14,6 @@ import {
   ClipboardMode,
   useClipboardStore,
   useConfigStore,
-  useMessages,
   useResourcesStore
 } from '../../piniaStores'
 import {
@@ -32,7 +31,6 @@ export const useFileActionsPaste = () => {
   const clientService = useClientService()
   const { getMatchingSpace } = useGetMatchingSpace()
   const { $gettext, $ngettext } = useGettext()
-  const { showMessage } = useMessages()
   const clipboardStore = useClipboardStore()
   const configStore = useConfigStore()
   const { startWorker } = usePasteWorker()
@@ -172,25 +170,8 @@ export const useFileActionsPaste = () => {
     return clipboardStore.action === ClipboardActions.Cut && unref(isPastingIntoSameFolder)
   })
 
-  // The tab's own clipboard decides. The vault marker is shared between tabs, so it is only used
-  // when this tab has nothing to paste, e.g. after switching from the vault to the drive.
-  const isPastingVaultClipboardOutsideVault = () => {
-    if (configStore.isInVault) {
-      return false
-    }
-    if (clipboardStore.resources.length > 0) {
-      return !unref(isCrossModePasteAllowed)
-    }
-    return clipboardStore.hasVaultClipboardMarker()
-  }
-
   const handler = async ({ space: targetSpace }: FileActionOptions) => {
-    if (isPastingVaultClipboardOutsideVault()) {
-      clipboardStore.clearClipboard()
-      showMessage({
-        title: $gettext('To protect your data, the clipboard was cleared when switching context.'),
-        status: 'warning'
-      })
+    if (clipboardStore.clearVaultClipboardOutsideVault()) {
       return
     }
 

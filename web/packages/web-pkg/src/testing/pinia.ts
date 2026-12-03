@@ -6,7 +6,6 @@ import {
   ApplicationFileExtension,
   ApplicationInformation,
   ClipboardActions,
-  ClipboardMode,
   Message,
   Modal,
   OptionsConfig,
@@ -39,11 +38,10 @@ export type PiniaMockOptions = {
     publicLinkContextReady?: boolean
   }
   themeState?: { themes?: WebThemeType[]; currentTheme?: WebThemeType }
-  clipboardState?: { action?: ClipboardActions; resources?: Resource[]; sourceMode?: ClipboardMode }
+  clipboardState?: { action?: ClipboardActions; resources?: Resource[] }
   configState?: {
     server?: string
     options?: OptionsConfig
-    isInVault?: boolean
   }
   messagesState?: { messages?: Message[] }
   modalsState?: { modals?: Modal[] }

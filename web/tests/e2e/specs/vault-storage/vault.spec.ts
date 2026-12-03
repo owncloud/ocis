@@ -60,7 +60,7 @@ test.describe('Vault Mode', { tag: '@predefined-users' }, () => {
     await ui.userLogsOut({ stepUser: 'Alice' })
   })
 
-  test('Pasting the vault clipboard in Drive mode warns that it was cleared', async () => {
+  test('Switching from Vault to Drive mode warns that the clipboard was cleared', async () => {
     await ui.userSwitchesToVaultMode({ stepUser: 'Alice' })
     await ui.userIsRedirectedToAuthenticatorPage({ stepUser: 'Alice' })
     await ui.userAuthenticatesWithOTP({ stepUser: 'Alice', deviceName: 'test' })
@@ -75,8 +75,10 @@ test.describe('Vault Mode', { tag: '@predefined-users' }, () => {
     await ui.userSwitchesToDriveMode({ stepUser: 'Alice' })
     await ui.userIsInDriveMode({ stepUser: 'Alice' })
 
-    await ui.userPastesWithKeyboard({ stepUser: 'Alice' })
     await ui.userShouldSeeClipboardClearedWarning({ stepUser: 'Alice' })
+
+    // nothing is left to paste
+    await ui.userPastesWithKeyboard({ stepUser: 'Alice' })
     await ui.userShouldNotSeeTheResources({
       listType: 'files list',
       stepUser: 'Alice',

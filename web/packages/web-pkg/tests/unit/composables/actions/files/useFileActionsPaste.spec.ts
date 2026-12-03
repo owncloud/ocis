@@ -13,12 +13,7 @@ import { mock } from 'vitest-mock-extended'
 import { unref } from 'vue'
 import { ListFilesResult } from '@ownclouders/web-client/webdav'
 import { usePasteWorker } from '../../../../../src/composables/webWorkers/pasteWorker'
-import {
-  ClipboardMode,
-  useClipboardStore,
-  useMessages,
-  useResourcesStore
-} from '../../../../../src/composables/piniaStores'
+import { useClipboardStore, useResourcesStore } from '../../../../../src/composables/piniaStores'
 import { useRefreshSizesAfterTransfer } from '../../../../../src/composables/actions/helpers/useRefreshSizesAfterTransfer'
 import { ClipboardActions } from '../../../../../src/helpers/clipboardActions'
 import {
@@ -154,76 +149,31 @@ describe('paste', () => {
     })
 
     describe('vault clipboard outside the vault', () => {
-      const clearedMessage =
-        'To protect your data, the clipboard was cleared when switching context.'
-
-      it('warns and clears the marker if the clipboard is empty and the last copy was in the vault', async () => {
+      it('does not paste if the store cleared a vault clipboard', async () => {
         await getWrapper({
-          emptyClipboard: true,
           setup: async ({ actions }) => {
             const clipboardStore = useClipboardStore()
-            vi.mocked(clipboardStore.hasVaultClipboardMarker).mockReturnValue(true)
+            vi.mocked(clipboardStore.clearVaultClipboardOutsideVault).mockReturnValue(true)
 
             await unref(actions)[0].handler({ space: mockSpace, resources: [] })
 
-            const { showMessage } = useMessages()
-            expect(showMessage).toHaveBeenCalledWith({ title: clearedMessage, status: 'warning' })
-            expect(clipboardStore.clearClipboard).toHaveBeenCalledWith()
             const { startWorker } = usePasteWorker()
             expect(startWorker).not.toHaveBeenCalled()
           }
         }).done
       })
 
-      it('warns and clears the clipboard if it holds vault resources', async () => {
+      it('pastes if the store has nothing to clear', async () => {
         await getWrapper({
-          sourceMode: ClipboardMode.Vault,
-          setup: async ({ actions }) => {
-            await unref(actions)[0].handler({ space: mockSpace, resources: [] })
-
-            const { showMessage } = useMessages()
-            expect(showMessage).toHaveBeenCalledWith({ title: clearedMessage, status: 'warning' })
-            const clipboardStore = useClipboardStore()
-            expect(clipboardStore.clearClipboard).toHaveBeenCalledWith()
-          }
-        }).done
-      })
-
-      it('pastes the own drive clipboard even if another tab copied in the vault', async () => {
-        await getWrapper({
-          sourceMode: ClipboardMode.Default,
           setup: async ({ actions }, { $clientService }) => {
             const clipboardStore = useClipboardStore()
-            vi.mocked(clipboardStore.hasVaultClipboardMarker).mockReturnValue(true)
+            vi.mocked(clipboardStore.clearVaultClipboardOutsideVault).mockReturnValue(false)
             $clientService.webdav.listFiles.mockResolvedValue(
               mock<ListFilesResult>({ children: [] })
             )
 
             await unref(actions)[0].handler({ space: mockSpace, resources: [] })
 
-            const { showMessage } = useMessages()
-            expect(showMessage).not.toHaveBeenCalled()
-            const { startWorker } = usePasteWorker()
-            expect(startWorker).toHaveBeenCalled()
-          }
-        }).done
-      })
-
-      it('pastes normally inside the vault', async () => {
-        await getWrapper({
-          isInVault: true,
-          sourceMode: ClipboardMode.Vault,
-          setup: async ({ actions }, { $clientService }) => {
-            const clipboardStore = useClipboardStore()
-            vi.mocked(clipboardStore.hasVaultClipboardMarker).mockReturnValue(true)
-            $clientService.webdav.listFiles.mockResolvedValue(
-              mock<ListFilesResult>({ children: [] })
-            )
-
-            await unref(actions)[0].handler({ space: mockSpace, resources: [] })
-
-            const { showMessage } = useMessages()
-            expect(showMessage).not.toHaveBeenCalled()
             const { startWorker } = usePasteWorker()
             expect(startWorker).toHaveBeenCalled()
           }
@@ -235,15 +185,9 @@ describe('paste', () => {
 
 function getWrapper({
   setup,
-  clipboardAction = ClipboardActions.Copy,
-  sourceMode,
-  isInVault = false,
-  emptyClipboard = false
+  clipboardAction = ClipboardActions.Copy
 }: {
   clipboardAction?: string
-  sourceMode?: ClipboardMode
-  isInVault?: boolean
-  emptyClipboard?: boolean
   setup: (
     instance: ReturnType<typeof useFileActionsPaste>,
     mocks: ReturnType<typeof defaultComponentMocks>
@@ -276,12 +220,7 @@ function getWrapper({
         provide: mocks,
         pluginOptions: {
           piniaOptions: {
-            clipboardState: {
-              action: clipboardAction as ClipboardActions,
-              resources: emptyClipboard ? [] : [clipboardResource],
-              sourceMode
-            },
-            configState: { isInVault },
+            clipboardState: { action: clipboardAction, resources: [clipboardResource] },
             resourcesStore: { currentFolder },
             spacesState: { spaces: [mockSpace] }
           }
