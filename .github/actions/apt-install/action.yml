@@ -1,7 +1,6 @@
 name: 'Install apt packages'
 description: >
-  Installs apt packages with up to 3 retries and infra-error annotations (option 1).
-  Caches downloaded .deb files so cache-hit runs skip apt-get update entirely (option 3).
+  Installs apt packages with up to 3 retries, infra-error annotations, and apt download caching.
 
 inputs:
   packages:
@@ -20,27 +19,46 @@ runs:
       id: cache-apt
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: /var/cache/apt/archives
-        # ImageOS is a GitHub Actions default env var ("ubuntu24", etc.). It changes when the
-        # runner image is updated, preventing a cache from one image running on another.
-        key: apt-${{ inputs.cache-key }}-${{ runner.os }}-${{ env.ImageOS }}
+        # RUNNER_TEMP is owned by the runner user, so actions/cache can read and write it.
+        # /var/cache/apt/archives is root-owned and cannot be used directly.
+        # apt-get is told to use this directory via -o Dir::Cache::archives=... so downloaded
+        # .deb files land here and are reused on cache hits without network access.
+        path: ${{ runner.temp }}/apt-archives
+        # ImageVersion (not ImageOS) changes on each weekly runner image update, busting the
+        # cache when the package versions shipped on the image change.
+        key: apt-${{ inputs.cache-key }}-${{ runner.os }}-${{ env.ImageVersion }}
 
     - name: Install ${{ inputs.packages }}
       shell: bash
+      env:
+        # Pass inputs through env to avoid expression injection in the shell script.
+        PACKAGES: ${{ inputs.packages }}
+        CACHE_HIT: ${{ steps.cache-apt.outputs.cache-hit }}
+        APT_CACHE_DIR: ${{ runner.temp }}/apt-archives
       run: |
+        mkdir -p "$APT_CACHE_DIR"
+        # Redirect apt downloads to the runner-writable cache directory.
+        # Word-splits intentionally: apt-get -o requires the key=value as a separate argument.
+        # shellcheck disable=SC2086
+        APT_CACHE_OPT="-o Dir::Cache::archives=${APT_CACHE_DIR}"
+
         infra_error() {
+          # Write a sentinel so the job-level classifier can detect infra failure without
+          # re-grepping logs that may contain innocent occurrences of error keywords.
+          touch /tmp/apt-infra-failure
           echo "::error title=Infrastructure Failure::apt-get $1 failed after 3 attempts — transient mirror error (HTTP 429, connection reset, DNS failure). Re-run the job to recover."
           exit 1
         }
 
-        # On a cache hit the .deb files are already in /var/cache/apt/archives.
+        # On a cache hit the .deb files are already in APT_CACHE_DIR.
         # Skip apt-get update (needs network) and go straight to install.
-        if [[ "${{ steps.cache-apt.outputs.cache-hit }}" != 'true' ]]; then
+        if [[ "$CACHE_HIT" != 'true' ]]; then
           for attempt in 1 2 3; do
-            if sudo apt-get update -qq 2>&1 | tee /tmp/apt-update.log; then
+            # shellcheck disable=SC2086
+            if sudo apt-get update -qq $APT_CACHE_OPT 2>&1 | tee /tmp/apt-update.log; then
               break
             fi
-            if grep -qE "Failed to fetch|429|Connection reset|Temporary failure" /tmp/apt-update.log; then
+            if grep -qE "Failed to fetch|429 Too Many Requests|Connection reset|Temporary failure" /tmp/apt-update.log; then
               echo "::warning title=apt infrastructure::apt-get update attempt $attempt failed with network error"
             fi
             [[ $attempt -eq 3 ]] && infra_error "update"
@@ -50,13 +68,13 @@ runs:
 
         for attempt in 1 2 3; do
           # shellcheck disable=SC2086
-          if sudo NEEDRESTART_MODE=a apt-get install -y ${{ inputs.packages }} 2>&1 | tee /tmp/apt-install.log; then
+          if sudo NEEDRESTART_MODE=a apt-get install -y $APT_CACHE_OPT $PACKAGES 2>&1 | tee /tmp/apt-install.log; then
             exit 0
           fi
-          if grep -qE "Failed to fetch|429|Connection reset|Temporary failure" /tmp/apt-install.log; then
+          if grep -qE "Failed to fetch|429 Too Many Requests|Connection reset|Temporary failure" /tmp/apt-install.log; then
             echo "::warning title=apt infrastructure::apt-get install attempt $attempt failed with network error"
           fi
-          [[ $attempt -eq 3 ]] && infra_error "install ${{ inputs.packages }}"
+          [[ $attempt -eq 3 ]] && infra_error "install $PACKAGES"
           sleep $((attempt * 15))
         done
 
@@ -64,8 +82,7 @@ runs:
       if: failure()
       shell: bash
       run: |
-        if grep -qE "Failed to fetch|429|Connection reset|Temporary failure" \
-              /tmp/apt-update.log /tmp/apt-install.log 2>/dev/null; then
+        if [ -f /tmp/apt-infra-failure ]; then
           {
             echo "## :warning: Infrastructure Failure — apt mirror network error"
             echo ""

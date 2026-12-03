@@ -367,8 +367,7 @@ jobs:
           {
             echo "## :mag: Failure Cause"
             echo ""
-            if grep -qE "Failed to fetch|429|Connection reset|Temporary failure" \
-                  /tmp/apt-update.log /tmp/apt-install.log 2>/dev/null; then
+            if [ -f /tmp/apt-infra-failure ]; then
               echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
             else
               echo "**:x: Code or test failure** — check the failed step above."
@@ -431,8 +430,7 @@ jobs:
           {
             echo "## :mag: Failure Cause"
             echo ""
-            if grep -qE "Failed to fetch|429|Connection reset|Temporary failure" \
-                  /tmp/apt-update.log /tmp/apt-install.log 2>/dev/null; then
+            if [ -f /tmp/apt-infra-failure ]; then
               echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
             else
               echo "**:x: Code or test failure** — check the failed step above."
@@ -495,8 +493,7 @@ jobs:
           {
             echo "## :mag: Failure Cause"
             echo ""
-            if grep -qE "Failed to fetch|429|Connection reset|Temporary failure" \
-                  /tmp/apt-update.log /tmp/apt-install.log 2>/dev/null; then
+            if [ -f /tmp/apt-infra-failure ]; then
               echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
             else
               echo "**:x: Code or test failure** — check the failed step above."
@@ -625,8 +622,7 @@ jobs:
           {
             echo "## :mag: Failure Cause"
             echo ""
-            if grep -qE "Failed to fetch|429|Connection reset|Temporary failure" \
-                  /tmp/apt-update.log /tmp/apt-install.log 2>/dev/null; then
+            if [ -f /tmp/apt-infra-failure ]; then
               echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
             else
               echo "**:x: Code or test failure** — check the failed step above."
@@ -848,8 +844,7 @@ jobs:
           {
             echo "## :mag: Failure Cause"
             echo ""
-            if grep -qE "Failed to fetch|429|Connection reset|Temporary failure" \
-                  /tmp/apt-update.log /tmp/apt-install.log 2>/dev/null; then
+            if [ -f /tmp/apt-infra-failure ]; then
               echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
             else
               echo "**:x: Code or test failure** — check the failed step above."
@@ -889,8 +884,7 @@ jobs:
           {
             echo "## :mag: Failure Cause"
             echo ""
-            if grep -qE "Failed to fetch|429|Connection reset|Temporary failure" \
-                  /tmp/apt-update.log /tmp/apt-install.log 2>/dev/null; then
+            if [ -f /tmp/apt-infra-failure ]; then
               echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
             else
               echo "**:x: Code or test failure** — check the failed step above."
@@ -930,8 +924,7 @@ jobs:
           {
             echo "## :mag: Failure Cause"
             echo ""
-            if grep -qE "Failed to fetch|429|Connection reset|Temporary failure" \
-                  /tmp/apt-update.log /tmp/apt-install.log 2>/dev/null; then
+            if [ -f /tmp/apt-infra-failure ]; then
               echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
             else
               echo "**:x: Code or test failure** — check the failed step above."
@@ -971,8 +964,7 @@ jobs:
           {
             echo "## :mag: Failure Cause"
             echo ""
-            if grep -qE "Failed to fetch|429|Connection reset|Temporary failure" \
-                  /tmp/apt-update.log /tmp/apt-install.log 2>/dev/null; then
+            if [ -f /tmp/apt-infra-failure ]; then
               echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
             else
               echo "**:x: Code or test failure** — check the failed step above."
@@ -1012,8 +1004,7 @@ jobs:
           {
             echo "## :mag: Failure Cause"
             echo ""
-            if grep -qE "Failed to fetch|429|Connection reset|Temporary failure" \
-                  /tmp/apt-update.log /tmp/apt-install.log 2>/dev/null; then
+            if [ -f /tmp/apt-infra-failure ]; then
               echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
             else
               echo "**:x: Code or test failure** — check the failed step above."
