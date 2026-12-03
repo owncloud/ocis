@@ -48,8 +48,8 @@ Install flags:
   --email ADDR       email for Let's Encrypt
   --web-server       behind your own web server (nginx ...) that handles HTTPS;
                      --https-port is then your web server's port
-  --web-server-self-signed   browsers warn about your web server's certificate
-                     (made by yourself, not from Let's Encrypt or another provider)
+  --web-server-self-signed   trust your web server's own certificate even if the
+                     installer cannot check it (it is normally detected)
   --office NAME      none, collabora or onlyoffice
   --search           enable full-text search
   --antivirus        enable antivirus

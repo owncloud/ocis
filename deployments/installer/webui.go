@@ -85,7 +85,6 @@ func (f webForm) apply(base Settings, existing bool) Settings {
 	case "proxy":
 		s.TLS = TLSExternal
 	}
-	s.ExternalSelfSigned = f.ExternalSelfSigned
 	s.Domain, s.Email, s.Office = f.Domain, f.Email, f.Office
 	s.Search, s.Antivirus, s.Vault = f.Search, f.Antivirus, f.Vault
 	if f.Vault {

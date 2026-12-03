@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -101,6 +102,9 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 	if opt.Start {
 		if err := inst.resolveVersion(ctx, &s, prev, log, opt.Pull); err != nil {
 			return nil, err
+		}
+		if s.External() {
+			detectWebServerCert(ctx, &s, log)
 		}
 	}
 	// "first" means oCIS never started successfully, so a failed first
@@ -528,4 +532,60 @@ func runningVersion(ctx context.Context, s *Settings) string {
 		return ""
 	}
 	return st.Version
+}
+
+// webServerCert describes the certificate the user's web server presents.
+type webServerCert int
+
+const (
+	certUnknown   webServerCert = iota // no answer yet, e.g. nginx not set up
+	certTrusted                        // e.g. Let's Encrypt: browsers do not warn
+	certOwn                            // made by the user: browsers warn
+	certWrongName                      // for another name: nginx serves the wrong site
+)
+
+// checkWebServerCert connects to the public address and checks the
+// certificate the way a browser does.
+func checkWebServerCert(ctx context.Context, s *Settings) (webServerCert, string) {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, s.URL()+"/", nil)
+	if err != nil {
+		return certUnknown, err.Error()
+	}
+	resp, err := (&http.Client{}).Do(req)
+	if err == nil {
+		resp.Body.Close()
+		return certTrusted, ""
+	}
+	var unknown x509.UnknownAuthorityError
+	var hostname x509.HostnameError
+	switch {
+	case errors.As(err, &unknown):
+		return certOwn, ""
+	case errors.As(err, &hostname):
+		return certWrongName, hostname.Error()
+	}
+	return certUnknown, err.Error()
+}
+
+// detectWebServerCert decides whether oCIS must trust the web server's own
+// certificate, so users do not have to know what kind of certificate they
+// have. Without an answer the previous setting stays.
+func detectWebServerCert(ctx context.Context, s *Settings, log Logger) {
+	kind, detail := checkWebServerCert(ctx, s)
+	switch kind {
+	case certTrusted:
+		if s.ExternalSelfSigned {
+			log("Your web server now has a certificate that browsers trust")
+		}
+		s.ExternalSelfSigned = false
+	case certOwn:
+		if !s.ExternalSelfSigned {
+			log("Your web server uses its own certificate (not from Let's Encrypt or another provider): browsers will warn about it, and oCIS is set up to trust it")
+		}
+		s.ExternalSelfSigned = true
+	case certWrongName:
+		log("Warning: your web server answers %s with a certificate for another name (%s) - nginx probably serves a different site there", s.URL(), detail)
+	}
 }

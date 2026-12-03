@@ -236,9 +236,7 @@ func askAll(p *Prompter, inst *Installation, s *Settings, dockerMissing bool) er
 		if s.HTTPSPort, err = strconv.Atoi(port); err != nil {
 			s.HTTPSPort = 0 // reported by Validate
 		}
-		if s.ExternalSelfSigned, err = p.YesNo("Do browsers show a security warning for your web server's certificate\n(it is made by yourself, not from Let's Encrypt or another provider)?", s.ExternalSelfSigned); err != nil {
-			return err
-		}
+		fmt.Fprintln(w, "The installer checks your web server's HTTPS certificate itself - you do not need to know\nwhat kind it is. If you have none yet, the nginx steps at the end show how to get one.")
 	} else if access == 0 {
 		s.TLS = TLSLetsEncrypt
 		def := s.Domain

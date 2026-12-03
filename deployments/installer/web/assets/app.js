@@ -55,7 +55,6 @@ function readForm() {
     // the HTTP port is fixed to 80 for Let's Encrypt
     httpPort: access === 'internet' ? 80 : parseInt(form.httpPort.value, 10) || 0,
     httpsPort: access === 'proxy' ? parseInt($('#proxyHttpsPort').value, 10) || 0 : parseInt(form.httpsPort.value, 10) || 0,
-    externalSelfSigned: access === 'proxy' && form.externalSelfSigned.checked,
     collaboraPort: parseInt(form.collaboraPort.value, 10) || 0,
     onlyofficePort: parseInt(form.onlyofficePort.value, 10) || 0,
     keycloakPort: parseInt(form.keycloakPort.value, 10) || 0,
@@ -71,7 +70,6 @@ function fillForm(f) {
   else if (f.access === 'proxy') $('#domain-proxy').value = f.domain
   else $('#domain-local').value = f.domain || state.detectedAddress
   $('#proxyHttpsPort').value = f.httpsPort || 443
-  form.externalSelfSigned.checked = f.externalSelfSigned
   form.email.value = f.email
   setRadio('office', f.office)
   form.search.checked = f.search

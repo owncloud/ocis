@@ -238,6 +238,11 @@ Run `./ocis-installer --help` for all flags.
 
 ## Behind your own web server
 
+> **Setting up a new server?** Choose **From the internet** instead: Traefik
+> then gets and renews the HTTPS certificate on its own, with nothing to set
+> up. This option is for servers where nginx (or another web server) already
+> runs other websites and must keep ports 80 and 443.
+
 If the server already runs nginx (or Apache, Caddy …) for other websites,
 nginx keeps ports 80 and 443 and its certificates, and oCIS runs behind it.
 Choose **Through my own web server** in the wizard, or use `--web-server`:
@@ -272,6 +277,10 @@ the paths below assume that.
    path of `nginx-ocis.conf` is always shown at the end.
 
 ### Set up nginx
+
+nginx keeps its own certificates; the installer does not create one in this
+mode. If the domain has no certificate yet, step 1 gets a free one from Let's
+Encrypt with certbot, which then also renews it automatically.
 
 The same steps are at the top of `nginx-ocis.conf`, with your paths filled in:
 
@@ -381,10 +390,14 @@ server {                             # http:// to https://
   you to copy it to nginx again.
 - **Other HTTPS port:** with `--https-port 8443`, nginx listens on 8443 and
   the address becomes `https://cloud.example.com:8443` (no port 80 block).
-- **Browsers warn about your nginx certificate** (you made it yourself, it is
-  not from Let's Encrypt or another provider): add `--web-server-self-signed`,
-  or tick "Browsers show a security warning for my web server" in the wizard,
-  so oCIS trusts it.
+- **Your nginx certificate is checked automatically.** You do not need to
+  know what kind of certificate you have: on every run the installer connects
+  to your web server and checks the certificate the way a browser does. With a
+  certificate from Let's Encrypt (certbot) or another provider, nothing
+  changes. With a certificate you made yourself, browsers warn about it, and
+  the installer sets oCIS up to trust it. If nginx does not answer yet, it
+  checks again on the next `apply`. If it can never reach nginx from the
+  server, `--web-server-self-signed` forces trusting the certificate.
 - **How oCIS reaches itself:** oCIS and the office apps call the public address
   too. With Docker, the containers reach nginx on the host (`host-gateway`);
   without Docker on Linux, the installer adds the domain to `/etc/hosts`.

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -687,5 +688,27 @@ func TestNginxChangedIsReported(t *testing.T) {
 	inst.checkExternal(context.Background(), &s, res, func(string, ...any) {})
 	if !res.NginxChanged || res.Reachable || res.NginxConfig != path {
 		t.Errorf("%+v", res)
+	}
+}
+
+func TestDetectWebServerCert(t *testing.T) {
+	// a web server with its own certificate, like a self-made one on nginx
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+	port, _ := strconv.Atoi(srv.URL[strings.LastIndex(srv.URL, ":")+1:])
+	s := DefaultSettings()
+	s.Domain, s.TLS, s.HTTPSPort = "127.0.0.1", TLSExternal, port
+	if kind, _ := checkWebServerCert(context.Background(), &s); kind != certOwn {
+		t.Fatalf("own certificate not detected: %v", kind)
+	}
+	detectWebServerCert(context.Background(), &s, func(string, ...any) {})
+	if !s.ExternalSelfSigned || !s.Insecure() {
+		t.Error("oCIS not set up to trust the own certificate")
+	}
+	// nothing answers: keep the previous setting
+	srv.Close()
+	detectWebServerCert(context.Background(), &s, func(string, ...any) {})
+	if !s.ExternalSelfSigned {
+		t.Error("setting changed without an answer")
 	}
 }
