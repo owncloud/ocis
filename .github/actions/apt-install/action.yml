@@ -1,0 +1,87 @@
+name: 'Install apt packages'
+description: >
+  Installs apt packages with up to 3 retries, infra-error annotations, and apt download caching.
+
+inputs:
+  packages:
+    description: 'Space-separated list of packages to install (e.g. "libvips42t64")'
+    required: true
+  cache-key:
+    description: >
+      Short alphanumeric slug used as the apt cache key — must not contain spaces.
+      Use a descriptive name that matches the package set (e.g. "libvips42t64" or "libvips-dev-build").
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Export runner image version for cache key
+      id: image-version
+      shell: bash
+      # ImageVersion (not ImageOS) changes on each weekly runner image update, busting the
+      # cache when the package versions shipped on the image change. It is a runner-level env
+      # var, not in the env context, so we write it to GITHUB_OUTPUT for use in the cache key.
+      run: echo "value=${ImageVersion}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore apt cache for ${{ inputs.cache-key }}
+      id: cache-apt
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        # RUNNER_TEMP is owned by the runner user, so actions/cache can read and write it.
+        # /var/cache/apt/archives is root-owned and cannot be used directly.
+        # apt-get is told to use this directory via -o Dir::Cache::archives=... so downloaded
+        # .deb files land here and are reused on cache hits without network access.
+        path: ${{ runner.temp }}/apt-archives
+        key: apt-${{ inputs.cache-key }}-${{ runner.os }}-${{ steps.image-version.outputs.value }}
+
+    - name: Install ${{ inputs.packages }}
+      shell: bash
+      env:
+        # Pass inputs through env to avoid expression injection in the shell script.
+        PACKAGES: ${{ inputs.packages }}
+        APT_CACHE_DIR: ${{ runner.temp }}/apt-archives
+      run: |
+        mkdir -p "$APT_CACHE_DIR"
+        # Redirect apt downloads to the runner-writable cache directory.
+        # Word-splits intentionally: apt-get -o requires the key=value as a separate argument.
+        APT_CACHE_OPT="-o Dir::Cache::archives=${APT_CACHE_DIR}"
+
+        infra_error() {
+          # Only called when a network error was detected — set sentinel so the job-level
+          # classifier can distinguish transient mirror failures from code/test failures.
+          touch /tmp/apt-infra-failure
+          echo "::error title=Infrastructure Failure::apt-get $1 failed after 3 attempts — transient mirror error (HTTP 429, connection reset, DNS failure). Re-run the job to recover."
+          exit 1
+        }
+
+        for attempt in 1 2 3; do
+          # shellcheck disable=SC2086
+          if sudo apt-get update -qq $APT_CACHE_OPT 2>&1 | tee /tmp/apt-update.log; then
+            break
+          fi
+          if grep -qE "Failed to fetch|429 Too Many Requests|Connection reset|Temporary failure" /tmp/apt-update.log; then
+            echo "::warning title=apt infrastructure::apt-get update attempt $attempt failed with network error"
+            [[ $attempt -eq 3 ]] && infra_error "update"
+          else
+            [[ $attempt -eq 3 ]] && exit 1
+          fi
+          sleep $((attempt * 15))
+        done
+
+        for attempt in 1 2 3; do
+          # shellcheck disable=SC2086
+          if sudo NEEDRESTART_MODE=a apt-get install -y $APT_CACHE_OPT $PACKAGES 2>&1 | tee /tmp/apt-install.log; then
+            # Restore runner-user ownership so actions/cache can tar the directory on save.
+            # apt creates lock and partial/ as root; without this chown the cache post step
+            # fails with "Permission denied" and the cache is never stored.
+            sudo chown -R "$USER" "$APT_CACHE_DIR"
+            exit 0
+          fi
+          if grep -qE "Failed to fetch|429 Too Many Requests|Connection reset|Temporary failure" /tmp/apt-install.log; then
+            echo "::warning title=apt infrastructure::apt-get install attempt $attempt failed with network error"
+            [[ $attempt -eq 3 ]] && infra_error "install $PACKAGES"
+          else
+            [[ $attempt -eq 3 ]] && exit 1
+          fi
+          sleep $((attempt * 15))
+        done
