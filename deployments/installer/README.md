@@ -68,21 +68,40 @@ go build -o ocis-installer .
 
 ### Build for another computer
 
-Go can build for other systems. Build on your computer, then copy the file to
-the server (e.g. with `scp`):
+`go build` turns the source code into **one finished program file**. That
+file contains everything the installer needs (the setup page and all
+configuration templates), so it runs on its own: you only copy this one file,
+not the source code, and the other computer does not need Go.
 
-| Target | Command |
-|---|---|
-| Linux server or PC (Intel/AMD) | `GOOS=linux GOARCH=amd64 go build -o ocis-installer .` |
-| Linux on ARM (Raspberry Pi, ARM servers) | `GOOS=linux GOARCH=arm64 go build -o ocis-installer .` |
-| Mac with Apple Silicon | `GOOS=darwin GOARCH=arm64 go build -o ocis-installer .` |
-| Mac with Intel | `GOOS=darwin GOARCH=amd64 go build -o ocis-installer .` |
+The program has to match the other computer's system. Go builds for any
+system from your computer; give each build a name that says what it is for:
+
+| Other computer | Check with `uname -sm` | Command |
+|---|---|---|
+| Linux server or PC (Intel/AMD) | `Linux x86_64` | `GOOS=linux GOARCH=amd64 go build -o ocis-installer-linux-amd64 .` |
+| Linux on ARM (Raspberry Pi, Hetzner CAX, other ARM servers) | `Linux aarch64` | `GOOS=linux GOARCH=arm64 go build -o ocis-installer-linux-arm64 .` |
+| Mac with Apple Silicon | `Darwin arm64` | `GOOS=darwin GOARCH=arm64 go build -o ocis-installer-macos-arm64 .` |
+| Mac with Intel | `Darwin x86_64` | `GOOS=darwin GOARCH=amd64 go build -o ocis-installer-macos-amd64 .` |
+
+A program for another system does not run on your own computer (and the
+other way round: "exec format error").
+
+Copy it to the other computer under the plain name `ocis-installer`, e.g. into
+`/usr/local/bin` so it can be run from any folder:
 
 ```bash
-scp ocis-installer user@server:
+# on your computer: build for a Linux server (Intel/AMD) and copy it there
+GOOS=linux GOARCH=amd64 go build -o ocis-installer-linux-amd64 .
+scp ocis-installer-linux-amd64 user@server:/tmp/ocis-installer
+
+# on the server
 ssh user@server
-chmod +x ocis-installer
+sudo install -m 755 /tmp/ocis-installer /usr/local/bin/ocis-installer
+sudo ocis-installer            # or: sudo ocis-installer --ui
 ```
+
+To update the installer itself later, build and copy it the same way; your
+installation and settings are not affected.
 
 ## Install oCIS
 
