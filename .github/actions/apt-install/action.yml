@@ -15,6 +15,13 @@ inputs:
 runs:
   using: 'composite'
   steps:
+    - name: Export runner image version for cache key
+      shell: bash
+      # ImageVersion (not ImageOS) changes on each weekly runner image update, busting the
+      # cache when the package versions shipped on the image change. It is a runner-level env
+      # var, not in the env context, so we export it to GITHUB_ENV for use in the cache key.
+      run: echo "RUNNER_IMAGE_VERSION=${ImageVersion}" >> "$GITHUB_ENV"
+
     - name: Restore apt cache for ${{ inputs.cache-key }}
       id: cache-apt
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -24,69 +31,56 @@ runs:
         # apt-get is told to use this directory via -o Dir::Cache::archives=... so downloaded
         # .deb files land here and are reused on cache hits without network access.
         path: ${{ runner.temp }}/apt-archives
-        # ImageVersion (not ImageOS) changes on each weekly runner image update, busting the
-        # cache when the package versions shipped on the image change.
-        key: apt-${{ inputs.cache-key }}-${{ runner.os }}-${{ env.ImageVersion }}
+        key: apt-${{ inputs.cache-key }}-${{ runner.os }}-${{ env.RUNNER_IMAGE_VERSION }}
 
     - name: Install ${{ inputs.packages }}
       shell: bash
       env:
         # Pass inputs through env to avoid expression injection in the shell script.
         PACKAGES: ${{ inputs.packages }}
-        CACHE_HIT: ${{ steps.cache-apt.outputs.cache-hit }}
         APT_CACHE_DIR: ${{ runner.temp }}/apt-archives
       run: |
         mkdir -p "$APT_CACHE_DIR"
         # Redirect apt downloads to the runner-writable cache directory.
         # Word-splits intentionally: apt-get -o requires the key=value as a separate argument.
-        # shellcheck disable=SC2086
         APT_CACHE_OPT="-o Dir::Cache::archives=${APT_CACHE_DIR}"
 
         infra_error() {
-          # Write a sentinel so the job-level classifier can detect infra failure without
-          # re-grepping logs that may contain innocent occurrences of error keywords.
+          # Only called when a network error was detected — set sentinel so the job-level
+          # classifier can distinguish transient mirror failures from code/test failures.
           touch /tmp/apt-infra-failure
           echo "::error title=Infrastructure Failure::apt-get $1 failed after 3 attempts — transient mirror error (HTTP 429, connection reset, DNS failure). Re-run the job to recover."
           exit 1
         }
 
-        # On a cache hit the .deb files are already in APT_CACHE_DIR.
-        # Skip apt-get update (needs network) and go straight to install.
-        if [[ "$CACHE_HIT" != 'true' ]]; then
-          for attempt in 1 2 3; do
-            # shellcheck disable=SC2086
-            if sudo apt-get update -qq $APT_CACHE_OPT 2>&1 | tee /tmp/apt-update.log; then
-              break
-            fi
-            if grep -qE "Failed to fetch|429 Too Many Requests|Connection reset|Temporary failure" /tmp/apt-update.log; then
-              echo "::warning title=apt infrastructure::apt-get update attempt $attempt failed with network error"
-            fi
+        for attempt in 1 2 3; do
+          # shellcheck disable=SC2086
+          if sudo apt-get update -qq $APT_CACHE_OPT 2>&1 | tee /tmp/apt-update.log; then
+            break
+          fi
+          if grep -qE "Failed to fetch|429 Too Many Requests|Connection reset|Temporary failure" /tmp/apt-update.log; then
+            echo "::warning title=apt infrastructure::apt-get update attempt $attempt failed with network error"
             [[ $attempt -eq 3 ]] && infra_error "update"
-            sleep $((attempt * 15))
-          done
-        fi
+          else
+            [[ $attempt -eq 3 ]] && exit 1
+          fi
+          sleep $((attempt * 15))
+        done
 
         for attempt in 1 2 3; do
           # shellcheck disable=SC2086
           if sudo NEEDRESTART_MODE=a apt-get install -y $APT_CACHE_OPT $PACKAGES 2>&1 | tee /tmp/apt-install.log; then
+            # Restore runner-user ownership so actions/cache can tar the directory on save.
+            # apt creates lock and partial/ as root; without this chown the cache post step
+            # fails with "Permission denied" and the cache is never stored.
+            sudo chown -R "$USER" "$APT_CACHE_DIR"
             exit 0
           fi
           if grep -qE "Failed to fetch|429 Too Many Requests|Connection reset|Temporary failure" /tmp/apt-install.log; then
             echo "::warning title=apt infrastructure::apt-get install attempt $attempt failed with network error"
+            [[ $attempt -eq 3 ]] && infra_error "install $PACKAGES"
+          else
+            [[ $attempt -eq 3 ]] && exit 1
           fi
-          [[ $attempt -eq 3 ]] && infra_error "install $PACKAGES"
           sleep $((attempt * 15))
         done
-
-    - name: Write infra-failure summary
-      if: failure()
-      shell: bash
-      run: |
-        if [ -f /tmp/apt-infra-failure ]; then
-          {
-            echo "## :warning: Infrastructure Failure — apt mirror network error"
-            echo ""
-            echo "**apt-get failed after 3 attempts** (HTTP 429, connection reset, or DNS failure)."
-            echo "This is transient — re-run the job."
-          } >> "$GITHUB_STEP_SUMMARY"
-        fi
