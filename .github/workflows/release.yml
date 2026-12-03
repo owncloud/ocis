@@ -213,17 +213,10 @@ jobs:
           # module with this toolchain. sbomgen itself builds with any newer Go version.
           go-version-file: go.mod
           cache: false
-      # npm license facts per package, keyed by the integrity hash of the lockfile entry inside the file:
-      # only packages that are new or changed are fetched from the registry
-      - name: Restore npm license facts
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/sbomgen-npm-cache.json
-          key: sbomgen-npm-${{ hashFiles('web/pnpm-lock.yaml') }}
-          restore-keys: sbomgen-npm-
       # Software Bill of Materials (SPDX 3.0.1) of the Go modules and the pnpm lockfile of web.
       # sbomgen validates the document and fails the job if it is not valid. A package whose npm facts
-      # cannot be fetched gets NOASSERTION (with a warning) instead of failing the release.
+      # cannot be fetched gets NOASSERTION (with a warning) instead of failing the release. No cache is
+      # restored here: a release must not build on cache contents (zizmor: cache-poisoning).
       - name: Generate SPDX SBOM
         env:
           VERSION: ${{ needs.determine-release-type.outputs.version }}
@@ -234,7 +227,6 @@ jobs:
             -go-module . \
             -pnpm-lock web/pnpm-lock.yaml \
             -reuse-toml REUSE.toml \
-            -npm-cache "$RUNNER_TEMP/sbomgen-npm-cache.json" \
             -version "$VERSION" \
             -out "sbom/ocis-${VERSION}.spdx3.json"
       # CycloneDX SBOM from Trivy (same version and config as security-scan-trivy), for tools that
