@@ -20,6 +20,7 @@ package upload
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"hash"
@@ -130,9 +131,21 @@ func (session *OcisSession) FinishUpload(ctx context.Context) error {
 		return tusd.NewError("ERR_ALREADY_EXISTS", err.Error(), http.StatusConflict)
 	case errtypes.Aborted:
 		return tusd.NewError("ERR_PRECONDITION_FAILED", err.Error(), http.StatusPreconditionFailed)
+	case errtypes.ChecksumMismatch:
+		// TUS spec §5 mandates 460 Checksum Mismatch; errtypes.StatusChecksumMismatch is an
+		// internal code (419) used in CS3 responses, not for TUS wire protocol responses.
+		return tusd.NewError("ERR_CHECKSUM_MISMATCH", err.Error(), 460)
 	default:
 		return err
 	}
+}
+
+// SetChecksum stores the expected Upload-Checksum value in the session so that
+// FinishUpload can verify it. tusd v2 dropped built-in checksum support, so the
+// datatx PATCH handler calls this before handing off to tusd.
+func (session *OcisSession) SetChecksum(ctx context.Context, checksum string) error {
+	session.SetMetadata("checksum", checksum)
+	return session.Persist(ctx)
 }
 
 // FinishUploadDecomposed finishes an upload and moves the file to the internal destination
@@ -324,9 +337,14 @@ func (session *OcisSession) Finalize(ctx context.Context) (err error) {
 }
 
 func checkHash(expected string, h hash.Hash) error {
-	hash := hex.EncodeToString(h.Sum(nil))
-	if expected != hash {
-		return errtypes.ChecksumMismatch(fmt.Sprintf("invalid checksum: expected %s got %x", expected, hash))
+	got := hex.EncodeToString(h.Sum(nil))
+	// TUS spec requires base64-encoded checksums in Upload-Checksum.
+	// Decode from base64 and re-encode as hex; plain hex values fall through unchanged.
+	if decoded, err := base64.StdEncoding.DecodeString(expected); err == nil && len(decoded) == h.Size() {
+		expected = hex.EncodeToString(decoded)
+	}
+	if expected != got {
+		return errtypes.ChecksumMismatch(fmt.Sprintf("invalid checksum: expected %s got %s", expected, got))
 	}
 	return nil
 }

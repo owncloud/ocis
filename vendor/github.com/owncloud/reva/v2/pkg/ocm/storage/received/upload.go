@@ -22,6 +22,7 @@ import (
 	"context"
 	"crypto/md5"
 	"crypto/sha1"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -407,8 +408,14 @@ func (u *upload) DeclareLength(ctx context.Context, length int64) error {
 }
 
 func (u *upload) checkHash(expected string, h hash.Hash) error {
-	if expected != hex.EncodeToString(h.Sum(nil)) {
-		return errtypes.ChecksumMismatch(fmt.Sprintf("invalid checksum: expected %s got %x", u.Info.MetaData["checksum"], h.Sum(nil)))
+	got := hex.EncodeToString(h.Sum(nil))
+	// TUS spec requires base64-encoded checksums in Upload-Checksum.
+	// Decode from base64 and re-encode as hex; plain hex values fall through unchanged.
+	if decoded, err := base64.StdEncoding.DecodeString(expected); err == nil && len(decoded) == h.Size() {
+		expected = hex.EncodeToString(decoded)
+	}
+	if expected != got {
+		return errtypes.ChecksumMismatch(fmt.Sprintf("invalid checksum: expected %s got %s", expected, got))
 	}
 	return nil
 }
