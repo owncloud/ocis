@@ -70,7 +70,9 @@ jobs:
           node-version: "24"
 
       - name: Enable pnpm
-        run: corepack enable && corepack prepare pnpm@10.33.3 --activate
+        uses: $/.github/actions/corepack-install
+        with:
+          version: "10.33.3"
 
       - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2.37.2
         with:
@@ -181,6 +183,8 @@ jobs:
             echo ""
             if [ -f /tmp/apt-infra-failure ]; then
               echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
+            elif [ -f /tmp/corepack-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: npm registry network error (corepack/pnpm).** This is transient — re-run the job."
             else
               echo "**:x: Code or build failure** — check the failed step above."
             fi
@@ -598,9 +602,11 @@ jobs:
           # https://github.com/microsoft/playwright/issues/40724
           node-version: "24.15.0"
       - name: Enable pnpm
-        run: |
-          corepack enable && corepack prepare pnpm@10.33.3 --activate
-          pnpm config set store-dir ./.pnpm-store
+        uses: $/.github/actions/corepack-install
+        with:
+          version: "10.33.3"
+      - name: Configure pnpm store
+        run: pnpm config set store-dir ./.pnpm-store
 
       - name: Install libvips runtime
         uses: $/.github/actions/apt-install
@@ -762,6 +768,8 @@ jobs:
             echo ""
             if [ -f /tmp/apt-infra-failure ]; then
               echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
+            elif [ -f /tmp/corepack-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: npm registry network error (corepack/pnpm).** This is transient — re-run the job."
             else
               echo "**:x: Code or test failure** — check the failed step above."
             fi
@@ -931,7 +939,9 @@ jobs:
           node-version: "24"
 
       - name: Enable pnpm
-        run: corepack enable && corepack prepare pnpm@10.28.1 --activate
+        uses: $/.github/actions/corepack-install
+        with:
+          version: "10.28.1"
 
       # web/idp assets must be embedded for `ocis server` to come up (same as run-github.py)
       - name: Generate assets
@@ -946,6 +956,19 @@ jobs:
       # acceptance jobs never hit.
       - name: Run external-LDAP smoke
         run: tests/ldap-smoke/run.sh
+
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/corepack-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: npm registry network error (corepack/pnpm).** This is transient — re-run the job."
+            else
+              echo "**:x: Code or build failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   external-ldap-distributed-tests:
     name: external-ldap-distributed-smoke
@@ -963,7 +986,9 @@ jobs:
           node-version: "24"
 
       - name: Enable pnpm
-        run: corepack enable && corepack prepare pnpm@10.28.1 --activate
+        uses: $/.github/actions/corepack-install
+        with:
+          version: "10.28.1"
 
       # web/idp assets must be embedded for `ocis server` to come up (same as run-github.py)
       - name: Generate assets
@@ -976,6 +1001,19 @@ jobs:
       # the replication lag exercises the retry / read-after-write path (OCISDEV-1030/1032/1033).
       - name: Run external-LDAP distributed smoke
         run: tests/ldap-smoke-distributed/run.sh
+
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/corepack-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: npm registry network error (corepack/pnpm).** This is transient — re-run the job."
+            else
+              echo "**:x: Code or build failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   all-acceptance-tests:
     needs: [detect-changes, local-api-tests, cli-tests, ldap-pool-tests, core-api-tests, litmus, cs3api, wopi-builtin, wopi-cs3, e2e-tests, external-ldap-tests, external-ldap-distributed-tests]
