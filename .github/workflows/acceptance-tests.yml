@@ -542,7 +542,9 @@ jobs:
         with:
           name: api-coverage-core-${{ matrix.suite }}
           path: ${{ env.GOCOVERDIR }}
-          if-no-files-found: error
+          # stable-8.2 builds without -cover instrumentation so GOCOVERDIR is always
+          # empty here; use 'ignore' to avoid a spurious failure on the upload step.
+          if-no-files-found: ignore
 
       - name: Classify failure cause
         if: failure()
