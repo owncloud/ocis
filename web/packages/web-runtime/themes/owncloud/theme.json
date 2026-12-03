@@ -32,6 +32,22 @@
         "label": "UnifiedRoleSpaceEditor",
         "iconName": "pencil"
       },
+      "a5f73816-4d4b-452d-8973-3b61c3d0bed4": {
+        "label": "UnifiedRoleSpaceEditorWithoutVersionsWithoutTrashbin",
+        "iconName": "pencil"
+      },
+      "8f4701d9-c68f-4109-a482-88e22ee32805": {
+        "label": "UnifiedRoleSpaceEditorWithoutTrashbin",
+        "iconName": "pencil-plus"
+      },
+      "0911d62b-1e3f-4778-8b1b-903b7e4e8476": {
+        "label": "UnifiedRoleEditorListGrantsWithVersions",
+        "iconName": "pencil-plus"
+      },
+      "b173329d-cf2e-42f0-a595-ee410645d840": {
+        "label": "UnifiedRoleFileEditorListGrantsWithVersions",
+        "iconName": "pencil-plus"
+      },
       "312c0871-5ef7-4b3a-85b6-0e4074c64049": {
         "label": "UnifiedRoleManager",
         "iconName": "user-star"

@@ -14,7 +14,7 @@ exports[`Collaborator ListItem component > share inheritance indicators > show w
         <!--v-if-->
         <div data-v-2a3edf6c="">
           <div data-v-2a3edf6c="" class="oc-flex oc-flex-nowrap oc-flex-middle">
-            <role-dropdown-stub data-v-2a3edf6c="" existingsharerole="undefined" existingsharepermissions="" domselector="1" mode="edit" showicon="false" islocked="false" isexternal="false" class="files-collaborators-collaborator-role"></role-dropdown-stub>
+            <role-dropdown-stub data-v-2a3edf6c="" existingsharerole="undefined" existingsharepermissions="" domselector="1" mode="edit" showicon="true" islocked="false" isexternal="false" class="files-collaborators-collaborator-role"></role-dropdown-stub>
           </div>
         </div>
       </div>

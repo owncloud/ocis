@@ -1,10 +1,10 @@
 <template>
   <span v-if="selectedRole" class="oc-flex oc-flex-middle">
     <span v-if="availableRoles.length === 1">
-      <oc-icon v-if="showIcon" :name="selectedRole.icon" class="oc-mr-s" />
+      <oc-icon v-if="showIcon && selectedRole.icon" :name="selectedRole.icon" class="oc-mr-s" />
       <span v-text="inviteLabel" />
     </span>
-    <div v-else v-oc-tooltip="dropButtonTooltip">
+    <div v-else v-oc-tooltip="dropButtonTooltip" class="files-recipient-role-select-wrapper">
       <oc-button
         :id="roleButtonId"
         class="files-recipient-role-select-btn"
@@ -13,7 +13,7 @@
         :disabled="isLocked"
         :aria-labelledby="roleLabelId"
       >
-        <oc-icon v-if="showIcon" :name="selectedRole.icon" class="oc-mr-s" />
+        <oc-icon v-if="showIcon && selectedRole.icon" :name="selectedRole.icon" class="oc-mr-s" />
         <span :id="roleLabelId" class="oc-text-truncate" v-text="inviteLabel"></span>
         <oc-icon name="arrow-down-s" />
       </oc-button>
@@ -118,7 +118,7 @@ const dropButtonTooltip = computed(() => {
     return $gettext('Resource is temporarily locked, unable to manage share')
   }
 
-  return ''
+  return unref(inviteLabel)
 })
 const customPermissionsText = computed(() =>
   $gettext('Dear user, please replace this legacy role with one of the currently available roles')
@@ -294,8 +294,13 @@ onBeforeUnmount(() => {
     }
   }
 
+  &-role-select-wrapper {
+    min-width: 0;
+  }
+
   &-role-select-btn {
     max-width: 100%;
+    min-width: 0;
   }
 }
 </style>

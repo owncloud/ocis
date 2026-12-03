@@ -357,6 +357,13 @@ describe('InviteCollaboratorForm', () => {
     })
     it.todo('resets focus upon selecting an invitee')
   })
+  describe('role dropdown icon', () => {
+    it('always passes showIcon to the role dropdown', () => {
+      const { wrapper } = getWrapper()
+      const roleDropdown = wrapper.findComponent<typeof RoleDropdown>('role-dropdown-stub')
+      expect(roleDropdown.props('showIcon')).toBeTruthy()
+    })
+  })
   describe('share role type filter', () => {
     it.each([
       { externalRoles: [], available: false },
