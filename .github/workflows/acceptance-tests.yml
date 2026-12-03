@@ -86,7 +86,9 @@ jobs:
           node-version: "24"
 
       - name: Enable pnpm
-        run: corepack enable && corepack prepare pnpm@10.33.3 --activate
+        uses: $/.github/actions/corepack-install
+        with:
+          version: "10.33.3"
 
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -200,6 +202,8 @@ jobs:
             echo ""
             if [ -f /tmp/apt-infra-failure ]; then
               echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
+            elif [ -f /tmp/corepack-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: npm registry network error (corepack/pnpm).** This is transient — re-run the job."
             else
               echo "**:x: Code or build failure** — check the failed step above."
             fi
@@ -680,9 +684,11 @@ jobs:
           # https://github.com/microsoft/playwright/issues/40724
           node-version: "24.15.0"
       - name: Enable pnpm
-        run: |
-          corepack enable && corepack prepare pnpm@10.33.3 --activate
-          pnpm config set store-dir ./.pnpm-store
+        uses: $/.github/actions/corepack-install
+        with:
+          version: "10.33.3"
+      - name: Configure pnpm store
+        run: pnpm config set store-dir ./.pnpm-store
 
       - name: Install libvips runtime
         uses: $/.github/actions/apt-install
@@ -845,6 +851,8 @@ jobs:
             echo ""
             if [ -f /tmp/apt-infra-failure ]; then
               echo "**:warning: Infrastructure failure: apt mirror network error.** This is transient — re-run the job."
+            elif [ -f /tmp/corepack-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: npm registry network error (corepack/pnpm).** This is transient — re-run the job."
             else
               echo "**:x: Code or test failure** — check the failed step above."
             fi
@@ -1029,7 +1037,9 @@ jobs:
           node-version: "24"
 
       - name: Enable pnpm
-        run: corepack enable && corepack prepare pnpm@10.28.1 --activate
+        uses: $/.github/actions/corepack-install
+        with:
+          version: "10.28.1"
 
       # web/idp assets must be embedded for `ocis server` to come up (same as run-github.py)
       - name: Generate assets
@@ -1044,6 +1054,19 @@ jobs:
       # acceptance jobs never hit.
       - name: Run external-LDAP smoke
         run: tests/ldap-smoke/run.sh
+
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/corepack-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: npm registry network error (corepack/pnpm).** This is transient — re-run the job."
+            else
+              echo "**:x: Code or build failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   external-ldap-distributed-tests:
     name: external-ldap-distributed-smoke
@@ -1064,7 +1087,9 @@ jobs:
           node-version: "24"
 
       - name: Enable pnpm
-        run: corepack enable && corepack prepare pnpm@10.28.1 --activate
+        uses: $/.github/actions/corepack-install
+        with:
+          version: "10.28.1"
 
       # web/idp assets must be embedded for `ocis server` to come up (same as run-github.py)
       - name: Generate assets
@@ -1077,6 +1102,19 @@ jobs:
       # the replication lag exercises the retry / read-after-write path (OCISDEV-1030/1032/1033).
       - name: Run external-LDAP distributed smoke
         run: tests/ldap-smoke-distributed/run.sh
+
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/corepack-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: npm registry network error (corepack/pnpm).** This is transient — re-run the job."
+            else
+              echo "**:x: Code or build failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # API tests against a stand-alone NATS server in operator (JWT) mode. The embedded nats service
   # does not support JWT, so oCIS runs with OCIS_EXCLUDE_RUN_SERVICES=nats. The caches and the
@@ -1118,7 +1156,9 @@ jobs:
           node-version: "24"
 
       - name: Enable pnpm
-        run: corepack enable && corepack prepare pnpm@10.28.1 --activate
+        uses: $/.github/actions/corepack-install
+        with:
+          version: "10.28.1"
 
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -1161,6 +1201,19 @@ jobs:
         if: failure()
         run: docker logs nats-jwt
 
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/corepack-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: npm registry network error (corepack/pnpm).** This is transient — re-run the job."
+            else
+              echo "**:x: Code or test failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # Starts oCIS with the services that are off by default (audit, policies, antivirus, notifications),
   # and checks the /readyz endpoints. The readiness checks of the services use the creds.
   nats-jwt-startup-check:
@@ -1181,7 +1234,9 @@ jobs:
           node-version: "24"
 
       - name: Enable pnpm
-        run: corepack enable && corepack prepare pnpm@10.28.1 --activate
+        uses: $/.github/actions/corepack-install
+        with:
+          version: "10.28.1"
 
       # web/idp assets must be embedded for `ocis server` to come up (same as run-github.py)
       - name: Generate assets
@@ -1194,6 +1249,19 @@ jobs:
         run: tests/nats-jwt/startup-check.sh
         env:
           NATS_JWT_DIR: ${{ runner.temp }}/nats-jwt
+
+      - name: Classify failure cause
+        if: failure()
+        run: |
+          {
+            echo "## :mag: Failure Cause"
+            echo ""
+            if [ -f /tmp/corepack-infra-failure ]; then
+              echo "**:warning: Infrastructure failure: npm registry network error (corepack/pnpm).** This is transient — re-run the job."
+            else
+              echo "**:x: Code or build failure** — check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   acceptance-coverage:
     name: acceptance-coverage
