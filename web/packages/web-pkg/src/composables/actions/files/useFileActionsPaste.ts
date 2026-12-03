@@ -32,7 +32,7 @@ export const useFileActionsPaste = () => {
   const clientService = useClientService()
   const { getMatchingSpace } = useGetMatchingSpace()
   const { $gettext, $ngettext } = useGettext()
-  const { showErrorMessage } = useMessages()
+  const { showMessage } = useMessages()
   const clipboardStore = useClipboardStore()
   const configStore = useConfigStore()
   const { startWorker } = usePasteWorker()
@@ -172,10 +172,21 @@ export const useFileActionsPaste = () => {
     return clipboardStore.action === ClipboardActions.Cut && unref(isPastingIntoSameFolder)
   })
 
+  // The vault marker is shared between tabs, so it also covers a copy made in a vault tab
+  // while this tab's own clipboard is empty or holds something older.
+  const isPastingVaultClipboardOutsideVault = () => {
+    if (configStore.isInVault) {
+      return false
+    }
+    return !unref(isCrossModePasteAllowed) || clipboardStore.hasVaultClipboardMarker()
+  }
+
   const handler = async ({ space: targetSpace }: FileActionOptions) => {
-    if (!unref(isCrossModePasteAllowed)) {
-      showErrorMessage({
-        title: $gettext('Pasting from Vault into the default mode is not supported.')
+    if (isPastingVaultClipboardOutsideVault()) {
+      clipboardStore.clearClipboard()
+      showMessage({
+        title: $gettext('To protect your data, the clipboard was cleared when switching context.'),
+        status: 'warning'
       })
       return
     }

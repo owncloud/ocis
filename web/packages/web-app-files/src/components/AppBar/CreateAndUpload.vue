@@ -176,7 +176,7 @@
         :disabled="uploadOrFileCreationBlocked"
         class="clear-clipboard-btn"
         :aria-label="$gettext('Clear clipboard')"
-        @click="clearClipboard"
+        @click="clearClipboard()"
       >
         <oc-icon fill-type="line" name="close" />
       </oc-button>

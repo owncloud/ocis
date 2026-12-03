@@ -8,6 +8,9 @@ import { useConfigStore } from './config'
 import { useGetMatchingSpace } from '../spaces'
 
 const clipboardStorageKey = 'oc-clipboard'
+// Kept in localStorage (not sessionStorage) so it is shared between tabs. It marks that the most
+// recent copy/cut happened in the vault, so a paste attempt in the default mode can be explained.
+const vaultClipboardMarkerKey = 'oc-vault-clipboard'
 
 export enum ClipboardMode {
   Default = 'default',
@@ -100,6 +103,38 @@ export const useClipboardStore = defineStore('clipboard', () => {
     }
   }
 
+  const setVaultClipboardMarker = () => {
+    try {
+      localStorage.setItem(vaultClipboardMarkerKey, 'true')
+    } catch (e) {
+      console.log('error setting local item: ', e)
+    }
+  }
+
+  const removeVaultClipboardMarker = () => {
+    try {
+      localStorage.removeItem(vaultClipboardMarkerKey)
+    } catch (e) {
+      console.log('error removing local item: ', e)
+    }
+  }
+
+  const hasVaultClipboardMarker = () => {
+    try {
+      return localStorage.getItem(vaultClipboardMarkerKey) !== null
+    } catch {
+      return false
+    }
+  }
+
+  const updateVaultClipboardMarker = () => {
+    if (unref(currentMode) === ClipboardMode.Vault) {
+      setVaultClipboardMarker()
+      return
+    }
+    removeVaultClipboardMarker()
+  }
+
   const persistClipboard = () => {
     if (!action.value || resources.value.length === 0) {
       removePersistedClipboard()
@@ -148,6 +183,7 @@ export const useClipboardStore = defineStore('clipboard', () => {
     sourceMode.value = unref(currentMode)
     sourceSpaces.value = buildSourceSpaces(r.map(getMatchingSpace))
     persistClipboard()
+    updateVaultClipboardMarker()
 
     showMessage({ title: $gettext('Copied to clipboard!'), status: 'success' })
   }
@@ -162,16 +198,24 @@ export const useClipboardStore = defineStore('clipboard', () => {
     sourceMode.value = unref(currentMode)
     sourceSpaces.value = buildSourceSpaces(r.map(getMatchingSpace))
     persistClipboard()
+    updateVaultClipboardMarker()
 
     showMessage({ title: $gettext('Cut to clipboard!'), status: 'success' })
   }
 
-  const clearClipboard = () => {
+  /**
+   * Empties the clipboard. Pass `keepVaultMarker` when the clipboard is emptied because the user
+   * leaves the vault, so a later paste attempt in the default mode can still tell them why.
+   */
+  const clearClipboard = ({ keepVaultMarker = false }: { keepVaultMarker?: boolean } = {}) => {
     action.value = undefined
     resources.value = []
     sourceMode.value = undefined
     sourceSpaces.value = {}
     removePersistedClipboard()
+    if (!keepVaultMarker) {
+      removeVaultClipboardMarker()
+    }
   }
 
   hydrateClipboard()
@@ -182,6 +226,7 @@ export const useClipboardStore = defineStore('clipboard', () => {
     sourceMode,
     sourceSpaces,
     getClipboardSourceSpaceKey,
+    hasVaultClipboardMarker,
 
     copyResources,
     cutResources,
