@@ -435,6 +435,8 @@ jobs:
     name: ${{ matrix.suite }}
     needs: [build-and-test]
     runs-on: ubuntu-latest
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/coverage-reports
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -527,10 +529,11 @@ jobs:
         run: chmod +x ocis/bin/ocis tests/ociswrapper/bin/ociswrapper
 
       - name: Run ${{ matrix.suite }}
-        run: >
-          BEHAT_SUITES="${{ matrix.suite }}"
-          ACCEPTANCE_TEST_TYPE=core-api
-          WITH_REMOTE_PHP=true
+        run: |
+          mkdir -p "$GOCOVERDIR"
+          BEHAT_SUITES="${{ matrix.suite }}" \
+          ACCEPTANCE_TEST_TYPE=core-api \
+          WITH_REMOTE_PHP=true \
           python3 tests/acceptance/run-github.py
 
       - name: Upload raw coverage data
