@@ -95,7 +95,7 @@ jobs:
           tools: composer
 
       - name: Install libvips-dev for ENABLE_VIPS build
-        uses: ./.github/actions/apt-install
+        uses: $/.github/actions/apt-install
         with:
           packages: libvips-dev
           cache-key: libvips-dev
@@ -302,7 +302,7 @@ jobs:
 
       - name: Install libcurl 8.12.0 build dependencies
         # Always run: libvips-dev is needed at runtime (govips thumbnails in the pre-built binary)
-        uses: ./.github/actions/apt-install
+        uses: $/.github/actions/apt-install
         with:
           packages: libssl-dev libnghttp2-dev libpsl-dev libldap-dev libssh-dev zlib1g-dev libvips-dev
           cache-key: libvips-dev-build
@@ -398,7 +398,7 @@ jobs:
           tools: composer
 
       - name: Install libvips runtime
-        uses: ./.github/actions/apt-install
+        uses: $/.github/actions/apt-install
         with:
           packages: libvips42t64
           cache-key: libvips42t64
@@ -461,7 +461,7 @@ jobs:
           tools: composer
 
       - name: Install libvips runtime
-        uses: ./.github/actions/apt-install
+        uses: $/.github/actions/apt-install
         with:
           packages: libvips42t64
           cache-key: libvips42t64
@@ -556,7 +556,7 @@ jobs:
 
       - name: Install libcurl 8.12.0 build dependencies
         # Always run: libvips-dev is needed at runtime (govips thumbnails in the pre-built binary)
-        uses: ./.github/actions/apt-install
+        uses: $/.github/actions/apt-install
         with:
           packages: libssl-dev libnghttp2-dev libpsl-dev libldap-dev libssh-dev zlib1g-dev libvips-dev
           cache-key: libvips-dev-build
@@ -686,7 +686,7 @@ jobs:
           pnpm config set store-dir ./.pnpm-store
 
       - name: Install libvips runtime
-        uses: ./.github/actions/apt-install
+        uses: $/.github/actions/apt-install
         with:
           packages: libvips42t64
           cache-key: libvips42t64
@@ -862,7 +862,7 @@ jobs:
           persist-credentials: false
 
       - name: Install libvips runtime
-        uses: ./.github/actions/apt-install
+        uses: $/.github/actions/apt-install
         with:
           packages: libvips42t64
           cache-key: libvips42t64
@@ -902,7 +902,7 @@ jobs:
           persist-credentials: false
 
       - name: Install libvips runtime
-        uses: ./.github/actions/apt-install
+        uses: $/.github/actions/apt-install
         with:
           packages: libvips42t64
           cache-key: libvips42t64
@@ -942,7 +942,7 @@ jobs:
           persist-credentials: false
 
       - name: Install libvips runtime
-        uses: ./.github/actions/apt-install
+        uses: $/.github/actions/apt-install
         with:
           packages: libvips42t64
           cache-key: libvips42t64
@@ -982,7 +982,7 @@ jobs:
           persist-credentials: false
 
       - name: Install libvips runtime
-        uses: ./.github/actions/apt-install
+        uses: $/.github/actions/apt-install
         with:
           packages: libvips42t64
           cache-key: libvips42t64
