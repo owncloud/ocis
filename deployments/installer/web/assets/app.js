@@ -253,8 +253,11 @@ function showDone(data) {
   }
   if (r.nginxConfig) {
     $('#res-nginx-path').textContent = r.nginxConfig
-    $('#res-nginx').hidden = r.reachable
-    $('#res-nginx-ok').hidden = !r.reachable
+    $('#res-nginx-ok-path').textContent = r.nginxConfig
+    $('#res-nginx-cmd').textContent = `sudo cp ${r.nginxConfig} /etc/nginx/conf.d/ocis.conf\nsudo nginx -t && sudo systemctl reload nginx`
+    $('#res-nginx').hidden = r.reachable || r.nginxChanged
+    $('#res-nginx-changed').hidden = !r.nginxChanged
+    $('#res-nginx-ok').hidden = !r.reachable || r.nginxChanged
   }
   if (r.keycloakUrl) {
     const k = $('#res-keycloak')

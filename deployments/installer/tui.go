@@ -500,9 +500,14 @@ func PrintResult(w io.Writer, inst *Installation, r *Result) {
 		}
 	}
 	if r.NginxConfig != "" {
-		if r.Reachable {
-			fmt.Fprintf(w, "  Your web server already forwards to oCIS. Its configuration for reference: %s\n", r.NginxConfig)
-		} else {
+		switch {
+		case r.NginxChanged:
+			fmt.Fprintf(w, "\nThe nginx configuration changed (e.g. a new office port). Copy it to nginx again:\n")
+			fmt.Fprintf(w, "  sudo cp %s /etc/nginx/conf.d/ocis.conf\n  sudo nginx -t && sudo systemctl reload nginx\n", r.NginxConfig)
+			fmt.Fprintln(w, "  Then run 'ocis-installer apply' once more to connect the office apps.")
+		case r.Reachable:
+			fmt.Fprintf(w, "  Your web server forwards to oCIS. nginx configuration: %s\n", r.NginxConfig)
+		default:
 			fmt.Fprintf(w, "\nNext step - set up your web server:\n  The nginx configuration is in %s\n", r.NginxConfig)
 			fmt.Fprintln(w, "  Follow the steps at the top of that file, then run 'ocis-installer apply' once more:")
 			fmt.Fprintln(w, "  it checks your web server and connects the office apps.")

@@ -186,7 +186,12 @@
       <h3>Next step: set up your web server</h3>
       <p>oCIS runs, but your web server does not forward to it yet. The nginx configuration is in <code id="res-nginx-path"></code>. Follow the steps at the top of that file and reload nginx. Then run <code>ocis-installer apply</code> once more: it checks your web server and connects the office apps.</p>
     </div>
-    <p id="res-nginx-ok" class="hint" hidden>Your web server already forwards to oCIS.</p>
+    <div id="res-nginx-changed" class="notes" hidden>
+      <h3>Copy the nginx configuration again</h3>
+      <p>The nginx configuration changed (for example a new office port). Copy it to nginx and reload, then run <code>ocis-installer apply</code> once more:</p>
+      <pre id="res-nginx-cmd"></pre>
+    </div>
+    <p id="res-nginx-ok" class="hint" hidden>Your web server forwards to oCIS. nginx configuration: <code id="res-nginx-ok-path"></code></p>
     <ul id="res-notes" class="notes"></ul>
     <p class="hint">To change settings later, run the installer again. Settings are stored in <code id="res-dir"></code>.</p>
     <div class="actions"><button type="button" id="btn-finish">Finish and close the setup page</button></div>

@@ -650,3 +650,42 @@ func TestDataDirTilde(t *testing.T) {
 		t.Error(s.DataDir)
 	}
 }
+
+func TestProbeThrough(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/status.php":
+			fmt.Fprint(w, `{"installed":true,"productversion":"8.2.4"}`)
+		case "/other":
+			fmt.Fprint(w, "<html>some other website</html>")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := srv.Client()
+	if r := probeThrough(context.Background(), c, srv.URL+"/status.php", "productversion"); r != "" {
+		t.Error(r)
+	}
+	if r := probeThrough(context.Background(), c, srv.URL+"/other", "productversion"); !strings.Contains(r, "expected service") {
+		t.Errorf("another site was taken for oCIS: %q", r)
+	}
+	if r := probeThrough(context.Background(), c, srv.URL+"/missing", "productversion"); r != "HTTP 404" {
+		t.Error(r)
+	}
+}
+
+func TestNginxChangedIsReported(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, nginxFile)
+	os.WriteFile(path, []byte("old"), 0o644)
+	inst := &Installation{Dir: dir, nginxBefore: []byte("old"), hadNginx: true}
+	os.WriteFile(path, []byte("new with collabora"), 0o644)
+	s := DefaultSettings()
+	s.Domain, s.TLS, s.HTTPSPort = "localhost", TLSExternal, 1 // nothing listens: fails fast
+	res := &Result{}
+	inst.checkExternal(context.Background(), &s, res, func(string, ...any) {})
+	if !res.NginxChanged || res.Reachable || res.NginxConfig != path {
+		t.Errorf("%+v", res)
+	}
+}

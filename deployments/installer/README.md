@@ -247,8 +247,10 @@ the paths below assume that.
    logins and links are right.
 3. Writes **`/opt/ocis/nginx-ocis.conf`**, ready to use: one `server` block per
    public port, with everything oCIS needs (see below).
-4. Checks whether `https://cloud.example.com` already reaches oCIS. If not,
-   the installation still succeeds and tells you to set up nginx next.
+4. Checks whether nginx already forwards to oCIS (see
+   [How the installer checks nginx](#how-the-installer-checks-nginx)). If not,
+   the installation still succeeds and tells you to set up nginx next. The
+   path of `nginx-ocis.conf` is always shown at the end.
 
 ### Set up nginx
 
@@ -273,6 +275,32 @@ requested application".
 If you have no certbot: `sudo apt install certbot python3-certbot-nginx`
 (Debian/Ubuntu). With certificates from somewhere else, change the
 `ssl_certificate` and `ssl_certificate_key` lines.
+
+### How the installer checks nginx
+
+At the end of every run, the installer sends a request **from this server to
+your public address**, through nginx:
+
+- `https://cloud.example.com/status.php` must answer with oCIS's status. Then
+  nginx accepts the request with a working certificate and forwards it to
+  oCIS.
+- With office editing, also `https://cloud.example.com:9980/hosting/discovery`
+  (Collabora, or 9981 for OnlyOffice) must answer. If nginx lacks that block,
+  the installer says so, because documents would not open.
+
+It cannot see a firewall that blocks visitors from outside (the request comes
+from the server itself). If the check passes but the site does not load from
+elsewhere, open the ports in the firewall (`ufw`, Hetzner Cloud Firewall …).
+
+**When the configuration changes** (for example after enabling Collabora or
+changing a port), the installer says *"The nginx configuration changed"* and
+shows the commands to copy it again:
+
+```bash
+sudo cp /opt/ocis/nginx-ocis.conf /etc/nginx/conf.d/ocis.conf
+sudo nginx -t && sudo systemctl reload nginx
+sudo ./ocis-installer apply
+```
 
 ### What the generated configuration contains
 
@@ -329,9 +357,9 @@ server {                             # http:// to https://
 - **Firewall:** open 443, and 9980 / 9981 / 8443 if you enable office editing
   or the vault. These public ports can be changed in `.env`; `apply` then
   rewrites `nginx-ocis.conf`, so copy it to nginx again and reload.
-- **Changing settings later:** run the wizard or `apply` as usual. Copy
-  `nginx-ocis.conf` to nginx again only if it changed (ports, domain, office
-  suite).
+- **Changing settings later:** run the wizard or `apply` as usual. When
+  `nginx-ocis.conf` changes (ports, domain, office suite), the installer tells
+  you to copy it to nginx again.
 - **Other HTTPS port:** with `--https-port 8443`, nginx listens on 8443 and
   the address becomes `https://cloud.example.com:8443` (no port 80 block).
 - **Browsers warn about your nginx certificate** (you made it yourself, it is
@@ -603,6 +631,7 @@ Without Docker: `sudo journalctl -u 'ocis-installer-*' -f` on Linux,
 | "Docker is not installed" | On Linux, let the installer install it, or choose "without Docker". On macOS, install Docker Desktop, or choose "without Docker". |
 | "run the installer with sudo" | Running without Docker on Linux sets up system services; run `sudo ./ocis-installer`. |
 | "not reachable yet" behind your own web server | Set up nginx with `nginx-ocis.conf` (see [Behind your own web server](#behind-your-own-web-server)), then run `ocis-installer apply` again. |
+| "Collabora is not reachable through your web server" | nginx has no block for the office port. Copy `nginx-ocis.conf` to nginx again, reload, then run `ocis-installer apply`. |
 | Office editor shows "Error contacting the requested application" behind nginx | nginx was set up after oCIS started: run `ocis-installer apply`, which restarts the office connector. Check that the office port is open in the firewall. |
 | Login fails with "access denied" without Docker | oCIS cannot reach its own address. On macOS use `localhost` or the computer's IP instead of a `*.localhost` name. |
 | Browser warns about the certificate ("Your connection is not private") | Expected in a local network. Choose **Advanced**, then **Continue**. See [HTTPS certificates](#https-certificates). |

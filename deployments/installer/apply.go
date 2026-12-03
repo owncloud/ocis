@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -28,6 +29,7 @@ type ApplyOptions struct {
 type Result struct {
 	NginxConfig   string   `json:"nginxConfig,omitempty"` // behind an external web server
 	Reachable     bool     `json:"reachable"`             // through the external web server
+	NginxChanged  bool     `json:"nginxChanged"`          // must be copied to nginx again
 	URL           string   `json:"url"`
 	AdminUser     string   `json:"adminUser"`
 	AdminPassword string   `json:"adminPassword,omitempty"` // only on first install
@@ -41,6 +43,10 @@ type Result struct {
 
 // Installation is an install directory and its .env file.
 type Installation struct {
+	// nginx configuration before this run, to tell whether it changed
+	nginxBefore []byte
+	hadNginx    bool
+
 	Dir      string
 	Env      *EnvFile
 	Existing bool
@@ -107,6 +113,8 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 	}
 	_ = os.Chmod(inst.Dir, 0o700) // .env and the realm contain secrets
 	log("Writing configuration to %s", inst.Dir)
+	before, err := os.ReadFile(filepath.Join(inst.Dir, nginxFile))
+	inst.nginxBefore, inst.hadNginx = before, err == nil
 	if s.Runtime == RuntimeBinary {
 		if err := writeBinaryBase(inst.Dir, &s, inst.Env); err != nil {
 			return nil, fmt.Errorf("writing files: %w", err)
@@ -367,30 +375,71 @@ func (inst *Installation) checkExternal(ctx context.Context, s *Settings, res *R
 		return
 	}
 	res.NginxConfig = filepath.Join(inst.Dir, nginxFile)
-	log("Checking %s through your web server", s.URL())
+	if now, err := os.ReadFile(res.NginxConfig); err == nil && inst.hadNginx && !bytes.Equal(now, inst.nginxBefore) {
+		res.NginxChanged = true
+		log("The nginx configuration changed - copy %s to nginx again", res.NginxConfig)
+	}
 	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: s.Insecure()}, //nolint:gosec // only with a self-signed web server certificate
 	}}
-	status, err := probe(ctx, client, s.URL()+"/status.php")
-	if err == nil && status == http.StatusOK {
-		res.Reachable = true
-		log("  reachable")
-		// the office connector looks up the office suite through the web
-		// server only when it starts; restart it now that this works
-		svc := map[string]string{OfficeCollabora: "collaboration", OfficeOnlyOffice: "collaboration-oo"}[s.Office]
-		if svc != "" && s.Runtime == RuntimeDocker {
-			log("Restarting the office connector")
-			if err := compose(ctx, inst.Dir, log, "restart", svc); err != nil {
-				log("  %v", err)
-			}
-		}
+	// a request from this server to the public address: it only succeeds if
+	// the web server accepts it with a working certificate and forwards it to
+	// oCIS (it cannot tell whether a firewall blocks visitors from outside)
+	log("Checking %s through your web server", s.URL())
+	if reason := probeThrough(ctx, client, s.URL()+"/status.php", "productversion"); reason != "" {
+		log("  not reachable yet (%s) - set up your web server next", reason)
 		return
 	}
-	reason := fmt.Sprintf("HTTP %d", status)
-	if err != nil {
-		reason = err.Error()
+	res.Reachable = true
+	log("  reachable")
+
+	office := map[string]string{OfficeCollabora: "Collabora", OfficeOnlyOffice: "OnlyOffice"}[s.Office]
+	if office == "" {
+		return
 	}
-	log("  not reachable yet (%s) - set up your web server next", reason)
+	officeURL := s.CollaboraURL()
+	if s.Office == OfficeOnlyOffice {
+		officeURL = s.OnlyOfficeURL()
+	}
+	log("Checking %s at %s through your web server", office, officeURL)
+	if reason := probeThrough(ctx, client, officeURL+"/hosting/discovery", "wopi-discovery"); reason != "" {
+		log("  not reachable (%s)", reason)
+		res.Reachable = false
+		res.Notes = append(res.Notes, fmt.Sprintf("%s is not reachable through your web server at %s (%s), so documents do not open. Make sure nginx has the %s block from %s (copy the file again and reload nginx), then run 'ocis-installer apply' again.", office, officeURL, reason, office, res.NginxConfig))
+		return
+	}
+	log("  reachable")
+	// the office connector looks up the office suite through the web server
+	// only when it starts; restart it now that this works
+	if s.Runtime == RuntimeDocker {
+		svc := map[string]string{OfficeCollabora: "collaboration", OfficeOnlyOffice: "collaboration-oo"}[s.Office]
+		log("Restarting the office connector")
+		if err := compose(ctx, inst.Dir, log, "restart", svc); err != nil {
+			log("  %v", err)
+		}
+	}
+}
+
+// probeThrough fetches url and returns why it failed, or "" when the answer
+// is HTTP 200 and contains want (so it really came from the right service).
+func probeThrough(ctx context.Context, client *http.Client, url, want string) string {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err.Error()
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err.Error()
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	switch {
+	case resp.StatusCode != http.StatusOK:
+		return fmt.Sprintf("HTTP %d", resp.StatusCode)
+	case !strings.Contains(string(body), want):
+		return "the answer does not come from the expected service - check that nginx forwards to the right local port"
+	}
+	return ""
 }
 
 // installedVersion is the oCIS version that runs now ("" if unknown).
