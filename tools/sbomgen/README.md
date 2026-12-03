@@ -23,6 +23,27 @@ Use `-npm-cache <file>` to keep the npm license facts between runs; `-help` list
 
 The file name must end in `.spdx3.json`, otherwise SPDX tools such as the online validator read it as SPDX 2.x.
 
+How dependencies are identified and which ones are listed:
+
+- **Go:** every module of the build list, including modules that only tests of dependencies need (`go mod download`
+  does not tell them apart). The npm side leaves `devDependencies` out, so the Go side lists more than what is
+  shipped. A module with a `replace` directive keeps the path and version of `go.mod` (the `purl`, and the edges
+  of `go mod graph`); hash, download location and license are those of the replacement, which the package
+  comment names. `go.mod` and `go.sum` are only read (`-mod=readonly`), and `GOFLAGS` of the caller are kept.
+- **Licenses:** the license a package declares, else the one its license files name. If the files name several
+  different licenses (a dual-licensed package with `LICENSE-MIT` and `LICENSE-APACHE`), the result is
+  `NOASSERTION`: an `AND` would claim that all of them apply.
+- **Registry outages:** if the facts of an npm package cannot be fetched (registry error, unpublished version),
+  the package gets `NOASSERTION` and a warning is printed; the SBOM is still written and the failed package is not
+  written to the `-npm-cache` file, so the next run tries again. A tarball that does not match the integrity hash
+  of the lockfile still fails the run. The SPDX license list (spdx.org) is required.
+
+The tool does not pin a Go toolchain. Run it with the Go version of the root `go.mod` (`release.yml` does);
+`tools/sbomgen/go.mod` may ask for a newer one, which Go fetches for the build.
+
+`tools-golang` is pinned to a pseudo-version, because the SPDX 3 API is not in a tagged release yet; move to a tag
+once there is one.
+
 Trivy produces the CycloneDX file that is released next to it (see `release.yml`).
 
 Not covered: binaries and container images (the SBOM lists source dependencies), and a signature of the SBOM.

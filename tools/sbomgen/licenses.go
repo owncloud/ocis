@@ -4,7 +4,6 @@ package main
 
 import (
 	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/google/licensecheck"
@@ -36,17 +35,18 @@ func classify(text []byte) []string {
 	return ids
 }
 
-// joinAnd combines license ids found in the license files of one package.
-func joinAnd(ids map[string]bool) string {
-	if len(ids) == 0 {
+// licenseFromFiles returns the license for the ids found in the license files of one package. Several
+// distinct ids usually mean "pick one" (separate LICENSE-MIT and LICENSE-APACHE files); an AND expression
+// would wrongly say that all of them apply, and an OR expression would be a guess too, so the result is
+// NOASSERTION unless the files name exactly one license.
+func licenseFromFiles(ids map[string]bool) string {
+	if len(ids) != 1 {
 		return noAssertion
 	}
-	list := make([]string, 0, len(ids))
 	for id := range ids {
-		list = append(list, id)
+		return id
 	}
-	sort.Strings(list)
-	return strings.Join(list, " AND ")
+	return noAssertion
 }
 
 var (

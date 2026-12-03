@@ -97,10 +97,21 @@ func shortID(prefix, key string) common.ElementID {
 
 type goDownload struct{ Path, Version, Zip, Dir, Error string }
 
+// goListModule is one entry of `go list -m -json all`. Replace is set for modules with a replace directive
+// in go.mod: Path/Version are the ones the dependency graph uses, Replace holds where the code comes from.
+type goListModule struct {
+	Path, Version, Dir string
+	Main               bool
+	Replace            *struct{ Path, Version, Dir string }
+}
+
+// goCmd runs the go command in dir. The tool must not change the checkout it describes, so go.mod and
+// go.sum are read-only; GOFLAGS of the caller are kept. The toolchain is not pinned: the release workflow
+// installs the Go version of the root go.mod, and a newer one requested by a module is fetched as usual.
 func goCmd(dir string, args ...string) []byte {
 	cmd := exec.Command("go", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOTOOLCHAIN=local")
+	cmd.Env = append(os.Environ(), "GOFLAGS="+strings.TrimSpace(os.Getenv("GOFLAGS")+" -mod=readonly"))
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -111,9 +122,13 @@ func goCmd(dir string, args ...string) []byte {
 }
 
 // addGoModule adds the module in dir (its dependency graph, downloaded zips and licenses).
+//
+// Every module of the build list is added, including those only needed by tests of dependencies (the npm
+// side leaves devDependencies out by default). Modules are identified by the path and version in go.mod,
+// also when a replace directive points to other code: that is what `go mod graph` and vulnerability
+// scanners use. Zip hash, download location and license come from the code that was actually downloaded.
 func (s *scanner) addGoModule(dir string) {
-	selected := map[string]string{} // module path -> selected version
-	pkgs := map[string]*v2_3.Package{}
+	downloads := map[string]goDownload{} // path@version of the downloaded code (the replacement, if any)
 	dec := json.NewDecoder(bytes.NewReader(goCmd(dir, "mod", "download", "-json")))
 	for dec.More() {
 		var m goDownload
@@ -121,20 +136,55 @@ func (s *scanner) addGoModule(dir string) {
 		if m.Error != "" {
 			fatal("go mod download %s@%s: %s", m.Path, m.Version, m.Error)
 		}
+		downloads[m.Path+"@"+m.Version] = m
+	}
+
+	selected := map[string]string{} // module path in go.mod -> selected version
+	pkgs := map[string]*v2_3.Package{}
+	dec = json.NewDecoder(bytes.NewReader(goCmd(dir, "list", "-m", "-json", "all")))
+	for dec.More() {
+		var m goListModule
+		check(dec.Decode(&m))
+		if m.Main {
+			continue
+		}
+		code := struct{ Path, Version, Dir string }{m.Path, m.Version, m.Dir}
+		if m.Replace != nil {
+			code = *m.Replace
+		}
+		dl, downloaded := downloads[code.Path+"@"+code.Version]
+		if !downloaded && code.Version != "" {
+			continue // in the module graph, but not part of the build: `go mod download` skips it
+		}
 		selected[m.Path] = m.Version
 		key := m.Path + "@" + m.Version
 		if _, dup := pkgs[key]; dup {
 			continue
 		}
-		s.goZips[key] = m.Zip
+		if code.Dir == "" {
+			code.Dir = dl.Dir
+		}
+		if code.Dir == "" {
+			fatal("go list -m %s: no source directory", key)
+		}
+		if downloaded {
+			s.goZips[key] = dl.Zip
+		}
 		id := shortID("Package-go", key)
 		if p := s.find(id); p != nil {
 			pkgs[key] = p // already added by another module of the repository
 			continue
 		}
-		facts := s.goLicenseFiles(m.Dir)
+		facts := s.goLicenseFiles(code.Dir)
 		p := s.addPackage(id, m.Path, m.Version, "pkg:golang/"+strings.ToLower(m.Path)+"@"+m.Version, facts.License)
 		p.PackageCopyrightText = facts.Copyright
+		if code.Version != "" { // not a replacement by a local directory
+			p.PackageDownloadLocation = fmt.Sprintf("https://proxy.golang.org/%s/@v/%s.zip", goEscape(code.Path), goEscape(code.Version))
+		}
+		if m.Replace != nil {
+			p.PackageComment = fmt.Sprintf("Replaced in go.mod by %s %s; hash, download location and license are those of the replacement.",
+				m.Replace.Path, m.Replace.Version)
+		}
 		pkgs[key] = p
 	}
 	// `go mod graph` lines: "<module>[@version] <dependency>@version"; edges to a version that MVS did
@@ -194,7 +244,7 @@ func (s *scanner) goLicenseFiles(dir string) fileFacts {
 		}
 		copyrights = append(copyrights, copyrightLines(string(text)))
 	}
-	f := fileFacts{License: joinAnd(ids), Copyright: mergeCopyright(copyrights...)}
+	f := fileFacts{License: licenseFromFiles(ids), Copyright: mergeCopyright(copyrights...)}
 	s.licenses[dir] = f
 	return f
 }

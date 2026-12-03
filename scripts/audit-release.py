@@ -26,6 +26,10 @@ LICENSES  = "third-party-licenses.tar.gz"
 def sbom_files(v):
     return [f"ocis-{v}.spdx3.json", f"ocis-{v}.cdx.json"]
 
+# Releases from before the SBOMs were added have none: unless --require-sbom is given (the release
+# workflow does), missing SBOM files are only a warning when an old release is audited.
+REQUIRE_SBOM = False
+
 PROD_TAGS = ("5.0", "7", "8")
 
 passed = failed = 0
@@ -36,8 +40,19 @@ def ok(msg):
 def fail(msg):
     global failed; failed += 1; print(f"[FAIL] {msg}", file=sys.stderr)
 
+def warn(msg):
+    print(f"[WARN] {msg}")
+
 def expected_files(v):
-    return [f for p in BINARY_PLATFORMS for f in (f"ocis-{v}-{p}", f"ocis-{v}-{p}.sha256")] + [LICENSES] + sbom_files(v)
+    return [f for p in BINARY_PLATFORMS for f in (f"ocis-{v}-{p}", f"ocis-{v}-{p}.sha256")] + [LICENSES] + (sbom_files(v) if REQUIRE_SBOM else [])
+
+def check_optional_sbom(present, v, what):
+    """SBOM files are optional unless REQUIRE_SBOM: report what is missing as a warning, and never as unexpected."""
+    if REQUIRE_SBOM:
+        return set()
+    absent = [f for f in sbom_files(v) if f not in present]
+    if absent: warn(f"{what}: no SBOM ({absent}); fine for releases from before SBOMs were added")
+    return set(sbom_files(v))
 
 def is_production(v):
     return any(v.startswith(t) for t in PROD_TAGS) and "-" not in v
@@ -58,7 +73,7 @@ def check_local(directory, version):
     expected = expected_files(version)
     present  = {f.name for f in directory.iterdir()}
     missing  = [f for f in expected if f not in present]
-    extra    = present - set(expected)
+    extra    = present - set(expected) - check_optional_sbom(present, version, "file set")
     if missing: fail(f"file set: missing {missing}")
     else:       ok(f"file set: {len(expected)} files present")
     if extra:   fail(f"file set: unexpected {extra}")
@@ -133,7 +148,7 @@ def check_github_release(version):
 
     published = {a["name"] for a in r.get("assets", [])}
     expected  = set(expected_files(version))
-    missing, extra = expected - published, published - expected
+    missing, extra = expected - published, published - expected - check_optional_sbom(published, version, "assets")
     if missing: fail(f"assets missing: {sorted(missing)}")
     else:       ok(f"assets: all {len(expected)} present")
     if extra:   fail(f"assets unexpected: {sorted(extra)}")
@@ -203,7 +218,10 @@ def main():
     p.add_argument("--github-release", action="store_true")
     p.add_argument("--docker",         action="store_true")
     p.add_argument("--git",            action="store_true")
+    p.add_argument("--require-sbom",   action="store_true", help="fail if the SBOM files are missing (default: warn)")
     args = p.parse_args()
+    global REQUIRE_SBOM
+    REQUIRE_SBOM = args.require_sbom
 
     if not args.run and not args.branch and not args.version:
         p.error("--version is required unless --run or --branch is used")

@@ -108,15 +108,13 @@ func main() {
 	// ---- dependencies --------------------------------------------------------------------------
 	for _, p := range doc.Packages[1:] {
 		var hash *common.Checksum
+		var licenseNote string // how the license was found; kept only if the license survives the checks below
 		switch ecosystem(p) {
 		case "golang":
 			hash = goHash(goZips, p.PackageName, p.PackageVersion)
 			p.PackageSupplier = &common.Supplier{SupplierType: "Organization", Supplier: goProxy}
-			p.PackageDownloadLocation = fmt.Sprintf("https://proxy.golang.org/%s/@v/%s.zip",
-				goEscape(p.PackageName), goEscape(p.PackageVersion))
-			if p.PackageLicenseDeclared != noAssertion {
-				p.PackageLicenseComments = "Detected by classifying the license files of the module."
-			}
+			// download location and comment (for replaced modules) are set by the scan
+			licenseNote = "Detected by classifying the license files of the module."
 		case "npm":
 			hash = integrity[p.PackageName+"@"+p.PackageVersion]
 			p.PackageSupplier = &common.Supplier{SupplierType: "Organization", Supplier: npmRegistry}
@@ -127,7 +125,7 @@ func main() {
 			p.PackageCopyrightText = facts.Copyright
 			switch facts.Source {
 			case "license file", "readme":
-				p.PackageLicenseComments = "Detected from the " + facts.Source + " in the package tarball; the package metadata declares no license."
+				licenseNote = "Detected from the " + facts.Source + " in the package tarball; the package metadata declares no valid SPDX license."
 			}
 		}
 		if hash != nil {
@@ -141,6 +139,8 @@ func main() {
 		}
 		if p.PackageLicenseDeclared == noAssertion {
 			stats["no_license"]++
+		} else {
+			p.PackageLicenseComments = licenseNote
 		}
 		if p.PackageCopyrightText == noAssertion {
 			stats["no_copyright"]++

@@ -209,10 +209,21 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: tools/sbomgen/go.mod
+          # the Go version of the project: sbomgen runs `go mod download` and `go mod graph` on the root
+          # module with this toolchain. sbomgen itself builds with any newer Go version.
+          go-version-file: go.mod
           cache: false
+      # npm license facts per package, keyed by the integrity hash of the lockfile entry inside the file:
+      # only packages that are new or changed are fetched from the registry
+      - name: Restore npm license facts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/sbomgen-npm-cache.json
+          key: sbomgen-npm-${{ hashFiles('web/pnpm-lock.yaml') }}
+          restore-keys: sbomgen-npm-
       # Software Bill of Materials (SPDX 3.0.1) of the Go modules and the pnpm lockfile of web.
-      # sbomgen validates the document and fails the job if it is not valid.
+      # sbomgen validates the document and fails the job if it is not valid. A package whose npm facts
+      # cannot be fetched gets NOASSERTION (with a warning) instead of failing the release.
       - name: Generate SPDX SBOM
         env:
           VERSION: ${{ needs.determine-release-type.outputs.version }}
@@ -223,6 +234,7 @@ jobs:
             -go-module . \
             -pnpm-lock web/pnpm-lock.yaml \
             -reuse-toml REUSE.toml \
+            -npm-cache "$RUNNER_TEMP/sbomgen-npm-cache.json" \
             -version "$VERSION" \
             -out "sbom/ocis-${VERSION}.spdx3.json"
       # CycloneDX SBOM from Trivy (same version and config as security-scan-trivy), for tools that
@@ -343,7 +355,8 @@ jobs:
           python3 scripts/audit-release.py \
             --version "${NEEDS_DETERMINE_RELEASE_TYPE_OUTPUTS_VERSION}" \
             --dir release-assets/ \
-            --github-release
+            --github-release \
+            --require-sbom
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NEEDS_DETERMINE_RELEASE_TYPE_OUTPUTS_VERSION: ${{ needs.determine-release-type.outputs.version }}

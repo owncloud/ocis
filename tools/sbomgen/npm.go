@@ -13,6 +13,7 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash"
 	"io"
@@ -40,6 +41,10 @@ const maxTextFile = 1 << 20 // license and readme files are small; never read mo
 
 var readmeFileName = regexp.MustCompile(`(?i)^readme(\.md|\.markdown|\.txt)?$`)
 var readmeLicenseHeading = regexp.MustCompile(`(?im)^#{1,6}[ \t]*licen[cs]e[ \t]*$`)
+
+// errIntegrity marks a tarball that does not match the lockfile. Unlike an unreachable registry this is
+// never tolerated: the facts would not describe what the lockfile pins.
+var errIntegrity = errors.New("tarball does not match the integrity hash of the lockfile")
 
 var httpClient = &http.Client{Timeout: 5 * time.Minute}
 
@@ -175,14 +180,14 @@ func fetchNPM(name, version string, pinned *common.Checksum, spdxIDs map[string]
 	_, _ = io.Copy(io.Discard, gz)
 	_, _ = io.Copy(io.Discard, body) // the whole stream must be read for the hash
 	if h != nil && hex.EncodeToString(h.Sum(nil)) != pinned.Value {
-		return info, fmt.Errorf("%s@%s: tarball does not match the integrity hash of the lockfile", name, version)
+		return info, fmt.Errorf("%s@%s: %w", name, version, errIntegrity)
 	}
 	if pinned != nil {
 		info.Integrity = pinned.Value
 	}
 
 	if info.License == noAssertion {
-		if l := joinAnd(ids); validExpression(l, spdxIDs) && l != noAssertion {
+		if l := licenseFromFiles(ids); validExpression(l, spdxIDs) && l != noAssertion {
 			info.License, info.Source = l, "license file"
 		} else if l := readmeLicense(readme, spdxIDs); l != "" {
 			info.License, info.Source = l, "readme"
@@ -223,7 +228,8 @@ func loadNPMInfo(pkgs []npmRef, cachePath string, spdxIDs map[string]bool) map[s
 	result := map[string]npmInfo{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	var firstErr error
+	var integrityErr error
+	failed := map[string]bool{} // keys whose facts could not be fetched
 	sem := make(chan struct{}, 8)
 	fetched := 0
 	for _, p := range pkgs {
@@ -240,20 +246,35 @@ func loadNPMInfo(pkgs []npmRef, cachePath string, spdxIDs map[string]bool) map[s
 			info, err := fetchNPM(p.Name, p.Version, p.Pinned, spdxIDs)
 			mu.Lock()
 			defer mu.Unlock()
-			if err != nil && firstErr == nil {
-				firstErr = err
+			switch {
+			case errors.Is(err, errIntegrity):
+				if integrityErr == nil {
+					integrityErr = err
+				}
+			case err != nil:
+				// An unreachable registry or an unpublished version must not stop a release: keep what
+				// was found (info holds NOASSERTION for the rest) and do not cache it.
+				fmt.Fprintf(os.Stderr, "sbomgen: warning: npm facts of %s unavailable, using NOASSERTION: %v\n", key, err)
+				failed[key] = true
 			}
 			result[key] = info
 			fetched++
 		}(p, key)
 	}
 	wg.Wait()
-	if firstErr != nil {
-		fatal("%v", firstErr)
+	if integrityErr != nil {
+		fatal("%v", integrityErr)
 	}
-	fmt.Fprintf(os.Stderr, "npm: %d packages, %d fetched, %d from cache\n", len(pkgs), fetched, len(pkgs)-fetched)
+	fmt.Fprintf(os.Stderr, "npm: %d packages, %d fetched, %d from cache, %d unavailable\n",
+		len(pkgs), fetched, len(pkgs)-fetched, len(failed))
 	if cachePath != "" {
-		b, err := json.MarshalIndent(result, "", " ")
+		toCache := make(map[string]npmInfo, len(result))
+		for k, v := range result {
+			if !failed[k] {
+				toCache[k] = v
+			}
+		}
+		b, err := json.MarshalIndent(toCache, "", " ")
 		check(err)
 		check(os.WriteFile(cachePath, b, 0o644))
 	}
