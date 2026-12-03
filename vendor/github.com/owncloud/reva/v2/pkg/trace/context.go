@@ -38,11 +38,24 @@ func ContextSetTracerProvider(ctx context.Context, p trace.TracerProvider) conte
 }
 
 // ContextGetTracerProvider returns the TracerProvider associated with the ctx.
-// If no TracerProvider is associated is associated, the global default TracerProvider
-// is returned
+// If no TracerProvider is associated, it returns a no-op TracerProvider.
+// Use ContextGetTracerProviderOrDefault to fall back to the global default
+// TracerProvider.
 func ContextGetTracerProvider(ctx context.Context) trace.TracerProvider {
 	if p, ok := ctx.Value(ctxKey{}).(trace.TracerProvider); ok {
 		return p
 	}
 	return noop.NewTracerProvider()
+}
+
+// ContextGetTracerProviderOrDefault returns the TracerProvider associated with
+// the ctx. If no TracerProvider is associated, it returns the global default
+// TracerProvider. Use it in code that also runs outside of a request, for
+// example at a start or in an event handler, so that its spans still get
+// recorded.
+//
+// Without a provider in the context, it returns the provider of a recording
+// parent span, if the context has one.
+func ContextGetTracerProviderOrDefault(ctx context.Context) trace.TracerProvider {
+	return providerOf(ctx)
 }

@@ -49,9 +49,56 @@ func GetServiceTraceProvider(c ConfigConverter, serviceName string) (trace.Trace
 	tp := sdktrace.NewTracerProvider(
 		sdktrace.WithSampler(sdktrace.NeverSample()),
 	)
-	rtrace.SetDefaultTracerProvider(tp)
+	setDefaultProvider(tp)
 
 	return tp, nil
+}
+
+var (
+	defaultMu    sync.Mutex
+	defaultOwned bool
+)
+
+// setDefaultProvider sets the default tracer provider of reva. A service
+// calls it when it starts. It does nothing after InitProcessDefault ran. In
+// this case, the provider of the process stays the same, and the service does
+// not replace it.
+func setDefaultProvider(tp trace.TracerProvider) {
+	defaultMu.Lock()
+	defer defaultMu.Unlock()
+	if defaultOwned {
+		return
+	}
+	rtrace.SetDefaultTracerProvider(tp)
+}
+
+// InitProcessDefault sets the default tracer provider of the process one time
+// and fixes it. Use it in the process that runs many services, for example
+// "ocis server". Without it, each service replaces the default provider when
+// it starts, and the last service wins.
+// The provider uses the service name "ocis". Code that has no provider in its
+// context uses this provider.
+// If the provider cannot start, the function sets a provider that drops all
+// spans and returns the error.
+func InitProcessDefault(cfg Config) error {
+	var (
+		tp  trace.TracerProvider
+		err error
+	)
+	if cfg.Enabled {
+		tp, err = GetTraceProvider(cfg.Endpoint, cfg.Collector, "ocis", cfg.Type)
+	}
+	if tp == nil || err != nil {
+		// Use a provider that drops all spans. The caller decides how to
+		// handle the error.
+		tp = sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.NeverSample()))
+	}
+
+	defaultMu.Lock()
+	defer defaultMu.Unlock()
+	rtrace.SetDefaultTracerProvider(tp)
+	defaultOwned = true
+	return err
 }
 
 // GetPropagator gets a configured propagator.
@@ -120,7 +167,7 @@ func GetTraceProvider(endpoint, collector, serviceName, traceType string) (*sdkt
 				semconv.ServiceNameKey.String(serviceName)),
 			),
 		)
-		rtrace.SetDefaultTracerProvider(tp)
+		setDefaultProvider(tp)
 		return tp, nil
 	case "otlp":
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -156,7 +203,7 @@ func GetTraceProvider(endpoint, collector, serviceName, traceType string) (*sdkt
 			sdktrace.WithBatcher(exporter),
 			sdktrace.WithResource(resources),
 		)
-		rtrace.SetDefaultTracerProvider(tp)
+		setDefaultProvider(tp)
 		setGlobalPropagatorOnce()
 		return tp, nil
 	case "agent":

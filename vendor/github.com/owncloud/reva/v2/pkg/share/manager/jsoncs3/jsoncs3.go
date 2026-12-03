@@ -328,6 +328,9 @@ func (m *Manager) ProcessEvents(ch <-chan events.Event) {
 		// does not use the configured log level.
 		ctxLog := log.Level(zerolog.WarnLevel)
 		ctx := ctxLog.WithContext(context.Background())
+		// An event has no request, so its context has no tracer provider.
+		// Without one, the spans of the code below are dropped.
+		ctx = revatrace.ContextSetTracerProvider(ctx, revatrace.DefaultProvider())
 
 		if err := m.initialize(ctx); err != nil {
 			log.Error().Err(err).Msg("error initializing manager")
