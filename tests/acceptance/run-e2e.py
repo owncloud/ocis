@@ -139,7 +139,9 @@ def main() -> int:
 
     if not (web_dir / "node_modules").exists():
         pkg_manager = json.loads((web_dir / "package.json").read_text()).get("packageManager", "pnpm")
-        run(["npm", "install", "--silent", "--global", "--force", pkg_manager])
+        # --loglevel error suppresses normal npm progress output but still prints errors
+        # (network timeouts, registry failures); --silent would hide even failure details
+        run(["npm", "install", "--loglevel", "error", "--global", "--force", pkg_manager])
         subprocess.run(["pnpm", "config", "set", "store-dir", "./.pnpm-store"],
                        cwd=web_dir, check=True)
         subprocess.run(["pnpm", "install"], cwd=web_dir, check=True)
