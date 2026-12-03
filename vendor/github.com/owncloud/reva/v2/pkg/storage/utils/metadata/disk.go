@@ -117,6 +117,14 @@ func (disk *Disk) Upload(_ context.Context, req UploadRequest) (*UploadResponse,
 			}
 		}
 	}
+	for _, v := range req.IfNoneMatch {
+		if v == "*" {
+			if _, err := os.Stat(p); err == nil {
+				return nil, errtypes.AlreadyExists(p)
+			}
+			break
+		}
+	}
 	err := os.WriteFile(p, req.Content, 0644)
 	if err != nil {
 		return nil, err
