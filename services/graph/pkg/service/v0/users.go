@@ -22,11 +22,13 @@ import (
 	"github.com/go-chi/render"
 	"github.com/google/uuid"
 	libregraph "github.com/owncloud/libre-graph-api-go"
+	"github.com/owncloud/ocis/v2/ocis-pkg/l10n"
 	"github.com/owncloud/ocis/v2/ocis-pkg/mfa"
 	settingsmsg "github.com/owncloud/ocis/v2/protogen/gen/ocis/messages/settings/v0"
 	settingssvc "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/settings/v0"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/errorcode"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/identity"
+	"github.com/owncloud/ocis/v2/services/graph/pkg/identity/schoolinfo"
 	ocissettingssvc "github.com/owncloud/ocis/v2/services/settings/pkg/service/v0"
 	"github.com/owncloud/ocis/v2/services/settings/pkg/store/defaults"
 	revactx "github.com/owncloud/reva/v2/pkg/ctx"
@@ -305,11 +307,25 @@ func (u *UserWithAttributes) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// attrSchoolRole and attrHomeSchool are the displayed-attribute names an administrator can add
+// to OCIS_USER_SEARCH_DISPLAYED_ATTRIBUTES to show a user's school role and home school in
+// search results.
+const (
+	attrSchoolRole = "schoolRole"
+	attrHomeSchool = "homeSchool"
+)
+
 // getUsersAttributes returns the attributes of the user that are in the allowed list.
-func getUsersAttributes(displayedAttributes []string, user *libregraph.User) ([]string, error) {
+// computedAttributes supplies additional, computed key/value pairs (e.g. attrSchoolRole,
+// attrHomeSchool) that aren't part of user.ToMap(); a key absent from computedAttributes is
+// treated exactly like any other key missing from the user: omitted, with no placeholder.
+func getUsersAttributes(displayedAttributes []string, user *libregraph.User, computedAttributes map[string]string) ([]string, error) {
 	userMap, err := user.ToMap()
 	if err != nil {
 		return []string{}, err
+	}
+	for k, v := range computedAttributes {
+		userMap[k] = v
 	}
 
 	attributes := []string{}
@@ -337,6 +353,61 @@ func getUsersAttributes(displayedAttributes []string, user *libregraph.User) ([]
 	}
 
 	return attributes, nil
+}
+
+// schoolAttributes computes the attrSchoolRole/attrHomeSchool computed attributes for users,
+// keyed by user ID, when displayedAttributes asks for either. The school info it reads was
+// already collected by the identity backend while it searched for users (see
+// schoolinfo.Collector), so this does not make any extra backend call; it degrades to omitting
+// the new attributes for every user, rather than failing the request, when no collector is found
+// on ctx, since the attributes are optional enrichment, not required for the response to be
+// useful. The request handler is the one that creates the collector and puts it on ctx before
+// searching; a missing collector only happens if this function is called outside of that
+// handler. It resolves the caller's locale once per request (not per result row) to translate
+// the school role label. It returns nil, and resolves no locale, when displayedAttributes asks
+// for neither attribute, so a search that never requested these fields pays no extra cost.
+func (g Graph) schoolAttributes(ctx context.Context, displayedAttributes []string, users []*libregraph.User, acceptLanguage string) map[string]map[string]string {
+	wantsSchoolRole := slices.Contains(displayedAttributes, attrSchoolRole)
+	wantsHomeSchool := slices.Contains(displayedAttributes, attrHomeSchool)
+	if !wantsSchoolRole && !wantsHomeSchool {
+		return nil
+	}
+
+	collector, ok := schoolinfo.FromContext(ctx)
+	if !ok {
+		return nil
+	}
+
+	var schoolRoleLocale string
+	if wantsSchoolRole {
+		var callerID string
+		if cu, ok := revactx.ContextGetUser(ctx); ok {
+			callerID = cu.GetId().GetOpaqueId()
+		}
+		schoolRoleLocale = l10n.MustGetUserLocale(ctx, callerID, acceptLanguage, g.valueService)
+	}
+
+	attributesByID := make(map[string]map[string]string, len(users))
+	for _, user := range users {
+		info, ok := collector.Get(user.GetId())
+		if !ok {
+			continue
+		}
+
+		computed := map[string]string{}
+		if wantsSchoolRole {
+			if role := resolveSchoolRole(g.schoolRoleMapping, info.UserClass); role != "" {
+				computed[attrSchoolRole] = translateSchoolRole(role, schoolRoleLocale, g.config.Spaces.DefaultLanguage, g.config.Spaces.TranslationPath)
+			}
+		}
+		if wantsHomeSchool && info.HomeSchool != "" {
+			computed[attrHomeSchool] = info.HomeSchool
+		}
+		if len(computed) > 0 {
+			attributesByID[user.GetId()] = computed
+		}
+	}
+	return attributesByID
 }
 
 // GetUsers implements the Service interface.
@@ -400,17 +471,26 @@ func (g Graph) GetUsers(w http.ResponseWriter, r *http.Request) {
 
 	logger.Debug().Interface("query", r.URL.Query()).Msg("calling get users on backend")
 
+	// Put a school-info collector on the context before asking the backend for users, but only
+	// when the response will show a school role or home school, so a search that never asks for
+	// either pays no extra cost and the identity backend's attribute list stays unchanged.
+	displayedAttributes := g.config.API.UserSearchDisplayedAttributes
+	ctx := r.Context()
+	if slices.Contains(displayedAttributes, attrSchoolRole) || slices.Contains(displayedAttributes, attrHomeSchool) {
+		ctx = schoolinfo.NewContext(ctx)
+	}
+
 	var users []*libregraph.User
 	username, instancename := g.parseExternalSearch(odataReq)
 
 	switch {
 	case odataReq.Query.Filter != nil:
-		users, err = g.applyUserFilter(r.Context(), odataReq, nil)
-	case username != "" && instancename != "" && g.contextUserHasExternalSharePermission(r.Context()):
+		users, err = g.applyUserFilter(ctx, odataReq, nil)
+	case username != "" && instancename != "" && g.contextUserHasExternalSharePermission(ctx):
 		users = make([]*libregraph.User, 1)
-		users[0], err = g.identityBackend.GetPreciseUser(r.Context(), username, instancename, odataReq)
+		users[0], err = g.identityBackend.GetPreciseUser(ctx, username, instancename, odataReq)
 	default:
-		users, err = g.identityBackend.GetUsers(r.Context(), odataReq)
+		users, err = g.identityBackend.GetUsers(ctx, odataReq)
 	}
 
 	if err != nil {
@@ -485,10 +565,10 @@ func (g Graph) GetUsers(w http.ResponseWriter, r *http.Request) {
 	}
 
 	usersWithAttributes := make([]*UserWithAttributes, 0, len(users))
-	displayedAttributes := g.config.API.UserSearchDisplayedAttributes
+	schoolAttributesByID := g.schoolAttributes(ctx, displayedAttributes, users, r.Header.Get(l10n.HeaderAcceptLanguage))
 
 	for _, user := range users {
-		attributes, err := getUsersAttributes(displayedAttributes, user)
+		attributes, err := getUsersAttributes(displayedAttributes, user, schoolAttributesByID[user.GetId()])
 		if err != nil {
 			logger.Debug().Err(err).Str("user", user.GetId()).Msg("could not get user attributes")
 		}
