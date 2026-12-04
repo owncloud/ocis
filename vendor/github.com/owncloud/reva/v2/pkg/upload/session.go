@@ -473,8 +473,9 @@ func calculateChecksums(_ context.Context, path string) (hash.Hash, hash.Hash, h
 
 func checkHash(expected string, h hash.Hash) error {
 	got := hex.EncodeToString(h.Sum(nil))
-	// TUS spec requires base64-encoded checksums in Upload-Checksum.
-	// Decode from base64 and re-encode as hex; plain hex values fall through unchanged.
+	// The TUS spec requires the Upload-Checksum value to be base64-encoded.
+	// Decode from base64 and re-encode as hex for comparison so both formats are
+	// accepted: base64 (spec-compliant TUS clients) and hex (legacy / direct API).
 	if decoded, err := base64.StdEncoding.DecodeString(expected); err == nil && len(decoded) == h.Size() {
 		expected = hex.EncodeToString(decoded)
 	}

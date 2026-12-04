@@ -26,6 +26,38 @@ Feature: checksums
       | spaces           | SHA1 8cb2237d0679ca88db6464eac60da96345513964 |
 
 
+  Scenario Outline: uploading a file with a base64 encoded checksum should work
+    Given using <dav-path-version> DAV path
+    And user "Alice" has created a new TUS resource on the WebDAV API with these headers:
+      | Upload-Length   | 5                         |
+      #    dGV4dEZpbGUudHh0 is the base64 encode of textFile.txt
+      | Upload-Metadata | filename dGV4dEZpbGUudHh0 |
+    When user "Alice" uploads file with checksum "sha1 jLIjfQZ5yojbZGTqxg2pY0VROWQ=" to the last created TUS Location with offset "0" and content "12345" using the TUS protocol on the WebDAV API
+    Then the HTTP status code should be "204"
+    And the content of file "/textFile.txt" for user "Alice" should be "12345"
+    Examples:
+      | dav-path-version |
+      | old              |
+      | new              |
+      | spaces           |
+
+
+  Scenario Outline: uploading a file with an incorrect base64 encoded checksum should not work
+    Given using <dav-path-version> DAV path
+    And user "Alice" has created a new TUS resource on the WebDAV API with these headers:
+      | Upload-Length   | 5                         |
+      #    dGV4dEZpbGUudHh0 is the base64 encode of textFile.txt
+      | Upload-Metadata | filename dGV4dEZpbGUudHh0 |
+    When user "Alice" uploads file with checksum "sha1 Qg31CgpDbKvkjhWXqVCKK1RJ014=" to the last created TUS Location with offset "0" and content "12345" using the TUS protocol on the WebDAV API
+    Then the HTTP status code should be "460"
+    And as "Alice" file "textFile.txt" should not exist
+    Examples:
+      | dav-path-version |
+      | old              |
+      | new              |
+      | spaces           |
+
+
   Scenario Outline: uploading a file with checksum should return the checksum in the propfind
     Given using <dav-path-version> DAV path
     And user "Alice" has created a new TUS resource on the WebDAV API with these headers:
