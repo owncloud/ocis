@@ -13,7 +13,7 @@ import { mock } from 'vitest-mock-extended'
 import { unref } from 'vue'
 import { ListFilesResult } from '@ownclouders/web-client/webdav'
 import { usePasteWorker } from '../../../../../src/composables/webWorkers/pasteWorker'
-import { useResourcesStore } from '../../../../../src/composables/piniaStores'
+import { useClipboardStore, useResourcesStore } from '../../../../../src/composables/piniaStores'
 import { useRefreshSizesAfterTransfer } from '../../../../../src/composables/actions/helpers/useRefreshSizesAfterTransfer'
 import { ClipboardActions } from '../../../../../src/helpers/clipboardActions'
 import {
@@ -146,6 +146,39 @@ describe('paste', () => {
           expect(refreshSizesAfterTransfer).not.toHaveBeenCalled()
         }
       }).done
+    })
+
+    describe('vault clipboard outside the vault', () => {
+      it('does not paste if the store cleared a vault clipboard', async () => {
+        await getWrapper({
+          setup: async ({ actions }) => {
+            const clipboardStore = useClipboardStore()
+            vi.mocked(clipboardStore.clearVaultClipboardOutsideVault).mockReturnValue(true)
+
+            await unref(actions)[0].handler({ space: mockSpace, resources: [] })
+
+            const { startWorker } = usePasteWorker()
+            expect(startWorker).not.toHaveBeenCalled()
+          }
+        }).done
+      })
+
+      it('pastes if the store has nothing to clear', async () => {
+        await getWrapper({
+          setup: async ({ actions }, { $clientService }) => {
+            const clipboardStore = useClipboardStore()
+            vi.mocked(clipboardStore.clearVaultClipboardOutsideVault).mockReturnValue(false)
+            $clientService.webdav.listFiles.mockResolvedValue(
+              mock<ListFilesResult>({ children: [] })
+            )
+
+            await unref(actions)[0].handler({ space: mockSpace, resources: [] })
+
+            const { startWorker } = usePasteWorker()
+            expect(startWorker).toHaveBeenCalled()
+          }
+        }).done
+      })
     })
   })
 })
