@@ -1787,3 +1787,63 @@ func TestResolveMemberInstanceNameLogLevel(t *testing.T) {
 		assert.Contains(t, buf.String(), `"level":"warn"`)
 	})
 }
+
+func TestHomeSchool(t *testing.T) {
+	cfg := lconfig
+	cfg.UserMemberAttribute = "ocMemberOfSchool"
+	cfg.InstanceMapperEnabled = true
+	cfg.InstanceMapperBaseDN = "ou=instances,dc=test"
+	cfg.InstanceMapperNameAttribute = "instanceName"
+	cfg.InstanceMapperIDAttribute = "instanceID"
+	cfg.InstanceURLTemplate = "https://{{.Instancename}}"
+	cfg.CrossInstanceReferenceTemplate = "{{.Username}}@{{.Instancename}}"
+
+	newMockedLDAPClient := func() *mocks.Client {
+		lm := &mocks.Client{}
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test" && sr.Filter == "(instanceID=member-a)"
+		})).Return(&ldap.SearchResult{
+			Entries: []*ldap.Entry{
+				ldap.NewEntry("cn=instance-a,ou=instances,dc=test", map[string][]string{"instanceName": {"school2"}}),
+			},
+		}, nil)
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test" && sr.Filter == "(instanceID=member-b)"
+		})).Return(&ldap.SearchResult{
+			Entries: []*ldap.Entry{
+				ldap.NewEntry("cn=instance-b,ou=instances,dc=test", map[string][]string{"instanceName": {"school1"}}),
+			},
+		}, nil)
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test" && sr.Filter == "(instanceID=unresolvable-id)"
+		})).Return(&ldap.SearchResult{}, nil)
+		return lm
+	}
+
+	t.Run("two resolvable members, smallest wins regardless of order", func(t *testing.T) {
+		lm := newMockedLDAPClient()
+		b, err := NewLDAPBackend(lm, cfg, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		entry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"ocMemberOfSchool": {"member-a", "member-b"},
+		})
+		assert.Equal(t, "school1", b.homeSchool(entry))
+
+		entryReversed := ldap.NewEntry("uid=teacher", map[string][]string{
+			"ocMemberOfSchool": {"member-b", "member-a"},
+		})
+		assert.Equal(t, "school1", b.homeSchool(entryReversed))
+	})
+
+	t.Run("one unresolvable and one resolvable member, the resolvable one wins", func(t *testing.T) {
+		lm := newMockedLDAPClient()
+		b, err := NewLDAPBackend(lm, cfg, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		entry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"ocMemberOfSchool": {"unresolvable-id", "member-b"},
+		})
+		assert.Equal(t, "school1", b.homeSchool(entry))
+	})
+}

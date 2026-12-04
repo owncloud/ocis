@@ -27,9 +27,13 @@ type SchoolInfo struct {
 // Collector gathers SchoolInfo per user ID for a single request. The identity backend puts
 // entries into it while it searches for users; the graph service handler reads them back once
 // the search is done, instead of issuing a separate lookup. It is safe for concurrent use and
-// safe to call Put more than once for the same user ID (last write wins), so a backend that is
-// called more than once while handling a request (for example the $filter evaluator, which can
-// call the backend several times) does not need to coordinate with its earlier calls.
+// safe to call Put more than once for the same user ID: each field of SchoolInfo (UserClass,
+// HomeSchool) is merged independently, keeping any non-empty value already recorded instead of
+// replacing it with an empty one. This way, a backend that is called more than once while
+// handling a request (for example the $filter evaluator, which can call the backend several
+// times) does not need to coordinate with its earlier calls, and a call that only has a partial
+// SchoolInfo (for example an entry fetched without the role attribute) cannot erase what an
+// earlier, more complete call already recorded.
 type Collector struct {
 	mu   sync.Mutex
 	info map[string]SchoolInfo
@@ -40,15 +44,23 @@ func NewCollector() *Collector {
 	return &Collector{info: make(map[string]SchoolInfo)}
 }
 
-// Put records info for the given user ID, overwriting any value already recorded for that ID. It
-// does nothing if id is empty.
+// Put merges info into the value recorded for the given user ID: a field that already holds a
+// non-empty value is only replaced by a non-empty value from info; an empty field takes info's
+// value, filled or not. It does nothing if id is empty.
 func (c *Collector) Put(id string, info SchoolInfo) {
 	if id == "" {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.info[id] = info
+	existing := c.info[id]
+	if len(info.UserClass) > 0 {
+		existing.UserClass = info.UserClass
+	}
+	if info.HomeSchool != "" {
+		existing.HomeSchool = info.HomeSchool
+	}
+	c.info[id] = existing
 }
 
 // Get returns the info recorded for the given user ID, and whether any was recorded.
