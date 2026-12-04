@@ -23,6 +23,7 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/config"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/errorcode"
+	"github.com/owncloud/ocis/v2/services/graph/pkg/identity/schoolinfo"
 )
 
 const (
@@ -332,7 +333,7 @@ func (i *LDAP) CreateUser(ctx context.Context, user libregraph.User) (*libregrap
 		// The directory assigns the ID and conn.Add cannot return it, so we must
 		// read the entry back to recover the generated UUID.
 		e, err = i.readBackAfterWrite(func() (*ldap.Entry, error) {
-			return i.getUserByDN(ar.DN, "")
+			return i.getUserByDN(ctx, ar.DN, "")
 		})
 		if err != nil {
 			return nil, err
@@ -343,7 +344,7 @@ func (i *LDAP) CreateUser(ctx context.Context, user libregraph.User) (*libregrap
 		// reading it back (avoids a read-after-write against a lagging replica).
 		e = ldap.NewEntry(ar.DN, attrsFromAddRequest(ar))
 	}
-	return i.createUserModelFromLDAP(e), nil
+	return i.createUserModelFromLDAP(ctx, e), nil
 }
 
 // DeleteUser implements the Backend Interface. It permanently deletes a User identified
@@ -354,7 +355,7 @@ func (i *LDAP) DeleteUser(ctx context.Context, nameOrID string) error {
 	if !i.writeEnabled {
 		return ErrReadOnly
 	}
-	e, err := i.getLDAPUserByNameOrID(nameOrID)
+	e, err := i.getLDAPUserByNameOrID(ctx, nameOrID)
 	if err != nil {
 		return err
 	}
@@ -402,7 +403,7 @@ func (i *LDAP) UpdateUser(ctx context.Context, nameOrID string, user libregraph.
 			return nil, ErrReadOnly
 		}
 	}
-	e, err := i.getLDAPUserByNameOrID(nameOrID)
+	e, err := i.getLDAPUserByNameOrID(ctx, nameOrID)
 	if err != nil {
 		return nil, err
 	}
@@ -527,7 +528,7 @@ func (i *LDAP) UpdateUser(ctx context.Context, nameOrID string, user libregraph.
 	// and keeps its own read-back.
 	e = applyModifyToEntry(e, &mr)
 
-	returnUser := i.createUserModelFromLDAP(e)
+	returnUser := i.createUserModelFromLDAP(ctx, e)
 
 	// To avoid a ldap lookup for group membership, set the enabled flag to same as input value
 	// since this would have been updated with group membership from the input anyway.
@@ -540,7 +541,7 @@ func (i *LDAP) UpdateUser(ctx context.Context, nameOrID string, user libregraph.
 
 // AddUser adds a user to the instance by setting the corresponding guest attribute.
 func (i *LDAP) AddUser(ctx context.Context, id string, instanceID string) (libregraph.User, error) {
-	e, err := i.getPreciseLDAPUser(id, "")
+	e, err := i.getPreciseLDAPUser(ctx, id, "")
 	if err != nil {
 		return libregraph.User{}, err
 	}
@@ -550,7 +551,7 @@ func (i *LDAP) AddUser(ctx context.Context, id string, instanceID string) (libre
 		i.logger.Error().Err(err).Str("userid", id).Str("instanceid", instanceID).Msg("error adding user")
 		return libregraph.User{}, err
 	}
-	u, err := i.refineUser(e, nil)
+	u, err := i.refineUser(ctx, e, nil)
 	if err != nil {
 		i.logger.Error().Err(err).Str("userid", id).Str("instanceid", instanceID).Interface("entry", e).Msg("error refining user")
 		return libregraph.User{}, err
@@ -599,7 +600,7 @@ func (i *LDAP) userSearchFilter(term string) string {
 	return fmt.Sprintf(i.userSearchFilterTemplate, ldap.EscapeFilter(term))
 }
 
-func (i *LDAP) getUserByDN(dn, searchTerm string) (*ldap.Entry, error) {
+func (i *LDAP) getUserByDN(ctx context.Context, dn, searchTerm string) (*ldap.Entry, error) {
 	baseFilter := fmt.Sprintf("(objectClass=%s)", i.userObjectClass)
 
 	userFilter := ""
@@ -613,7 +614,7 @@ func (i *LDAP) getUserByDN(dn, searchTerm string) (*ldap.Entry, error) {
 		filter = fmt.Sprintf("(&%s%s%s)", baseFilter, userFilter, searchFilter)
 	}
 
-	return i.getEntryByDN(dn, i.getUserAttrTypesForSearch(), filter)
+	return i.getEntryByDN(dn, i.getUserAttrTypesForSearch(ctx), filter)
 }
 
 func (i *LDAP) getEntryByDN(dn string, attrs []string, filter string) (*ldap.Entry, error) {
@@ -734,16 +735,16 @@ func filterEscapeUUID(binary bool, id string) (string, error) {
 	return escaped, nil
 }
 
-func (i *LDAP) getLDAPUserByID(id string) (*ldap.Entry, error) {
+func (i *LDAP) getLDAPUserByID(ctx context.Context, id string) (*ldap.Entry, error) {
 	idString, err := filterEscapeUUID(i.userIDisOctetString, id)
 	if err != nil {
 		return nil, fmt.Errorf("invalid User id: %w", err)
 	}
 	filter := fmt.Sprintf("(%s=%s)", i.userAttributeMap.id, idString)
-	return i.getLDAPUserByFilter(filter, i.userFilter)
+	return i.getLDAPUserByFilter(ctx, filter, i.userFilter)
 }
 
-func (i *LDAP) getLDAPUserByNameOrID(nameOrID string) (*ldap.Entry, error) {
+func (i *LDAP) getLDAPUserByNameOrID(ctx context.Context, nameOrID string) (*ldap.Entry, error) {
 	i.logger.Debug().Str("backend", "ldap").Msg("getLDAPUserByNameOrID")
 	idString, err := filterEscapeUUID(i.userIDisOctetString, nameOrID)
 	// err != nil just means that this is not an uuid, so we can skip the uuid filter part
@@ -755,22 +756,22 @@ func (i *LDAP) getLDAPUserByNameOrID(nameOrID string) (*ldap.Entry, error) {
 		filter = fmt.Sprintf("(%s=%s)", i.userAttributeMap.userName, ldap.EscapeFilter(nameOrID))
 	}
 
-	return i.getLDAPUserByFilter(filter, i.userFilter)
+	return i.getLDAPUserByFilter(ctx, filter, i.userFilter)
 }
 
-func (i *LDAP) getPreciseLDAPUser(uniqueID string, instanceID string) (*ldap.Entry, error) {
+func (i *LDAP) getPreciseLDAPUser(ctx context.Context, uniqueID string, instanceID string) (*ldap.Entry, error) {
 	uid := ldap.EscapeFilter(uniqueID)
 	filter := fmt.Sprintf("(%s=%s)", i.userAttributeMap.id, uid)
 	if iid := ldap.EscapeFilter(instanceID); iid != "" {
 		filter = fmt.Sprintf("(&(%s=%s)(|(%s=%s)(%s=%s)))", i.preciseSearchAttribute, uid, i.userAttributeMap.userMemberAttribute, iid, i.userAttributeMap.userGuestAttribute, iid)
 	}
-	return i.getLDAPUserByFilter(filter, "") // no user filter for precise search
+	return i.getLDAPUserByFilter(ctx, filter, "") // no user filter for precise search
 }
 
-func (i *LDAP) getLDAPUserByFilter(filter string, userFilter string) (*ldap.Entry, error) {
+func (i *LDAP) getLDAPUserByFilter(ctx context.Context, filter string, userFilter string) (*ldap.Entry, error) {
 	enhancedUserFilter := ocisldap.EnhanceFilterWithMasterID(userFilter, i.masterID, i.userAttributeMap.userMemberAttribute, i.userAttributeMap.userGuestAttribute)
 	filter = fmt.Sprintf("(&%s(objectClass=%s)%s)", enhancedUserFilter, i.userObjectClass, filter)
-	return i.searchLDAPEntryByFilter(i.userBaseDN, i.getUserAttrTypesForSearch(), filter)
+	return i.searchLDAPEntryByFilter(i.userBaseDN, i.getUserAttrTypesForSearch(ctx), filter)
 }
 
 // GetUser implements the Backend Interface.
@@ -778,7 +779,7 @@ func (i *LDAP) GetUser(ctx context.Context, nameOrID string, oreq *godata.GoData
 	logger := i.logger.SubloggerWithRequestID(ctx)
 	logger.Debug().Str("backend", "ldap").Msg("GetUser")
 
-	e, err := i.getLDAPUserByNameOrID(nameOrID)
+	e, err := i.getLDAPUserByNameOrID(ctx, nameOrID)
 	if err != nil {
 		return nil, err
 	}
@@ -787,7 +788,7 @@ func (i *LDAP) GetUser(ctx context.Context, nameOrID string, oreq *godata.GoData
 	if oreq != nil {
 		q = oreq.Query
 	}
-	return i.refineUser(e, q)
+	return i.refineUser(ctx, e, q)
 }
 
 // GetPreciseUser gets a user using its exact email address or id. The overall user filter will be ignored.
@@ -801,7 +802,7 @@ func (i *LDAP) GetPreciseUser(ctx context.Context, name string, instancename str
 		return nil, ErrNotFound
 	}
 
-	e, err := i.getPreciseLDAPUser(name, iid)
+	e, err := i.getPreciseLDAPUser(ctx, name, iid)
 	if err != nil {
 		i.logger.Error().Err(err).Str("username", name).Str("instancename", instancename).Str("instanceid", iid).Msg("error getting precise user")
 		return nil, ErrNotFound
@@ -811,7 +812,7 @@ func (i *LDAP) GetPreciseUser(ctx context.Context, name string, instancename str
 	if oreq != nil {
 		q = oreq.Query
 	}
-	return i.refineUser(e, q)
+	return i.refineUser(ctx, e, q)
 }
 
 // GetUserClass implements the Backend Interface. Like the proxy, it treats users with this
@@ -841,110 +842,13 @@ func (i *LDAP) GetUserClass(ctx context.Context, id string) ([]string, bool, err
 	return e.GetEqualFoldAttributeValues(userClass), member, nil
 }
 
-// schoolInfoBatchSize is the maximum number of user IDs GetSchoolInfo puts into a single LDAP
-// search filter. Larger result lists are split into chunks of this size, one search per chunk,
-// so a single request never builds one huge OR filter.
-const schoolInfoBatchSize = 200
-
-// GetSchoolInfo implements the Backend Interface. It issues one batched LDAP search per chunk of
-// at most schoolInfoBatchSize user IDs, reading the configured school role attribute
-// (GRAPH_LDAP_USER_SCHOOL_ROLE_ATTRIBUTE, defaulting to "userClass" if unset) and the member
-// attribute in one round trip per chunk, merging all chunks' results into a single map. It
-// resolves each user's home school via the same cached getInstanceName lookup,
-// first-resolvable-member-wins, that createUserModelFromLDAP already uses for
-// CrossInstanceReference. If any chunk's search fails, GetSchoolInfo returns that error and no
-// result.
-func (i *LDAP) GetSchoolInfo(ctx context.Context, userIDs []string) (map[string]SchoolInfo, error) {
-	logger := i.logger.SubloggerWithRequestID(ctx)
-	logger.Debug().Str("backend", "ldap").Msg("GetSchoolInfo")
-
-	result := make(map[string]SchoolInfo, len(userIDs))
-	if len(userIDs) == 0 {
-		return result, nil
-	}
-
-	schoolRoleAttribute := i.userAttributeMap.schoolRoleAttribute
-	if schoolRoleAttribute == "" {
-		schoolRoleAttribute = newEducationUserAttributeMap().primaryRole
-	}
-
-	for start := 0; start < len(userIDs); start += schoolInfoBatchSize {
-		end := start + schoolInfoBatchSize
-		if end > len(userIDs) {
-			end = len(userIDs)
-		}
-		if err := i.searchSchoolInfoChunk(logger, userIDs[start:end], schoolRoleAttribute, result); err != nil {
-			return nil, err
-		}
-	}
-
-	return result, nil
-}
-
-// searchSchoolInfoChunk runs a single LDAP search for up to schoolInfoBatchSize user IDs and
-// merges the matching entries into result.
-func (i *LDAP) searchSchoolInfoChunk(logger log.Logger, userIDs []string, schoolRoleAttribute string, result map[string]SchoolInfo) error {
-	idFilters := make([]string, 0, len(userIDs))
-	for _, id := range userIDs {
-		idString, err := filterEscapeUUID(i.userIDisOctetString, id)
-		if err != nil {
-			return fmt.Errorf("invalid User id: %w", err)
-		}
-		idFilters = append(idFilters, fmt.Sprintf("(%s=%s)", i.userAttributeMap.id, idString))
-	}
-
-	attributes := []string{i.userAttributeMap.id, schoolRoleAttribute}
-	if i.userAttributeMap.userMemberAttribute != "" {
-		attributes = append(attributes, i.userAttributeMap.userMemberAttribute)
-	}
-
-	filter := fmt.Sprintf("(&(objectClass=%s)(|%s))", i.userObjectClass, strings.Join(idFilters, ""))
-	searchRequest := ldap.NewSearchRequest(
-		i.userBaseDN,
-		ldap.ScopeWholeSubtree,
-		ldap.NeverDerefAliases, 0, 0, false,
-		filter,
-		attributes,
-		nil,
-	)
-
-	logger.Debug().Str("backend", "ldap").
-		Str("base", searchRequest.BaseDN).
-		Str("filter", searchRequest.Filter).
-		Int("scope", searchRequest.Scope).
-		Int("sizelimit", searchRequest.SizeLimit).
-		Interface("attributes", searchRequest.Attributes).
-		Msg("GetSchoolInfo")
-
-	res, err := i.conn.Search(searchRequest)
-	if err != nil {
-		logger.Debug().Err(err).Str("backend", "ldap").Msg("Search users for school info failed")
-		return errorcode.New(errorcode.ItemNotFound, "school info search failed")
-	}
-
-	for _, e := range res.Entries {
-		id, err := i.ldapUUIDtoString(e, i.userAttributeMap.id, i.userIDisOctetString)
-		if err != nil {
-			logger.Warn().Str("dn", e.DN).Str(i.userAttributeMap.id, e.GetEqualFoldAttributeValue(i.userAttributeMap.id)).Msg("Invalid User. Cannot convert UUID")
-			continue
-		}
-
-		result[id] = SchoolInfo{
-			UserClass:  e.GetEqualFoldAttributeValues(schoolRoleAttribute),
-			HomeSchool: i.homeSchool(e),
-		}
-	}
-
-	return nil
-}
-
 // homeSchool returns the instance name of the first of e's userMemberAttribute values that
 // resolves via the cached getInstanceName lookup, the same first-resolvable-wins rule
 // CrossInstanceReference uses. It returns "" (no home school) if the multi-instance URL/reference
 // templates or the instance mapper are not configured, or if no member value resolves. Unlike
 // createUserModelFromLDAP, an unresolvable member value here is logged at Debug, not Warn: this
-// path runs once per batched search (and so would otherwise emit many Warn lines for ordinary
-// members of other instances), while createUserModelFromLDAP's Warn is about a single user being
+// path runs for every user a search returns, so most members of other instances are ordinary and
+// expected, not worth a Warn; createUserModelFromLDAP's Warn is about a single user being
 // refined.
 func (i *LDAP) homeSchool(e *ldap.Entry) string {
 	if i.instanceURLTemplate == nil || i.crossInstanceReferenceTemplate == nil || !i.instanceMapperEnabled {
@@ -977,8 +881,8 @@ func (i *LDAP) resolveMemberInstanceName(dn, instance string, warnOnFailure bool
 	return instanceName, true
 }
 
-func (i *LDAP) refineUser(e *ldap.Entry, query *godata.GoDataQuery) (*libregraph.User, error) {
-	u := i.createUserModelFromLDAP(e)
+func (i *LDAP) refineUser(ctx context.Context, e *ldap.Entry, query *godata.GoDataQuery) (*libregraph.User, error) {
+	u := i.createUserModelFromLDAP(ctx, e)
 	if u == nil {
 		return nil, ErrNotFound
 	}
@@ -1035,7 +939,7 @@ func (i *LDAP) FilterUsers(ctx context.Context, oreq *godata.GoDataRequest, filt
 	searchRequest := ldap.NewSearchRequest(
 		i.userBaseDN, i.userScope, ldap.NeverDerefAliases, 0, 0, false,
 		userFilter,
-		i.getUserAttrTypesForSearch(),
+		i.getUserAttrTypesForSearch(ctx),
 		nil,
 	)
 	logger.Debug().Str("backend", "ldap").
@@ -1056,17 +960,17 @@ func (i *LDAP) FilterUsers(ctx context.Context, oreq *godata.GoDataRequest, filt
 		return nil, i.mapLDAPError(err, errMap)
 	}
 
-	return i.usersFromLDAPEntries(res.Entries, exp)
+	return i.usersFromLDAPEntries(ctx, res.Entries, exp)
 }
 
-func (i *LDAP) usersFromLDAPEntries(entries []*ldap.Entry, exp []string) ([]*libregraph.User, error) {
+func (i *LDAP) usersFromLDAPEntries(ctx context.Context, entries []*ldap.Entry, exp []string) ([]*libregraph.User, error) {
 	usersEnabledState, err := i.usersEnabledState(entries)
 	if err != nil {
 		return nil, err
 	}
 	users := make([]*libregraph.User, 0, len(entries))
 	for _, e := range entries {
-		u := i.createUserModelFromLDAP(e)
+		u := i.createUserModelFromLDAP(ctx, e)
 		// Skip invalid LDAP users
 		if u == nil {
 			continue
@@ -1095,7 +999,7 @@ func (i *LDAP) UpdateLastSignInDate(ctx context.Context, userID string, timestam
 		i.logger.Debug().Str("backend", "ldap").Msg("The LDAP Server is readonly. Skipping update of last sign in date")
 		return nil
 	}
-	e, err := i.getLDAPUserByID(userID)
+	e, err := i.getLDAPUserByID(ctx, userID)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		i.logger.Warn().Err(err).Str("userID", userID).Msg("Failed to update last sign in date for user")
@@ -1156,7 +1060,7 @@ func (i *LDAP) changeUserName(ctx context.Context, dn, originalUserName, newUser
 		return nil, err
 	}
 
-	u, err := i.getUserByDN(newFullDN, "")
+	u, err := i.getUserByDN(ctx, newFullDN, "")
 	if err != nil {
 		return nil, err
 	}
@@ -1241,7 +1145,7 @@ func (i *LDAP) ldapUUIDtoString(e *ldap.Entry, attrType string, binary bool) (st
 	return e.GetEqualFoldAttributeValue(attrType), nil
 }
 
-func (i *LDAP) createUserModelFromLDAP(e *ldap.Entry) *libregraph.User {
+func (i *LDAP) createUserModelFromLDAP(ctx context.Context, e *ldap.Entry) *libregraph.User {
 	if e == nil {
 		return nil
 	}
@@ -1256,6 +1160,17 @@ func (i *LDAP) createUserModelFromLDAP(e *ldap.Entry) *libregraph.User {
 	if id == "" || opsan == "" {
 		i.logger.Warn().Str("dn", e.DN).Msg("Invalid User. Missing username or id attribute")
 		return nil
+	}
+
+	// Recording happens here because every user-search path (the normal search, $filter, and
+	// the precise lookup) converts its LDAP entries through this function. It is safe for
+	// callers that have nothing to do with school info: only the user-search handler puts a
+	// collector into the context, so this is a no-op for every other caller.
+	if collector, ok := schoolinfo.FromContext(ctx); ok {
+		collector.Put(id, schoolinfo.SchoolInfo{
+			UserClass:  e.GetEqualFoldAttributeValues(i.userAttributeMap.schoolRoleAttribute),
+			HomeSchool: i.homeSchool(e),
+		})
 	}
 
 	user := &libregraph.User{
@@ -1443,8 +1358,14 @@ func (i *LDAP) mirrorSurnameIntoSN() bool {
 	return i.userAttributeMap.surname != "sn"
 }
 
-func (i *LDAP) getUserAttrTypesForSearch() []string {
-	return []string{
+// getUserAttrTypesForSearch returns the attributes a user search requests. It adds the
+// configured school role attribute (GRAPH_LDAP_USER_SCHOOL_ROLE_ATTRIBUTE, "userClass" by
+// default - see the config description) only when ctx carries a schoolinfo.Collector and the
+// attribute name is non-empty; without a collector the list is identical to a deployment that
+// never shows a school role. createUserModelFromLDAP reads the same attribute back into the
+// collector for every entry a search with a collector returns, so the two stay in sync.
+func (i *LDAP) getUserAttrTypesForSearch(ctx context.Context) []string {
+	types := []string{
 		i.userAttributeMap.displayName,
 		i.userAttributeMap.id,
 		i.userAttributeMap.mail,
@@ -1459,10 +1380,16 @@ func (i *LDAP) getUserAttrTypesForSearch() []string {
 		i.userAttributeMap.userMemberAttribute,
 		i.userAttributeMap.userGuestAttribute,
 	}
+	if _, ok := schoolinfo.FromContext(ctx); ok {
+		if i.userAttributeMap.schoolRoleAttribute != "" {
+			types = append(types, i.userAttributeMap.schoolRoleAttribute)
+		}
+	}
+	return types
 }
 
 func (i *LDAP) getUserAttrTypes() []string {
-	types := append(i.getUserAttrTypesForSearch(), "cn", "objectClass")
+	types := append(i.getUserAttrTypesForSearch(context.Background()), "cn", "objectClass")
 	if i.mirrorSurnameIntoSN() {
 		// userToLDAPAttrValues also mirrors surname into the literal "sn" person requires
 		types = append(types, "sn")
@@ -1621,7 +1548,7 @@ func (i *LDAP) expandLDAPAttributeEntriesByDN(ctx context.Context, e *ldap.Entry
 			continue
 		}
 		logger.Debug().Str("entryDN", entryDN).Msg("lookup")
-		ue, err := i.getUserByDN(entryDN, searchTerm)
+		ue, err := i.getUserByDN(ctx, entryDN, searchTerm)
 		if err != nil {
 			// Ignore errors when reading a specific entry fails, just log them and continue
 			logger.Debug().Err(err).Str("attr", attribute).Str("entry", entryDN).Msg("error reading attribute member entry")
@@ -1653,7 +1580,7 @@ func (i *LDAP) expandLDAPAttributeEntriesByUsername(ctx context.Context, e *ldap
 
 		finalFilter := fmt.Sprintf("(&%s%s)", searchFilter, entryFilter)
 		logger.Debug().Str("entryUid", entryUid).Msg("lookup")
-		ue, err := i.getLDAPUserByFilter(finalFilter, i.userFilter)
+		ue, err := i.getLDAPUserByFilter(ctx, finalFilter, i.userFilter)
 		if err != nil {
 			// Ignore errors when reading a specific entry fails, just log them and continue
 			logger.Debug().Err(err).Str("attr", attribute).Str("entry", entryUid).Msg("error reading attribute member entry")
