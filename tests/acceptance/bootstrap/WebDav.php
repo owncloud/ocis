@@ -1166,6 +1166,112 @@ trait WebDav {
 	}
 
 	/**
+	 * @param string $user
+	 * @param string $fileName
+	 * @param string $spaceId
+	 * @param string $signingKey
+	 *
+	 * @return string
+	 */
+	private function signUrl(
+		string $user,
+		string $fileName,
+		string $spaceId,
+		string $signingKey,
+	): string {
+		// values copied from web/packages/web-client/src/ocs/urlSign.ts
+		$algorithm = 'sha512';
+		$ttl = 1200;
+		$hashLength = 32;
+		$iterationCount = 10000;
+
+		$davPath = WebDavHelper::getDavPath($this->getDavPathVersion());
+
+		$urlParameters = [
+			'OC-Credential' => $user,
+			'OC-Date' => date('Y-m-d\TH:i:s.000\Z'),
+			'OC-Expires' => $ttl,
+			'OC-Verb' => 'GET',
+		];
+		$urlParameters = http_build_query($urlParameters, '', '&');
+
+		$resourceUrl = $this->getBaseUrl() . "/$davPath/$spaceId/$fileName?" . $urlParameters;
+
+		$signature = hash_pbkdf2(
+			$algorithm,
+			$resourceUrl,
+			$signingKey,
+			$iterationCount,
+			$hashLength * 2, // needs to be doubled because php function uses hex instead of binary
+		);
+
+		$signatureParameters = [
+			'OC-Algo' => "PBKDF2/$iterationCount-SHA512",
+			'OC-Signature' => $signature,
+		];
+
+		return $resourceUrl . '&' . http_build_query($signatureParameters, '', '&');
+	}
+
+	/**
+	 * @param string $user
+	 * @param array|null $headers
+	 *
+	 * @return string
+	 */
+	private function requestSigningKey(
+		string $user,
+		?array $headers = [],
+	): string {
+		$accessToken = $this->getOcisUserToken($user)['token']['accessToken'];
+		$headers['Authorization'] = 'Bearer ' . $accessToken;
+
+		$response = HttpRequestHelper::sendRequest(
+			$this->getBaseUrl() . '/ocs/v1.php/cloud/user/signing-key',
+			'GET',
+			null,
+			null,
+			$headers,
+		);
+
+		$this->theHTTPStatusCodeShouldBe(
+			200,
+			__METHOD__ . "Expected response status code is 200 but got " . $response->getStatusCode(),
+			$response,
+		);
+
+		return (string)HttpRequestHelper::getResponseXml($response)->data->{'signing-key'};
+	}
+
+	/**
+	 * @param string $user
+	 * @param string $fileName
+	 * @param array|null $headers
+	 * @param string|null $spaceId
+	 *
+	 * @return ResponseInterface
+	 */
+	public function downloadFileAsUserUsingPresignedUrl(
+		string $user,
+		string $fileName,
+		?array $headers = [],
+		?string $spaceId = null,
+	): ResponseInterface {
+		$user = $this->getActualUsername($user);
+
+		$signingKey = $this->requestSigningKey($user, $headers);
+
+		$presignedUrl = $this->signUrl(
+			$user,
+			$fileName,
+			$spaceId,
+			$signingKey,
+		);
+
+		return HttpRequestHelper::sendRequest($presignedUrl);
+	}
+
+	/**
 	 * @When the public gets the size of the last shared public link using the WebDAV API
 	 *
 	 * @return void

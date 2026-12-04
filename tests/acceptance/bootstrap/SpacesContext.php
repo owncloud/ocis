@@ -2386,6 +2386,76 @@ class SpacesContext implements Context {
 	}
 
 	/**
+	 * @Then /^user "([^"]*)" (should|should not) be able to download file "([^"]*)" from space "([^"]*)"(| in vault)? using pre-signed URL$/
+	 *
+	 * @param string $user
+	 * @param string $shouldOrNot
+	 * @param string $fileName
+	 * @param string $spaceName
+	 * @param string $isVault
+	 *
+	 * @return void
+	 * @throws GuzzleException
+	 */
+	public function userShouldOrShouldNotBeAbleToDownloadFileFromSpaceUsingPresignedUrl(
+		string $user,
+		string $shouldOrNot,
+		string $fileName,
+		string $spaceName,
+		string $isVault,
+	): void {
+		$isVault = trim($isVault) === "in vault";
+		$spaceId = $this->getSpaceIdByName($user, $spaceName, $isVault);
+		if ($spaceName === "Shares"
+			&& $this->featureContext->getDavPathVersion() !== WebDavHelper::DAV_VERSION_SPACES
+		) {
+			$fileName = "Shares/$fileName";
+		}
+
+		$response = $this->featureContext->downloadFileAsUserUsingPresignedUrl(
+			$user,
+			$fileName,
+			null,
+			$spaceId,
+		);
+
+		if ($shouldOrNot === 'should') {
+			// Async uploads (OCIS_ASYNC_UPLOADS=true) may leave the file in
+			// postprocessing state briefly.  Retry on HTTP 425 (Too Early).
+			$retries = 10;
+			while ($response->getStatusCode() === 425 && $retries > 0) {
+				\sleep(1);
+				$response = $this->featureContext->downloadFileAsUserUsingPresignedUrl(
+					$user,
+					$fileName,
+					null,
+					$spaceId,
+				);
+				$retries--;
+			}
+			$this->featureContext->theHTTPStatusCodeShouldBe(
+				200,
+				__METHOD__ . "Expected response status code is 200 but got " . $response->getStatusCode(),
+				$response,
+			);
+		} else {
+			Assert::assertGreaterThanOrEqual(
+				400,
+				$response->getStatusCode(),
+				__METHOD__
+				. ' download must fail',
+			);
+			Assert::assertLessThanOrEqual(
+				499,
+				$response->getStatusCode(),
+				__METHOD__
+				. ' 4xx error expected but got status code "'
+				. $response->getStatusCode() . '"',
+			);
+		}
+	}
+
+	/**
 	 * @When /^user "([^"]*)" moves (?:file|folder) "([^"]*)" from space "([^"]*)" to "([^"]*)" inside space "([^"]*)" using the WebDAV API$/
 	 *
 	 * @param string $user
