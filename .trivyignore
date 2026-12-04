@@ -6,3 +6,5 @@ CVE-2026-32284  # github.com/shamaton/msgpack/v2 v2.4.0 — no fix available ups
 vendor/github.com/crewjam/saml/xmlenc/fuzz.go  # test RSA key used in fuzz corpus, not a real secret
 CVE-2026-116587  # github.com/go-jose/go-jose/v3 v3.0.5 — no v3 fix exists, only a transitive dependency of libregraph/lico, which parses JWKs only from local files and from configured OIDC authorities; go-jose/v4 is fixed
 CVE-2026-112366 exp:2027-01-31  # picomatch <=4.0.7 in web/pnpm-lock.yaml — build/dev tooling only; patterns come from our own config; no fixed version upstream
+CVE-2026-140009 exp:2026-12-31  # ws 8.21.0 in web/pnpm-lock.yaml — Memory exhaustion DoS via unbounded pong; fix is ws 8.23.0, upgrade blocked on stable-8.2 dep tree; server never exposes a raw ws endpoint to untrusted clients
+CVE-2026-137199 exp:2026-12-31  # cross-spawn 7.0.6 in web/pnpm-lock.yaml — command injection on Windows via batch file names; fix is 7.1.0, upgrade blocked on stable-8.2 dep tree; oCIS does not spawn user-controlled commands on Windows in production
