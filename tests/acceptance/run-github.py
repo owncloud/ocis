@@ -758,4 +758,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    rc = main()
+    sys.stdout.flush()
+    # The stderr filter threads are daemons and may still be writing when the
+    # interpreter finalizes, which aborts with exit code 134 after a green run.
+    os._exit(rc)
