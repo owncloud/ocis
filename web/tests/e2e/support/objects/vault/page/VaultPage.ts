@@ -28,4 +28,12 @@ export class VaultPage {
     this.vaultBreadcrumb = page.getByRole('link', { name: 'Vault' })
     this.accessDeniedLoginButton = page.locator('#exitAnchor')
   }
+
+  public resourceCheckbox(resource: string): Locator {
+    return this.page.locator(`//*[@data-test-resource-name="${resource}"]//ancestor::tr//input`)
+  }
+
+  public notification(title: string): Locator {
+    return this.page.locator('.oc-notification-message-title', { hasText: title })
+  }
 }

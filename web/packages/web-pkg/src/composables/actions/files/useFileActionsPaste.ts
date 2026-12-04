@@ -14,7 +14,6 @@ import {
   ClipboardMode,
   useClipboardStore,
   useConfigStore,
-  useMessages,
   useResourcesStore
 } from '../../piniaStores'
 import {
@@ -32,7 +31,6 @@ export const useFileActionsPaste = () => {
   const clientService = useClientService()
   const { getMatchingSpace } = useGetMatchingSpace()
   const { $gettext, $ngettext } = useGettext()
-  const { showErrorMessage } = useMessages()
   const clipboardStore = useClipboardStore()
   const configStore = useConfigStore()
   const { startWorker } = usePasteWorker()
@@ -173,10 +171,7 @@ export const useFileActionsPaste = () => {
   })
 
   const handler = async ({ space: targetSpace }: FileActionOptions) => {
-    if (!unref(isCrossModePasteAllowed)) {
-      showErrorMessage({
-        title: $gettext('Pasting from Vault into the default mode is not supported.')
-      })
+    if (clipboardStore.clearVaultClipboardOutsideVault()) {
       return
     }
 
