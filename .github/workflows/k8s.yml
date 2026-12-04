@@ -856,8 +856,8 @@ jobs:
           E2E_ARGS: "${{ matrix.args }}"
           K8S: ${{ env.K8S }}
           TEST_SERVER_URL: ${{ env.TEST_SERVER_URL }}
-          KEYCLOAK: ${{ matrix.suite == 'keycloak' || matrix.suite == 'mfa' || matrix.suite == 'vault-storage' }}
-          MFA: ${{ matrix.suite == 'mfa' }}
+          KEYCLOAK_NEEDED: ${{ matrix.suite == 'keycloak' || matrix.suite == 'mfa' || matrix.suite == 'vault-storage' }}
+          MFA_NEEDED: ${{ matrix.suite == 'mfa' }}
           KEYCLOAK_HOST: keycloak:8443
           VAULT_MODE: ${{ matrix.suite == 'vault-storage' }}
           COLLABORATION_NEEDED: ${{ matrix.collaboration == true && 'true' || 'false' }}

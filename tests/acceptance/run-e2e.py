@@ -6,7 +6,8 @@ Usage: E2E_ARGS='--run-part 1' python3 tests/acceptance/run-e2e.py
 Optional: TIKA_NEEDED=true, KEYCLOAK_NEEDED=true
 Optional: K8S=true, TEST_SERVER_URL=<url> - run against an already-deployed
 k8s OCIS instance (see .github/workflows/k8s.yml) instead of starting one
-locally. All other *_NEEDED flags are ignored in this mode.
+locally. KEYCLOAK_NEEDED and MFA_NEEDED configure the Playwright environment;
+the related services must already be running.
 """
 
 import json
@@ -159,6 +160,12 @@ def main() -> int:
         # binary to build, init, or start. Just confirm it's up and point
         # Playwright straight at it.
         ocis_url = os.environ["TEST_SERVER_URL"]
+        mfa_needed = os.environ.get("MFA_NEEDED", "").lower() == "true"
+        keycloak_needed = (
+            os.environ.get("KEYCLOAK_NEEDED", "").lower() == "true"
+            or mfa_needed
+            or vault_storage_needed
+        )
         if vault_storage_needed:
             wait_for(
                 lambda: subprocess.run(
@@ -168,9 +175,8 @@ def main() -> int:
                 "ocis proxy",
             )
         else:
-            keycloak_enabled = os.environ.get("KEYCLOAK", "").lower() == "true"
             wait_for(
-                lambda: ocis_healthy(ocis_url, use_basic_auth=not keycloak_enabled),
+                lambda: ocis_healthy(ocis_url, use_basic_auth=not keycloak_needed),
                 120,
                 "ocis",
             )
@@ -184,6 +190,8 @@ def main() -> int:
             "REPORT_TRACING": "false",
             "BROWSER": "chromium",
         }
+        playwright_env["KEYCLOAK"] = "true" if keycloak_needed else "false"
+        playwright_env["MFA"] = "true" if mfa_needed else "false"
         if os.environ.get("FEDERATED_NEEDED", "").lower() == "true":
             federated_url = os.environ["FED_SERVER_URL"]
             wait_for(lambda: ocis_healthy(federated_url), 120, "ocis-federated")
