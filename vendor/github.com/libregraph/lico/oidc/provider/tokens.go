@@ -19,6 +19,8 @@ package provider
 
 import (
 	"context"
+	"crypto/sha3"
+	"encoding/base64"
 	"fmt"
 	"time"
 
@@ -258,22 +260,18 @@ func (p *Provider) makeIDToken(ctx context.Context, ar *payload.AuthenticationRe
 	if withAccessToken {
 		// Add left-most hash of access token.
 		// http://openid.net/specs/openid-connect-core-1_0.html#ImplicitIDToken
-		hash, hashErr := oidc.HashFromSigningMethod(sk.SigningMethod.Alg())
-		if hashErr != nil {
-			return "", hashErr
+		idTokenClaims.AccessTokenHash, err = tokenHash(accessTokenString, sk.SigningMethod)
+		if err != nil {
+			return "", err
 		}
-
-		idTokenClaims.AccessTokenHash = oidc.LeftmostHash([]byte(accessTokenString), hash).String()
 	}
 	if withCode {
 		// Add left-most hash of code.
 		// http://openid.net/specs/openid-connect-core-1_0.html#HybridIDToken
-		hash, hashErr := oidc.HashFromSigningMethod(sk.SigningMethod.Alg())
-		if hashErr != nil {
-			return "", hashErr
+		idTokenClaims.CodeHash, err = tokenHash(codeString, sk.SigningMethod)
+		if err != nil {
+			return "", err
 		}
-
-		idTokenClaims.CodeHash = oidc.LeftmostHash([]byte(codeString), hash).String()
 	}
 	if withAuthTime {
 		// Add AuthTime.
@@ -431,7 +429,7 @@ func (p *Provider) validateJWT(token *jwt.Token) (interface{}, error) {
 	switch jwt.GetSigningMethod(alg).(type) {
 	case *jwt.SigningMethodRSA:
 	case *jwt.SigningMethodECDSA:
-	case *jwt.SigningMethodRSAPSS:
+	case *jwt.SigningMethodRSAPSS, *jwt.SigningMethodMLDSA:
 	default:
 		return nil, fmt.Errorf("Unexpected alg value")
 	}
@@ -448,4 +446,18 @@ func (p *Provider) validateJWT(token *jwt.Token) (interface{}, error) {
 		return nil, fmt.Errorf("Unknown kid")
 	}
 	return key, nil
+}
+
+// tokenHash computes the OIDC half-hash for at_hash and c_hash.
+func tokenHash(value string, method jwt.SigningMethod) (string, error) {
+	if _, ok := method.(*jwt.SigningMethodMLDSA); ok {
+		// OpenID Connect Token Hash Algorithm Implementer's Guide, section 3.
+		digest := sha3.SumSHAKE256([]byte(value), 64)
+		return base64.RawURLEncoding.EncodeToString(digest[:32]), nil
+	}
+	hash, err := oidc.HashFromSigningMethod(method.Alg())
+	if err != nil {
+		return "", err
+	}
+	return oidc.LeftmostHash([]byte(value), hash).String(), nil
 }

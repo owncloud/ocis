@@ -317,6 +317,9 @@ func (bs *bootstrap) initialize(settings *Settings) error {
 			}
 		}
 	} else {
+		if _, ok := bs.config.SigningMethod.(*jwt.SigningMethodMLDSA); ok {
+			return fmt.Errorf("a signing private key is required for %s", signingMethodString)
+		}
 		//NOTE(longsleep): remove me - create keypair a random key pair.
 		sm := jwt.SigningMethodPS256
 		bs.config.SigningMethod = sm
@@ -539,20 +542,22 @@ func (bs *bootstrap) setupOIDCProvider(ctx context.Context) (*oidcProvider.Provi
 		}
 	}
 
-	// All add signers.
+	// Register the selected key last so a file alias or another key of the
+	// same algorithm cannot override its key ID through map iteration order.
 	for id, signer := range bs.config.Signers {
 		if id == bs.config.SigningKeyID {
-			err = provider.SetSigningKey(id, signer)
-			// Always set default key.
-			if id != DefaultSigningKeyID {
-				provider.SetValidationKey(DefaultSigningKeyID, signer.Public())
-			}
-		} else {
-			// Set non default signers as well.
-			err = provider.SetSigningKey(id, signer)
+			continue
 		}
-		if err != nil {
+		if err := provider.SetSigningKey(id, signer); err != nil {
 			return nil, err
+		}
+	}
+	if signer, ok := bs.config.Signers[bs.config.SigningKeyID]; ok {
+		if err := provider.SetSigningKey(bs.config.SigningKeyID, signer); err != nil {
+			return nil, err
+		}
+		if bs.config.SigningKeyID != DefaultSigningKeyID {
+			provider.SetValidationKey(DefaultSigningKeyID, signer.Public())
 		}
 	}
 	// Add all validators.

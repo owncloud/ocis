@@ -19,6 +19,14 @@ import (
 
 func newTestService(t *testing.T, cfgFn func(*config.Config)) (Service, *httptest.Server) {
 	t.Helper()
+	svc := newTestIDP(t, cfgFn)
+	srv := httptest.NewServer(svc)
+	t.Cleanup(srv.Close)
+	return svc, srv
+}
+
+func newTestIDP(t *testing.T, cfgFn func(*config.Config)) Service {
+	t.Helper()
 	tmpDir, _ := os.MkdirTemp("", "idp-test-*")
 	t.Cleanup(func() { os.RemoveAll(tmpDir) })
 
@@ -46,15 +54,11 @@ func newTestService(t *testing.T, cfgFn func(*config.Config)) (Service, *httptes
 		cfgFn(cfg)
 	}
 
-	svc := NewService(
+	return NewService(
 		Config(cfg),
 		Logger(log.NewLogger(log.Level("error"))),
 		TraceProvider(trace.NewNoopTracerProvider()),
 	)
-
-	srv := httptest.NewServer(svc)
-	t.Cleanup(srv.Close)
-	return svc, srv
 }
 
 func getPage(t *testing.T, srv *httptest.Server, path string, acceptLang string) (int, string, http.Header) {

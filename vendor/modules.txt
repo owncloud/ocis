@@ -34,8 +34,8 @@ github.com/Masterminds/semver/v3
 # github.com/Masterminds/sprig v2.22.0+incompatible
 ## explicit
 github.com/Masterminds/sprig
-# github.com/MicahParks/keyfunc/v2 v2.1.0
-## explicit; go 1.18
+# github.com/MicahParks/keyfunc/v2 v2.1.0 => github.com/muntashir/keyfunc/v2 v2.1.1-0.20261204153223-f5f36d9689a0
+## explicit; go 1.27.3
 github.com/MicahParks/keyfunc/v2
 # github.com/Microsoft/go-winio v0.6.2
 ## explicit; go 1.21
@@ -329,7 +329,7 @@ github.com/cloudflare/circl/math/mlsbset
 github.com/cloudflare/circl/sign
 github.com/cloudflare/circl/sign/ed25519
 github.com/cloudflare/circl/sign/ed448
-# github.com/coreos/go-oidc/v3 v3.21.0
+# github.com/coreos/go-oidc/v3 v3.22.0
 ## explicit; go 1.25.0
 github.com/coreos/go-oidc/v3/oidc
 # github.com/coreos/go-semver v0.3.1
@@ -548,7 +548,7 @@ github.com/go-jose/go-jose/v3
 github.com/go-jose/go-jose/v3/cipher
 github.com/go-jose/go-jose/v3/json
 github.com/go-jose/go-jose/v3/jwt
-# github.com/go-jose/go-jose/v4 v4.1.6
+# github.com/go-jose/go-jose/v4 v4.1.9
 ## explicit; go 1.24.0
 github.com/go-jose/go-jose/v4
 github.com/go-jose/go-jose/v4/cipher
@@ -689,7 +689,7 @@ github.com/gofrs/flock
 # github.com/gofrs/uuid v4.4.0+incompatible
 ## explicit
 github.com/gofrs/uuid
-# github.com/golang-jwt/jwt/v5 v5.3.1
+# github.com/golang-jwt/jwt/v5 v5.4.1-0.20261204065531-fbcecfe98dc2
 ## explicit; go 1.21
 github.com/golang-jwt/jwt/v5
 # github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8
@@ -960,8 +960,8 @@ github.com/libregraph/idm/server
 github.com/libregraph/idm/server/handler
 github.com/libregraph/idm/server/handler/boltdb
 github.com/libregraph/idm/server/handler/ldif
-# github.com/libregraph/lico v0.69.0
-## explicit; go 1.26.0
+# github.com/libregraph/lico v0.69.0 => github.com/muntashir/lico v0.69.1-0.20261204153218-37fdd0ff98c4
+## explicit; go 1.27.3
 github.com/libregraph/lico
 github.com/libregraph/lico/bootstrap
 github.com/libregraph/lico/bootstrap/backends/guest
@@ -2485,3 +2485,5 @@ stash.kopano.io/kgol/rndm
 # github.com/go-micro/plugins/v4/store/nats-js-kv => github.com/kobergj/plugins/v4/store/nats-js-kv v0.0.0-20261030085317-811a2ded849b
 # github.com/go-micro/plugins/v4/events/natsjs => github.com/kobergj/plugins/v4/events/natsjs v1.2.1-0.20261030085317-811a2ded849b
 # go-micro.dev/v4 => github.com/kobergj/go-micro/v4 v4.0.0-20250610135441-d0b187215699
+# github.com/libregraph/lico => github.com/muntashir/lico v0.69.1-0.20261204153218-37fdd0ff98c4
+# github.com/MicahParks/keyfunc/v2 => github.com/muntashir/keyfunc/v2 v2.1.1-0.20261204153223-f5f36d9689a0

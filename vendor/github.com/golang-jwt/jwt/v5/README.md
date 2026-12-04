@@ -67,7 +67,9 @@ reserved keys and the proper way to add your own.
 
 This library supports the parsing and verification as well as the generation and
 signing of JWTs.  Current supported signing algorithms are HMAC SHA, RSA,
-RSA-PSS, and ECDSA, though hooks are present for adding your own.
+RSA-PSS, ECDSA, and EdDSA, though hooks are present for adding your own.
+ML-DSA (post-quantum, [RFC 9964](https://datatracker.ietf.org/doc/html/rfc9964))
+is also supported when building with Go 1.27 or later.
 
 ## Installation Guidelines
 
@@ -98,7 +100,7 @@ for examples of usage:
 * [Simple example of parsing and validating a
   token](https://pkg.go.dev/github.com/golang-jwt/jwt/v5#example-Parse-Hmac)
 * [Simple example of building and signing a
-  token](https://pkg.go.dev/github.com/golang-jwt/jwt/v5#example-New-Hmac)
+  token](https://pkg.go.dev/github.com/golang-jwt/jwt/v5#example-NewWithClaims-Hmac)
 * [Directory of
   Examples](https://pkg.go.dev/github.com/golang-jwt/jwt/v5#pkg-examples)
 

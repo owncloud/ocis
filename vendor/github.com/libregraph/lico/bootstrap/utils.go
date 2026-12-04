@@ -4,6 +4,7 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
@@ -15,7 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/go-jose/go-jose/v3"
+	"github.com/go-jose/go-jose/v4"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/sirupsen/logrus"
 )
@@ -262,6 +263,7 @@ func validateSigners(bs *bootstrap) error {
 	haveRSA := false
 	haveECDSA := false
 	haveEd25519 := false
+	haveMLDSA := false
 	for _, signer := range bs.config.Signers {
 		switch s := signer.(type) {
 		case *rsa.PrivateKey:
@@ -274,10 +276,14 @@ func validateSigners(bs *bootstrap) error {
 			haveRSA = true
 		case *ecdsa.PrivateKey:
 			haveECDSA = true
+		case *mldsa.PrivateKey:
+			if s.PublicKey().Parameters().String() == bs.config.SigningMethod.Alg() {
+				haveMLDSA = true
+			}
 		case ed25519.PrivateKey:
 			haveEd25519 = true
 		default:
-			return fmt.Errorf("unsupported signer type: %v", s)
+			return fmt.Errorf("unsupported signer type: %T", s)
 		}
 	}
 
@@ -293,6 +299,10 @@ func validateSigners(bs *bootstrap) error {
 		}
 	case *jwt.SigningMethodECDSA:
 		if !haveECDSA {
+			return fmt.Errorf("no private key for signing method: %s", bs.config.SigningMethod.Alg())
+		}
+	case *jwt.SigningMethodMLDSA:
+		if !haveMLDSA {
 			return fmt.Errorf("no private key for signing method: %s", bs.config.SigningMethod.Alg())
 		}
 	case *jwt.SigningMethodEd25519:

@@ -74,15 +74,18 @@ type oidcClient struct {
 // package. If a provider supports other algorithms, such as HS256 or none,
 // those values won't be passed to the IDTokenVerifier.
 var _supportedAlgorithms = map[string]bool{
-	RS256: true,
-	RS384: true,
-	RS512: true,
-	ES256: true,
-	ES384: true,
-	ES512: true,
-	PS256: true,
-	PS384: true,
-	PS512: true,
+	RS256:       true,
+	RS384:       true,
+	RS512:       true,
+	ES256:       true,
+	ES384:       true,
+	ES512:       true,
+	PS256:       true,
+	PS384:       true,
+	PS512:       true,
+	"ML-DSA-44": true,
+	"ML-DSA-65": true,
+	"ML-DSA-87": true,
 }
 
 // NewOIDCClient returns an OIDClient instance for the given issuer

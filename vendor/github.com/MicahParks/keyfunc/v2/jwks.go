@@ -2,6 +2,8 @@ package keyfunc
 
 import (
 	"context"
+	"crypto/mldsa"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,6 +45,7 @@ type JWKUse string
 
 // jsonWebKey represents a JSON Web Key inside a JWKS.
 type jsonWebKey struct {
+	Public    string `json:"pub"`
 	Algorithm string `json:"alg"`
 	Curve     string `json:"crv"`
 	Exponent  string `json:"e"`
@@ -104,6 +107,26 @@ func NewJSON(jwksBytes json.RawMessage) (jwks *JWKS, err error) {
 	for _, key := range rawKS.Keys {
 		var keyInter interface{}
 		switch keyType := key.Type; keyType {
+		case "AKP":
+			var params mldsa.Parameters
+			switch key.Algorithm {
+			case "ML-DSA-44":
+				params = mldsa.MLDSA44()
+			case "ML-DSA-65":
+				params = mldsa.MLDSA65()
+			case "ML-DSA-87":
+				params = mldsa.MLDSA87()
+			default:
+				continue
+			}
+			encoded, decodeErr := base64.RawURLEncoding.DecodeString(key.Public)
+			if decodeErr != nil {
+				continue
+			}
+			keyInter, err = mldsa.NewPublicKey(params, encoded)
+			if err != nil {
+				continue
+			}
 		case ktyEC:
 			keyInter, err = key.ECDSA()
 			if err != nil {

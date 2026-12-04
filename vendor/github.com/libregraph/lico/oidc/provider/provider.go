@@ -21,6 +21,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"crypto/x509"
 	"fmt"
@@ -229,10 +230,12 @@ func (p *Provider) SetSigningKey(id string, key crypto.Signer) error {
 		signingMethod = jwt.SigningMethodPS256
 	case *ecdsa.PrivateKey:
 		signingMethod = jwt.SigningMethodES256
+	case *mldsa.PrivateKey:
+		signingMethod = jwt.GetSigningMethod(s.PublicKey().Parameters().String())
 	case ed25519.PrivateKey:
 		signingMethod = jwt.SigningMethodEdDSA
 	default:
-		return fmt.Errorf("unsupported signer type: %v", s)
+		return fmt.Errorf("unsupported signer type: %T", s)
 	}
 
 	if p.signingMethodDefault == nil {
@@ -329,7 +332,7 @@ func (p *Provider) SetSigningKey(id string, key crypto.Signer) error {
 			PrivateKey:    key,
 			SigningMethod: jwt.SigningMethodPS512,
 		}
-	case *jwt.SigningMethodEd25519:
+	case *jwt.SigningMethodEd25519, *jwt.SigningMethodMLDSA:
 		p.signingKeys[signingMethod] = &SigningKey{
 			ID:            id,
 			PrivateKey:    key,
