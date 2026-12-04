@@ -405,8 +405,6 @@ const handlers = computed(() => {
       }
     }
 
-    &-filled:hover:not([disabled]),
-    &-filled:focus:not([disabled]),
     &-outline:hover:not([disabled]),
     &-outline:focus:not([disabled]) {
       color: var(--oc-color-text-inverse) !important;
