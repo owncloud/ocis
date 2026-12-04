@@ -1,10 +1,12 @@
 package identity
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/CiscoM31/godata"
@@ -13,6 +15,7 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/config"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/identity/mocks"
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
@@ -406,7 +409,7 @@ func TestGetSchoolInfo(t *testing.T) {
 			"employeetype": {"lehrer"},
 		})
 		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
-			return assert.ObjectsAreEqual([]string{"entryUUID", "employeeType", ""}, sr.Attributes)
+			return assert.ObjectsAreEqual([]string{"entryUUID", "employeeType"}, sr.Attributes)
 		})).Return(&ldap.SearchResult{Entries: []*ldap.Entry{entry}}, nil)
 
 		b, err := NewLDAPBackend(lm, cfg, &logger, "", "")
@@ -445,6 +448,82 @@ func TestGetSchoolInfo(t *testing.T) {
 		lm.AssertNotCalled(t, "Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
 			return sr.BaseDN == "ou=instances,dc=test"
 		}))
+	})
+
+	t.Run("the member attribute is omitted from the requested attributes when unset", func(t *testing.T) {
+		// lconfig.UserMemberAttribute is "" (unset).
+		lm := &mocks.Client{}
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return assert.ObjectsAreEqual([]string{"entryUUID", "userClass"}, sr.Attributes)
+		})).Return(&ldap.SearchResult{}, nil)
+
+		b, err := NewLDAPBackend(lm, lconfig, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		_, err = b.GetSchoolInfo(context.Background(), []string{"id1"})
+		assert.NoError(t, err)
+		lm.AssertExpectations(t)
+	})
+
+	t.Run("450 user IDs are queried in exactly 3 chunks of at most 200", func(t *testing.T) {
+		userIDs := make([]string, 450)
+		for i := range userIDs {
+			userIDs[i] = fmt.Sprintf("id%d", i)
+		}
+
+		lm := &mocks.Client{}
+		var idTermCounts []int
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			idTermCounts = append(idTermCounts, strings.Count(sr.Filter, "(entryUUID="))
+			return true
+		})).Return(&ldap.SearchResult{}, nil)
+
+		b, err := NewLDAPBackend(lm, lconfig, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		_, err = b.GetSchoolInfo(context.Background(), userIDs)
+		assert.NoError(t, err)
+		lm.AssertNumberOfCalls(t, "Search", 3)
+		assert.Equal(t, []int{200, 200, 50}, idTermCounts)
+	})
+
+	t.Run("200 or fewer user IDs are queried in a single search", func(t *testing.T) {
+		userIDs := make([]string, 200)
+		for i := range userIDs {
+			userIDs[i] = fmt.Sprintf("id%d", i)
+		}
+
+		lm := &mocks.Client{}
+		lm.On("Search", mock.Anything).Return(&ldap.SearchResult{}, nil)
+
+		b, err := NewLDAPBackend(lm, lconfig, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		_, err = b.GetSchoolInfo(context.Background(), userIDs)
+		assert.NoError(t, err)
+		lm.AssertNumberOfCalls(t, "Search", 1)
+	})
+
+	t.Run("a failing second chunk fails the whole call", func(t *testing.T) {
+		userIDs := make([]string, 250)
+		for i := range userIDs {
+			userIDs[i] = fmt.Sprintf("id%d", i)
+		}
+
+		lm := &mocks.Client{}
+		callCount := 0
+		lm.On("Search", mock.Anything).Return(&ldap.SearchResult{}, nil).Run(func(args mock.Arguments) {
+			callCount++
+		}).Once()
+		lm.On("Search", mock.Anything).Return((*ldap.SearchResult)(nil), errors.New("search failed")).Once()
+
+		b, err := NewLDAPBackend(lm, lconfig, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		_, err = b.GetSchoolInfo(context.Background(), userIDs)
+		assert.Error(t, err)
+		assert.Equal(t, 1, callCount)
+		lm.AssertNumberOfCalls(t, "Search", 2)
 	})
 }
 
@@ -1690,4 +1769,66 @@ func TestUsersEnabledState(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestResolveMemberInstanceNameLogLevel(t *testing.T) {
+	// R5: the GetSchoolInfo/homeSchool path logs an unresolvable member value at Debug,
+	// while createUserModelFromLDAP (cross-instance reference) keeps logging it at Warn.
+	cfg := lconfig
+	cfg.UserMemberAttribute = "ocMemberOfSchool"
+	cfg.InstanceMapperEnabled = true
+	cfg.InstanceMapperBaseDN = "ou=instances,dc=test"
+	cfg.InstanceMapperNameAttribute = "instanceName"
+	cfg.InstanceMapperIDAttribute = "instanceID"
+	cfg.InstanceURLTemplate = "https://{{.Instancename}}"
+	cfg.CrossInstanceReferenceTemplate = "{{.Username}}@{{.Instancename}}"
+
+	t.Run("GetSchoolInfo's homeSchool path logs an unresolvable member at debug", func(t *testing.T) {
+		buf := &bytes.Buffer{}
+		capturedLogger := log.Logger{Logger: zerolog.New(buf)}
+
+		lm := &mocks.Client{}
+		entry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"entryuuid":        {"id1"},
+			"userClass":        {"teacher"},
+			"ocMemberOfSchool": {"unresolvable-id"},
+		})
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN != "ou=instances,dc=test"
+		})).Return(&ldap.SearchResult{Entries: []*ldap.Entry{entry}}, nil)
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test"
+		})).Return(&ldap.SearchResult{}, nil)
+
+		b, err := NewLDAPBackend(lm, cfg, &capturedLogger, "instance1", "")
+		assert.NoError(t, err)
+
+		_, err = b.GetSchoolInfo(context.Background(), []string{"id1"})
+		assert.NoError(t, err)
+		assert.Contains(t, buf.String(), `"level":"debug"`)
+		assert.NotContains(t, buf.String(), `"level":"warn"`)
+	})
+
+	t.Run("createUserModelFromLDAP still logs an unresolvable member at warn", func(t *testing.T) {
+		buf := &bytes.Buffer{}
+		capturedLogger := log.Logger{Logger: zerolog.New(buf)}
+
+		lm := &mocks.Client{}
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test"
+		})).Return(&ldap.SearchResult{}, nil)
+
+		b, err := NewLDAPBackend(lm, cfg, &capturedLogger, "instance1", "")
+		assert.NoError(t, err)
+
+		entry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"entryuuid":        {"id1"},
+			"uid":              {"teacher"},
+			"ocMemberOfSchool": {"unresolvable-id"},
+		})
+
+		user := b.createUserModelFromLDAP(entry)
+		assert.NotNil(t, user)
+		assert.Contains(t, buf.String(), `"level":"warn"`)
+	})
 }

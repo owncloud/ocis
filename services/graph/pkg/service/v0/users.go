@@ -378,7 +378,7 @@ func (g Graph) schoolAttributes(ctx context.Context, displayedAttributes []strin
 	}
 	schoolInfoByID, err := g.identityBackend.GetSchoolInfo(ctx, ids)
 	if err != nil {
-		logger.Debug().Err(err).Msg("could not get school info, omitting schoolRole/homeSchool")
+		logger.Warn().Err(err).Msg("could not get school info, omitting schoolRole/homeSchool")
 		schoolInfoByID = nil
 	}
 
