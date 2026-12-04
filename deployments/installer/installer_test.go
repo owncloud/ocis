@@ -1,0 +1,735 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+)
+
+func TestEnvFileKeepsUserContent(t *testing.T) {
+	in := "# my comment\nCUSTOM=keep me\nOCIS_DOMAIN=old.example.com\n"
+	e := ParseEnv([]byte(in))
+	e.Set("OCIS_DOMAIN", "new.example.com", "ignored, key exists")
+	e.Set("NEW_KEY", "with space $HOME", "added")
+	out := string(e.Bytes())
+	for _, want := range []string{"# my comment\n", "CUSTOM=keep me\n", "OCIS_DOMAIN=new.example.com\n", "# added\nNEW_KEY='with space $HOME'\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "ignored") {
+		t.Error("comment added for an existing key")
+	}
+	re := ParseEnv([]byte(out))
+	if v, _ := re.Get("NEW_KEY"); v != "with space $HOME" {
+		t.Errorf("round trip: got %q", v)
+	}
+	if v, _ := re.Get("CUSTOM"); v != "keep me" {
+		t.Errorf("unquoted value: got %q", v)
+	}
+}
+
+func TestEnvQuoting(t *testing.T) {
+	for _, v := range []string{"plain", "it's", `a\b`, "x # y", "ownCloud <noreply@x.org>", ""} {
+		e := ParseEnv(nil)
+		e.Set("K", v, "")
+		got, ok := ParseEnv(e.Bytes()).Get("K")
+		if !ok || got != v {
+			t.Errorf("value %q came back as %q", v, got)
+		}
+	}
+}
+
+func TestSettingsRoundTrip(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.TLS, s.Office, s.Vault, s.SMTPHost = "cloud.example.com", TLSLetsEncrypt, OfficeOnlyOffice, true, "smtp.example.com"
+	s.Normalize()
+	s.FillSecrets()
+	e := ParseEnv(nil)
+	s.SaveTo(e)
+	got, err := LoadSettings(ParseEnv(e.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != s {
+		t.Errorf("round trip mismatch:\n got %+v\nwant %+v", got, s)
+	}
+}
+
+func TestValidate(t *testing.T) {
+	cases := []struct {
+		name    string
+		mod     func(*Settings)
+		wantErr string
+	}{
+		{"local ip ok", func(s *Settings) { s.Domain = "192.168.1.10" }, ""},
+		{"local name ok", func(s *Settings) { s.Domain = "ocis.localhost" }, ""},
+		{"pasted url", func(s *Settings) { s.Domain = "https://Cloud.Example.com/"; s.TLS = TLSLetsEncrypt }, ""},
+		{"localhost", func(s *Settings) { s.Domain = "localhost" }, "containers"},
+		{"le with ip", func(s *Settings) { s.Domain = "1.2.3.4"; s.TLS = TLSLetsEncrypt }, "domain name"},
+		{"le with .local", func(s *Settings) { s.Domain = "nas.local"; s.TLS = TLSLetsEncrypt }, "public domain"},
+		{"le needs port 80", func(s *Settings) { s.Domain = "a.example.com"; s.TLS = TLSLetsEncrypt; s.HTTPPort = 8080 }, "HTTP_PORT=80"},
+		{"bad domain", func(s *Settings) { s.Domain = "bad_domain!" }, "not a valid domain"},
+		{"port clash", func(s *Settings) { s.Domain = "x.test"; s.Office = OfficeCollabora; s.CollaboraPort = 443 }, "both use port 443"},
+		{"bad smtp encryption", func(s *Settings) { s.Domain = "x.test"; s.SMTPHost = "m"; s.SMTPEncryption = "x" }, "SMTP_ENCRYPTION"},
+		{"bad edit link", func(s *Settings) { s.Domain = "x.test"; s.AccountEditLink = "example.com" }, "full URL"},
+		{"vault forces keycloak", func(s *Settings) { s.Domain = "x.test"; s.Vault = true }, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := DefaultSettings()
+			c.mod(&s)
+			s.Normalize()
+			err := s.Validate()
+			switch {
+			case c.wantErr == "" && err != nil:
+				t.Fatalf("unexpected error: %v", err)
+			case c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)):
+				t.Fatalf("want error containing %q, got %v", c.wantErr, err)
+			}
+		})
+	}
+}
+
+func TestURLs(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain = "cloud.example.com"
+	if s.URL() != "https://cloud.example.com" {
+		t.Error(s.URL())
+	}
+	s.HTTPSPort = 9443
+	if s.URL() != "https://cloud.example.com:9443" || s.CollaboraURL() != "https://cloud.example.com:9980" {
+		t.Error(s.URL(), s.CollaboraURL())
+	}
+	s.Keycloak = true
+	if s.EditLink() != "https://cloud.example.com:8443/realms/oCIS/account" {
+		t.Error(s.EditLink())
+	}
+	s.AccountEditLink = "https://id.example.com"
+	if s.EditLink() != "https://id.example.com" {
+		t.Error("explicit link should win")
+	}
+}
+
+// combos covers every feature in both Traefik modes and both TLS modes.
+func combos() map[string]Settings {
+	base := DefaultSettings()
+	base.Domain = "cloud.example.com"
+	base.FillSecrets()
+	out := map[string]Settings{}
+	for _, proxy := range []string{ProxyFile, ProxyDocker} {
+		for _, tls := range []string{TLSLetsEncrypt, TLSSelfSigned} {
+			minimal := base
+			minimal.Proxy, minimal.TLS = proxy, tls
+			out[proxy+"-"+tls+"-minimal"] = minimal
+			for _, office := range []string{OfficeCollabora, OfficeOnlyOffice} {
+				full := minimal
+				full.Office, full.Search, full.Antivirus, full.Vault = office, true, true, true
+				full.SMTPHost, full.SMTPUsername = "smtp.example.com", "me"
+				full.Normalize()
+				out[proxy+"-"+tls+"-full-"+office] = full
+			}
+		}
+	}
+	for _, office := range []string{OfficeNone, OfficeCollabora, OfficeOnlyOffice} {
+		ext := base
+		ext.TLS, ext.Office = TLSExternal, office
+		if office != OfficeNone {
+			ext.Vault, ext.Search, ext.Antivirus = true, true, true
+			ext.Normalize()
+		}
+		out["external-"+office] = ext
+	}
+	ip := base
+	ip.Domain = "192.168.1.20"
+	ip.Office = OfficeCollabora
+	out["ip-collabora"] = ip
+	return out
+}
+
+func TestRenderAllCombinations(t *testing.T) {
+	for name, s := range combos() {
+		t.Run(name, func(t *testing.T) {
+			if err := s.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			st := BuildStack(&s, "ocis")
+			compose := RenderCompose(st)
+			static := RenderTraefikStatic(st)
+			dynamic := RenderTraefikDynamic(st)
+
+			if strings.Contains(compose, s.AdminPassword) {
+				t.Error("secret leaked into docker-compose.yml")
+			}
+			if s.External() {
+				if strings.Contains(compose, "\n  traefik:\n") || strings.Contains(compose, "docker.sock") {
+					t.Error("traefik in external mode")
+				}
+				for _, p := range s.localPorts() {
+					if !strings.Contains(compose, fmt.Sprintf(`"127.0.0.1:%d:`, p.port)) {
+						t.Errorf("%s not published on 127.0.0.1:%d", p.name, p.port)
+					}
+				}
+				if !strings.Contains(compose, `"cloud.example.com:host-gateway"`) {
+					t.Error("extra_hosts missing")
+				}
+				if strings.Contains(compose, netCollabora) {
+					t.Error("separate collabora network behind a web server")
+				}
+				return
+			}
+			socket := strings.Contains(compose, "docker.sock")
+			if socket != (s.Proxy == ProxyDocker) {
+				t.Errorf("docker socket mounted=%v for proxy %s", socket, s.Proxy)
+			}
+			if s.Proxy == ProxyDocker && !strings.Contains(compose, "traefik.http.routers.ocis.rule") {
+				t.Error("labels missing in docker mode")
+			}
+			if s.Proxy == ProxyFile && strings.Contains(compose, "traefik.enable") {
+				t.Error("labels present in file mode")
+			}
+			le := strings.Contains(static, "certificatesResolvers")
+			if le != (s.TLS == TLSLetsEncrypt) {
+				t.Errorf("acme resolver=%v for tls %s", le, s.TLS)
+			}
+			if s.TLS == TLSLetsEncrypt && s.Proxy == ProxyFile && !strings.Contains(dynamic, "certResolver: letsencrypt") {
+				t.Error("routers do not use the resolver")
+			}
+			for _, r := range st.Routes {
+				if !strings.Contains(static, "  "+r.EntryPoint+":\n") {
+					t.Errorf("entry point %s missing", r.EntryPoint)
+				}
+			}
+			for svc, want := range map[string]bool{
+				"collabora:": s.Office == OfficeCollabora, "onlyoffice:": s.Office == OfficeOnlyOffice,
+				"tika:": s.Search, "clamav:": s.Antivirus, "keycloak:": s.Keycloak, "storage-users-vault:": s.Vault,
+			} {
+				if got := strings.Contains(compose, "\n  "+svc+"\n"); got != want {
+					t.Errorf("service %s present=%v, want %v", svc, got, want)
+				}
+			}
+			if s.Vault && !strings.Contains(compose, "OCIS_MFA_ENABLED") {
+				t.Error("vault without MFA")
+			}
+			if s.SMTPHost != "" && !strings.Contains(compose, `OCIS_ADD_RUN_SERVICES: "antivirus,notifications"`) {
+				t.Error("notifications/antivirus services not started")
+			}
+		})
+	}
+}
+
+// TestComposeConfigValid lets docker compose itself validate every combination.
+func TestComposeConfigValid(t *testing.T) {
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("docker not installed")
+	}
+	if out, err := exec.Command("docker", "compose", "version").CombinedOutput(); err != nil {
+		t.Skipf("docker compose not available: %s", out)
+	}
+	for name, s := range combos() {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			e := ParseEnv(nil)
+			if _, err := WriteFiles(dir, &s, e); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("docker", "compose", "config", "--quiet")
+			cmd.Dir = dir
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("docker compose config: %v\n%s", err, out)
+			}
+			if s.Office == OfficeCollabora {
+				if b, err := os.ReadFile(filepath.Join(dir, "config/collabora/proof_key")); err != nil || !strings.Contains(string(b), "PRIVATE KEY") {
+					t.Error("proof key missing")
+				}
+			}
+			if st, _ := os.Stat(filepath.Join(dir, ".env")); st.Mode().Perm() != 0o600 {
+				t.Errorf(".env mode %v", st.Mode().Perm())
+			}
+		})
+	}
+}
+
+func TestRealm(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.HTTPSPort, s.AdminPassword = "cloud.example.com", 9443, "s3cret"
+	raw, err := RenderRealm(&s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "ocis.owncloud.test") {
+		t.Error("example domain left in realm")
+	}
+	if !strings.Contains(string(raw), "https://cloud.example.com:9443/") {
+		t.Error("realm does not use our address")
+	}
+	var realm struct {
+		Users []struct {
+			Username    string           `json:"username"`
+			Credentials []map[string]any `json:"credentials"`
+		} `json:"users"`
+	}
+	if err := json.Unmarshal(raw, &realm); err != nil {
+		t.Fatal(err)
+	}
+	if len(realm.Users) != 1 || realm.Users[0].Username != "admin" {
+		t.Fatalf("demo users not removed: %+v", realm.Users)
+	}
+	if realm.Users[0].Credentials[0]["value"] != "s3cret" {
+		t.Error("admin password not set")
+	}
+}
+
+func TestWebWizardAuth(t *testing.T) {
+	inst := &Installation{Dir: t.TempDir(), Env: ParseEnv(nil), Settings: DefaultSettings()}
+	w := NewWebWizard(inst, inst.Settings, ApplyOptions{}, func(string, ...any) {})
+	srv := httptest.NewServer(w.Handler())
+	defer srv.Close()
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+	get := func(path string, cookie *http.Cookie) *http.Response {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+path, nil)
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp
+	}
+	if r := get("/", nil); r.StatusCode != http.StatusForbidden {
+		t.Errorf("page without token: %d", r.StatusCode)
+	}
+	if r := get("/api/state", nil); r.StatusCode != http.StatusForbidden {
+		t.Errorf("api without token: %d", r.StatusCode)
+	}
+	if r := get("/?token=wrong", nil); r.StatusCode != http.StatusForbidden {
+		t.Errorf("wrong token: %d", r.StatusCode)
+	}
+	r := get("/?token="+w.token, nil)
+	if r.StatusCode != http.StatusSeeOther || len(r.Cookies()) != 1 {
+		t.Fatalf("valid token: %d %v", r.StatusCode, r.Cookies())
+	}
+	c := r.Cookies()[0]
+	if !c.HttpOnly || c.SameSite != http.SameSiteStrictMode {
+		t.Error("cookie not HttpOnly/SameSite=Strict")
+	}
+	if r := get("/", c); r.StatusCode != http.StatusOK || !strings.Contains(r.Header.Get("Content-Security-Policy"), "default-src 'self'") {
+		t.Errorf("page with cookie: %d", r.StatusCode)
+	}
+	if r := get("/api/state", c); r.StatusCode != http.StatusOK {
+		t.Errorf("api with cookie: %d", r.StatusCode)
+	}
+}
+
+func TestWebFormDoesNotLeakSecrets(t *testing.T) {
+	s := DefaultSettings()
+	s.SMTPPassword, s.AdminPassword = "mailpw", "adminpw"
+	b, _ := json.Marshal(formFromSettings(&s))
+	if strings.Contains(string(b), "mailpw") || strings.Contains(string(b), "adminpw") {
+		t.Errorf("secret in form: %s", b)
+	}
+	// an empty password from the form keeps the stored one
+	f := formFromSettings(&s)
+	f.Mail, f.SMTPHost = true, "smtp.example.com"
+	if got := f.apply(s, true); got.SMTPPassword != "mailpw" {
+		t.Errorf("password dropped: %q", got.SMTPPassword)
+	}
+}
+
+func TestVersionAtLeast(t *testing.T) {
+	for v, want := range map[string]bool{"2.24.0": true, "2.29.1-desktop.1": true, "2.23.9": false, "5.8.1": true, "1.29": false} {
+		if versionAtLeast(v, 2, 24) != want {
+			t.Errorf("%s: want %v", v, want)
+		}
+	}
+}
+
+func TestChecksRun(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.HTTPPort, s.HTTPSPort = "ocis.localhost", 18080, 18443
+	res := RunChecks(context.Background(), t.TempDir(), &s)
+	names := map[string]bool{}
+	for _, r := range res {
+		names[r.Name] = true
+	}
+	for _, want := range []string{"Docker", "Port 18080", "Port 18443", "Folder for your files", "Memory"} {
+		if !names[want] {
+			t.Errorf("check %q missing: %+v", want, res)
+		}
+	}
+}
+
+func TestFirstInstallUntilStarted(t *testing.T) {
+	inst, err := OpenInstallation(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := DefaultSettings()
+	s.Domain = "ocis.localhost"
+	quiet := func(string, ...any) {}
+	// files written but never started: still counts as first install,
+	// and the password stays the same between runs
+	var firstPW string
+	for i := 0; i < 2; i++ {
+		res, err := inst.Apply(context.Background(), s, quiet, ApplyOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.FirstInstall || res.AdminPassword == "" {
+			t.Fatalf("run %d: password not shown before the first successful start", i)
+		}
+		if i == 0 {
+			firstPW = res.AdminPassword
+		} else if res.AdminPassword != firstPW {
+			t.Fatal("admin password changed between runs")
+		}
+	}
+	// after a successful start the password is not shown again
+	inst.Env.Set(setupCompleteKey, "true", "")
+	res, err := inst.Apply(context.Background(), s, quiet, ApplyOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.FirstInstall || res.AdminPassword != "" {
+		t.Fatal("password shown after setup was complete")
+	}
+}
+
+func TestBinaryRuntimeValidation(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.Runtime = "localhost", RuntimeBinary
+	s.SMTPHost = "smtp.example.com"
+	s.Normalize()
+	if err := s.Validate(); err != nil {
+		t.Fatalf("basic binary setup should be valid: %v", err)
+	}
+	s.Office, s.Antivirus = OfficeCollabora, true
+	err := s.Validate()
+	if err == nil || !strings.Contains(err.Error(), "office editing, antivirus need Docker") {
+		t.Fatalf("want docker-only error, got %v", err)
+	}
+}
+
+func TestBinaryTraefikAndEnv(t *testing.T) {
+	dir := t.TempDir()
+	s := DefaultSettings()
+	s.Domain, s.Runtime, s.TLS, s.Email = "cloud.example.com", RuntimeBinary, TLSLetsEncrypt, "me@example.com"
+	s.AdminPassword = "pw"
+	p := pathsFor(dir, &s)
+	st := binaryStack(&s, p)
+	static, dynamic := RenderTraefikStatic(st), RenderTraefikDynamic(st)
+	for _, want := range []string{filepath.Join(p.traefikDir, "dynamic.yml"), filepath.Join(p.certs, "acme.json"), "certificatesResolvers"} {
+		if !strings.Contains(static, want) {
+			t.Errorf("static config missing %q:\n%s", want, static)
+		}
+	}
+	if !strings.Contains(dynamic, `url: "http://127.0.0.1:9200"`) || strings.Contains(static, "docker.sock") {
+		t.Errorf("binary routing wrong:\n%s", dynamic)
+	}
+	// ocis.env from the user is merged, managed values win
+	if err := os.WriteFile(filepath.Join(dir, "ocis.env"), []byte("OCIS_LOG_LEVEL=debug\nPROXY_TLS=true\nMY_VAR='x y'\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{}
+	for _, kv := range mergedEnv(dir, binaryEnv(&s, p)) {
+		env[kv.K] = kv.V
+	}
+	if env["MY_VAR"] != "x y" || env["PROXY_TLS"] != "false" || env["OCIS_LOG_LEVEL"] != "info" {
+		t.Errorf("merge: %v", env)
+	}
+	if env["OCIS_CONFIG_DIR"] != p.config || env["PROXY_HTTP_ADDR"] != "127.0.0.1:9200" || env["OCIS_URL"] != "https://cloud.example.com" {
+		t.Errorf("managed env: %v", env)
+	}
+}
+
+func TestLaunchdPlist(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(t.TempDir(), "my cloud")
+	s := DefaultSettings()
+	s.Domain, s.Runtime, s.AdminPassword = "localhost", RuntimeBinary, `a<b&"c`
+	p := pathsFor(dir, &s)
+	m := &launchdManager{project: ProjectName(dir)}
+	if err := m.install(context.Background(), binaryServices(&s, p), binaryEnv(&s, p), p); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(m.plist("ocis"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plist := string(raw)
+	if !strings.Contains(plist, "a&lt;b&amp;&#34;c") || !strings.Contains(plist, "<key>KeepAlive</key><true/>") {
+		t.Errorf("plist not escaped or not kept alive:\n%s", plist)
+	}
+	if st, _ := os.Stat(m.plist("ocis")); st.Mode().Perm() != 0o600 {
+		t.Errorf("plist with secrets has mode %v", st.Mode().Perm())
+	}
+}
+
+func TestSystemdQuote(t *testing.T) {
+	if got := systemdQuote(`a "b" $c \d`); got != `"a \"b\" $$c \\d"` {
+		t.Error(got)
+	}
+}
+
+func TestNginxConfig(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.TLS, s.Office, s.Vault = "cloud.example.com", TLSExternal, OfficeCollabora, true
+	s.Normalize()
+	conf := RenderNginx(&s, "/opt/ocis")
+	for _, want := range []string{
+		"listen 443 ssl;", "proxy_pass http://127.0.0.1:9200;",
+		"listen 9980 ssl;", "proxy_pass http://127.0.0.1:19980;",
+		"listen 8443 ssl;", "proxy_pass http://127.0.0.1:18080;",
+		"client_max_body_size 0;", "proxy_set_header Upgrade $http_upgrade;",
+		"server_name cloud.example.com;", "/etc/letsencrypt/live/cloud.example.com/fullchain.pem",
+		"return 301 https://", "sudo cp /opt/ocis/nginx-ocis.conf /etc/nginx/conf.d/ocis.conf",
+	} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("nginx config missing %q", want)
+		}
+	}
+	if s.URL() != "https://cloud.example.com" {
+		t.Error(s.URL())
+	}
+	// a web server on another port: no http redirect block, address with port
+	s.HTTPSPort = 8443
+	s.Vault, s.Keycloak = false, false
+	if strings.Contains(RenderNginx(&s, "/opt/ocis"), "return 301") || s.URL() != "https://cloud.example.com:8443" {
+		t.Error("custom port handling")
+	}
+}
+
+func TestExternalBinaryHasNoTraefik(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.TLS, s.Runtime = "cloud.example.com", TLSExternal, RuntimeBinary
+	svcs := binaryServices(&s, pathsFor(t.TempDir(), &s))
+	if len(svcs) != 1 || svcs[0].name != "ocis" {
+		t.Errorf("services: %+v", svcs)
+	}
+}
+
+// Containers bind-mount single config files; replacing such a file (new
+// inode) leaves the container with a stale or missing file.
+func TestMountedFilesKeepTheirInode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "coolwsd.xml")
+	inode := func() uint64 {
+		st, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Sys().(*syscall.Stat_t).Ino
+	}
+	if changed, err := writeMounted(path, []byte("a"), 0o644); err != nil || !changed {
+		t.Fatalf("first write: %v %v", changed, err)
+	}
+	before := inode()
+	if changed, _ := writeMounted(path, []byte("a"), 0o644); changed {
+		t.Error("unchanged content reported as changed")
+	}
+	if changed, _ := writeMounted(path, []byte("b"), 0o644); !changed {
+		t.Error("change not reported")
+	}
+	if inode() != before {
+		t.Error("file was replaced instead of overwritten in place")
+	}
+	if b, _ := os.ReadFile(path); string(b) != "b" {
+		t.Errorf("content %q", b)
+	}
+}
+
+// the releases on GitHub when this was written
+var testReleases = []release{
+	{"8.2.4", false}, {"8.0.11", false}, {"9.0.0-rc.3", true}, {"9.0.0-rc.2", true},
+	{"8.2.3", false}, {"8.0.10", false}, {"9.0.0-rc.10", true}, {"7.3.1", false},
+}
+
+func TestPickVersion(t *testing.T) {
+	cases := []struct {
+		channel, installed, want, wantErr string
+		rels                              []release
+	}{
+		{ChannelStable, "", "8.2.4", "", testReleases},
+		{ChannelStable, "8.0.10", "8.2.4", "", testReleases}, // newest 8.x, never 9
+		{ChannelStable, "7.3.0", "7.3.1", "", testReleases},  // stays on 7.x
+		// a development build of 9.0 is newer than any 8.x release
+		{ChannelStable, "9.0.0+be71fb46", "", "cannot go back", testReleases},
+		{ChannelStable, "9.0.0-rc.3", "", "cannot go back", testReleases}, // no downgrade
+		// once 9.0.0 is out, stable on a release candidate moves to it
+		{ChannelStable, "9.0.0-rc.3", "9.0.0", "", append([]release{{"9.0.0", false}}, testReleases...)},
+	}
+	for _, c := range cases {
+		got, err := pickVersion(c.rels, c.channel, c.installed)
+		switch {
+		case c.wantErr != "":
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Errorf("%s from %q: want error %q, got %q %v", c.channel, c.installed, c.wantErr, got, err)
+			}
+		case err != nil || got != c.want:
+			t.Errorf("%s from %q: got %q %v, want %q", c.channel, c.installed, got, err, c.want)
+		}
+	}
+	if nm := newerMajor(testReleases, "7.3.1"); nm != "8.2.4" {
+		t.Errorf("newer major: %q", nm)
+	}
+	if nm := newerMajor(testReleases, "8.2.4"); nm != "" {
+		t.Errorf("release candidates are not a newer stable major: %q", nm)
+	}
+}
+
+func TestResolveVersionOnlyWhenNeeded(t *testing.T) {
+	calls := 0
+	old := fetchReleases
+	fetchReleases = func(context.Context) ([]release, error) { calls++; return testReleases, nil }
+	defer func() { fetchReleases = old }()
+	quiet := func(string, ...any) {}
+
+	inst := &Installation{Dir: t.TempDir(), Env: ParseEnv(nil)}
+	s := DefaultSettings()
+	if err := inst.resolveVersion(context.Background(), &s, s, quiet, false); err != nil || s.OcisTag != "8.2.4" {
+		t.Fatalf("new install: %q %v", s.OcisTag, err)
+	}
+	// existing installation with an exact version: no lookup, no change
+	inst.Existing = true
+	inst.Env.Set(installedKey, "8.2.4", "")
+	if err := inst.resolveVersion(context.Background(), &s, s, quiet, false); err != nil || calls != 1 {
+		t.Fatalf("looked up again without need (%d calls)", calls)
+	}
+	// switching to latest uses the daily development build
+	prev := s
+	s.Channel = ChannelLatest
+	if err := inst.resolveVersion(context.Background(), &s, prev, quiet, false); err != nil || s.OcisImage != rollingImage || s.OcisTag != "latest" {
+		t.Fatalf("switch to latest: %s:%s %v", s.OcisImage, s.OcisTag, err)
+	}
+	// and back to stable is refused once the development build runs
+	inst.Env.Set(installedKey, "9.0.0+be71fb46", "")
+	prev = s
+	s.Channel = ChannelStable
+	if err := inst.resolveVersion(context.Background(), &s, prev, quiet, false); err == nil {
+		t.Fatal("downgrade to stable was allowed")
+	}
+}
+
+func TestLatestNeedsDocker(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.Runtime, s.Channel = "localhost", RuntimeBinary, ChannelLatest
+	if err := s.Validate(); err == nil || !strings.Contains(err.Error(), "only available with Docker") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestRemovableMountPath(t *testing.T) {
+	for p, want := range map[string]bool{"/mnt/bigdisk/ocis": true, "/media/usb": true, "/mnt": false, "/opt/ocis": false, "/mntx/a": false} {
+		if isRemovableMountPath(p) != want {
+			t.Errorf("%s: want %v", p, want)
+		}
+	}
+	// a folder in the temp dir is on some filesystem; just make sure it is found
+	if _, ok := sameFilesystemAsRoot(filepath.Join(t.TempDir(), "not", "there", "yet")); !ok {
+		t.Error("nearest existing parent not found")
+	}
+}
+
+func TestDataDirTilde(t *testing.T) {
+	home, _ := os.UserHomeDir()
+	s := DefaultSettings()
+	s.DataDir = "~/cloud-files"
+	s.Normalize()
+	if s.DataDir != filepath.Join(home, "cloud-files") {
+		t.Error(s.DataDir)
+	}
+}
+
+func TestProbeThrough(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/status.php":
+			fmt.Fprint(w, `{"installed":true,"productversion":"8.2.4"}`)
+		case "/other":
+			fmt.Fprint(w, "<html>some other website</html>")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := srv.Client()
+	if r := probeThrough(context.Background(), c, srv.URL+"/status.php", "productversion"); r != "" {
+		t.Error(r)
+	}
+	if r := probeThrough(context.Background(), c, srv.URL+"/other", "productversion"); !strings.Contains(r, "expected service") {
+		t.Errorf("another site was taken for oCIS: %q", r)
+	}
+	if r := probeThrough(context.Background(), c, srv.URL+"/missing", "productversion"); r != "HTTP 404" {
+		t.Error(r)
+	}
+}
+
+func TestNginxChangedIsReported(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, nginxFile)
+	os.WriteFile(path, []byte("old"), 0o644)
+	inst := &Installation{Dir: dir, nginxBefore: []byte("old"), hadNginx: true}
+	os.WriteFile(path, []byte("new with collabora"), 0o644)
+	s := DefaultSettings()
+	s.Domain, s.TLS, s.HTTPSPort = "localhost", TLSExternal, 1 // nothing listens: fails fast
+	res := &Result{}
+	inst.checkExternal(context.Background(), &s, res, func(string, ...any) {})
+	if !res.NginxChanged || res.Reachable || res.NginxConfig != path {
+		t.Errorf("%+v", res)
+	}
+}
+
+func TestDetectWebServerCert(t *testing.T) {
+	// a web server with its own certificate, like a self-made one on nginx
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+	port, _ := strconv.Atoi(srv.URL[strings.LastIndex(srv.URL, ":")+1:])
+	s := DefaultSettings()
+	s.Domain, s.TLS, s.HTTPSPort = "127.0.0.1", TLSExternal, port
+	if kind, _ := checkWebServerCert(context.Background(), &s); kind != certOwn {
+		t.Fatalf("own certificate not detected: %v", kind)
+	}
+	detectWebServerCert(context.Background(), &s, func(string, ...any) {})
+	if !s.ExternalSelfSigned || !s.Insecure() {
+		t.Error("oCIS not set up to trust the own certificate")
+	}
+	// nothing answers: keep the previous setting
+	srv.Close()
+	detectWebServerCert(context.Background(), &s, func(string, ...any) {})
+	if !s.ExternalSelfSigned {
+		t.Error("setting changed without an answer")
+	}
+}
+
+func TestRealmNeverImportsSecretPlaceholders(t *testing.T) {
+	raw, err := assets.ReadFile("assets/keycloak-realm.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// a newer copy of the example realm, with a placeholder client secret
+	patched := strings.Replace(string(raw), `"clientId": "web"`, `"clientId": "web", "secret": "__INVITATIONS_CLIENT_SECRET__"`, 1)
+	if !strings.Contains(patched, "__INVITATIONS_CLIENT_SECRET__") {
+		t.Fatal("test setup: placeholder not inserted")
+	}
+	s := DefaultSettings()
+	s.Domain, s.AdminPassword = "cloud.example.com", "pw"
+	got, err := renderRealm([]byte(patched), &s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(got), "_SECRET__") {
+		t.Fatal("placeholder imported as a secret")
+	}
+}

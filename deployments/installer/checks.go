@@ -1,0 +1,261 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// Check outcomes.
+const (
+	CheckOK   = "ok"
+	CheckWarn = "warn"
+	CheckFail = "fail"
+)
+
+// CheckResult is the outcome of one pre-flight check.
+type CheckResult struct {
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Message string `json:"message"`
+}
+
+// featureRAM is a rough extra memory need per feature, in GB.
+func featureRAM(s *Settings) float64 {
+	ram := 1.0 // oCIS + Traefik
+	if s.Office != OfficeNone {
+		ram += 2
+	}
+	if s.Search {
+		ram += 1
+	}
+	if s.Antivirus {
+		ram += 1.5
+	}
+	if s.Keycloak {
+		ram += 1
+	}
+	return ram
+}
+
+// RunChecks checks that the settings can work on this machine.
+func RunChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
+	var res []CheckResult
+	add := func(name, status, format string, args ...any) {
+		res = append(res, CheckResult{name, status, fmt.Sprintf(format, args...)})
+	}
+
+	if s.Runtime == RuntimeBinary {
+		return append(res, binaryChecks(ctx, dir, s)...)
+	}
+	engine, composeV, err := dockerVersions(ctx)
+	dockerOK := err == nil
+	switch {
+	case errors.Is(err, errNoDocker):
+		add("Docker", CheckFail, "Docker is not installed. See https://docs.docker.com/engine/install/")
+	case err != nil:
+		add("Docker", CheckFail, "%v", err)
+	case !versionAtLeast(composeV, 2, 24):
+		add("Docker", CheckFail, "Docker Compose %s is too old, version 2.24 or newer is needed", composeV)
+	default:
+		add("Docker", CheckOK, "Docker %s with Compose %s", engine, composeV)
+	}
+
+	// ports: skip the ones our own running Traefik already holds
+	var running map[string]bool
+	if dockerOK {
+		if _, err := os.Stat(filepath.Join(dir, "docker-compose.yml")); err == nil {
+			running = runningServices(ctx, dir)
+		}
+	}
+	return append(res, commonChecks(ctx, dir, s, running["traefik"] || (s.External() && running["ocis"]))...)
+}
+
+// binaryChecks are the checks for running without Docker.
+func binaryChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
+	var res []CheckResult
+	if err := binaryPlatformSupported(); err != nil {
+		res = append(res, CheckResult{"System", CheckFail, err.Error()})
+	} else if runtime.GOOS == "linux" && os.Geteuid() != 0 {
+		res = append(res, CheckResult{"Permissions", CheckFail, "running without Docker sets up system services - run the installer with sudo"})
+	} else {
+		res = append(res, CheckResult{"System", CheckOK, fmt.Sprintf("oCIS and Traefik for %s/%s will be downloaded from GitHub", runtime.GOOS, runtime.GOARCH)})
+	}
+	// our own Traefik holds the ports when the installation is running
+	ours := false
+	if data, err := os.ReadFile(filepath.Join(dir, ".env")); err == nil {
+		if v := installedVersion(ParseEnv(data)); v != "" {
+			client, url := localClient(s, s.HTTPSPort), s.URL()+"/status.php"
+			if s.External() {
+				client, url = &http.Client{Timeout: 5 * time.Second}, fmt.Sprintf("http://127.0.0.1:%d/status.php", localOcisPort)
+			}
+			status, err := probe(ctx, client, url)
+			ours = err == nil && status == 200
+		}
+	}
+	return append(res, commonChecks(ctx, dir, s, ours)...)
+}
+
+// commonChecks are the checks for both runtimes.
+func commonChecks(ctx context.Context, dir string, s *Settings, portsOurs bool) []CheckResult {
+	var res []CheckResult
+	add := func(name, status, format string, args ...any) {
+		res = append(res, CheckResult{name, status, fmt.Sprintf(format, args...)})
+	}
+	ports := s.publishedPorts()
+	listenHost := ""
+	if s.External() {
+		ports, listenHost = s.localPorts(), "127.0.0.1"
+	}
+	for _, p := range ports {
+		name := fmt.Sprintf("Port %d", p.port)
+		if s.External() {
+			name = fmt.Sprintf("Local port %d (%s)", p.port, p.name)
+		}
+		if portsOurs {
+			add(name, CheckOK, "used by this installation")
+			continue
+		}
+		l, err := net.Listen("tcp", net.JoinHostPort(listenHost, strconv.Itoa(p.port)))
+		switch {
+		case err == nil:
+			l.Close()
+			add(name, CheckOK, "free")
+		case errors.Is(err, syscall.EACCES):
+			add(name, CheckWarn, "could not be tested without admin rights (Docker will report it if it is in use)")
+		default:
+			add(name, CheckFail, "already in use by another program - stop it or choose another port")
+		}
+	}
+
+	switch {
+	case s.External():
+		add("HTTPS", CheckOK, "handled by your web server; the installer writes an nginx configuration for it")
+		if !s.IsIP() {
+			if _, err := net.DefaultResolver.LookupHost(ctx, s.Domain); err != nil {
+				add("Domain "+s.Domain, CheckWarn, "does not resolve yet - your web server needs it to point to this computer")
+			}
+		}
+	case s.TLS == TLSLetsEncrypt:
+		res = append(res, checkDNS(ctx, s.Domain))
+	default:
+		add("HTTPS", CheckWarn, "your browser will show a security warning the first time - normal in a home network, the connection is still encrypted")
+	}
+
+	res = append(res, checkDataDir(ctx, dir, s))
+
+	ram := featureRAM(s)
+	if total := totalMemoryGB(); total > 0 && total < ram {
+		add("Memory", CheckWarn, "the selected features need about %.1f GB of RAM, this computer has %.1f GB", ram, total)
+	} else {
+		add("Memory", CheckOK, "the selected features need about %.1f GB of RAM", ram)
+	}
+	return res
+}
+
+func checkDNS(ctx context.Context, domain string) CheckResult {
+	name := "Domain " + domain
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	ips, err := net.DefaultResolver.LookupIPAddr(ctx, domain)
+	if err != nil || len(ips) == 0 {
+		return CheckResult{name, CheckFail, "does not point to any server yet. Add a DNS 'A' record for it with your server's public IP address at your domain provider, then try again (changes can take a while to spread)"}
+	}
+	local := localIPs()
+	var found []string
+	for _, ip := range ips {
+		found = append(found, ip.IP.String())
+		if local[ip.IP.String()] {
+			return CheckResult{name, CheckOK, "points to this server (" + ip.IP.String() + ")"}
+		}
+	}
+	for _, ip := range ips {
+		if ip.IP.IsPrivate() || ip.IP.IsLoopback() {
+			return CheckResult{name, CheckFail, fmt.Sprintf("points to %s, a private address - Let's Encrypt cannot reach it", ip.IP)}
+		}
+	}
+	return CheckResult{name, CheckWarn, fmt.Sprintf("points to %s. If that is your router's public IP, make sure ports 80 and 443 are forwarded to this computer", strings.Join(found, ", "))}
+}
+
+func localIPs() map[string]bool {
+	m := map[string]bool{}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return m
+	}
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			m[n.IP.String()] = true
+		}
+	}
+	return m
+}
+
+func checkDataDir(ctx context.Context, dir string, s *Settings) CheckResult {
+	path := resolveDataDir(dir, s)
+	name := "Folder for your files"
+	// a drive that is not mounted: the folder would end up on the system disk
+	if runtime.GOOS == "linux" && isRemovableMountPath(path) {
+		if same, ok := sameFilesystemAsRoot(path); ok && same {
+			return CheckResult{name, CheckFail, fmt.Sprintf("%s is on the system disk - the drive does not seem to be mounted. Mount it (and add it to /etc/fstab so it is mounted at boot), then try again", path)}
+		}
+	}
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		return CheckResult{name, CheckFail, fmt.Sprintf("cannot create %s: %v", path, err)}
+	}
+	f, err := os.CreateTemp(path, ".write-test-")
+	if err != nil {
+		return CheckResult{name, CheckFail, fmt.Sprintf("%s is not writable: %v", path, err)}
+	}
+	f.Close()
+	os.Remove(f.Name())
+	// Docker Desktop only reaches the folders it shares
+	if runtime.GOOS == "darwin" && s.Runtime == RuntimeDocker {
+		if out, err := dockerOutput(ctx, "", "run", "--rm", "-v", path+":/check", "alpine:3", "true"); err != nil {
+			low := strings.ToLower(out)
+			if strings.Contains(low, "mounts denied") || strings.Contains(low, "not shared") || strings.Contains(low, "file sharing") {
+				return CheckResult{name, CheckFail, fmt.Sprintf("Docker Desktop cannot use %s - it only shares some folders (by default /Users, /Volumes, /private and /tmp). Add this folder in Docker Desktop -> Settings -> Resources -> File sharing, or choose a folder under /Users or /Volumes", path)}
+			}
+		}
+	}
+	if free := freeDiskGB(path); free >= 0 && free < 5 {
+		return CheckResult{name, CheckWarn, fmt.Sprintf("%s has only %.1f GB free", path, free)}
+	}
+	return CheckResult{name, CheckOK, path + " (on this computer)"}
+}
+
+// isRemovableMountPath reports whether path is where extra drives are mounted.
+func isRemovableMountPath(path string) bool {
+	for _, p := range []string{"/mnt/", "/media/", "/run/media/"} {
+		if strings.HasPrefix(path+"/", p) && len(path) > len(p) {
+			return true
+		}
+	}
+	return false
+}
+
+func resolveDataDir(dir string, s *Settings) string {
+	if filepath.IsAbs(s.DataDir) {
+		return s.DataDir
+	}
+	return filepath.Join(dir, s.DataDir)
+}
+
+// HasFailures reports whether any check failed.
+func HasFailures(res []CheckResult) bool {
+	for _, r := range res {
+		if r.Status == CheckFail {
+			return true
+		}
+	}
+	return false
+}
