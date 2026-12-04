@@ -1,20 +1,78 @@
-// Package schoolinfo holds the SchoolInfo type used by identity.Backend.GetSchoolInfo.
+// Package schoolinfo holds the school role/home school data the identity backend collects while
+// it searches for users, and the Collector that carries it on the request context between the
+// backend and the graph service handler.
 //
-// It lives in its own leaf package, instead of directly in package identity, so that the
-// mockery-generated identity.Backend mock (package identity/mocks) can reference the type
-// without importing package identity itself. Package identity's own internal (package identity)
-// test files import identity/mocks for the LDAP client mock; if identity/mocks imported identity
-// back, that would be an import cycle disallowed for internal test files. identity.SchoolInfo is
-// a type alias for schoolinfo.SchoolInfo, so callers outside this package never see the
-// difference.
+// It lives in its own leaf package, instead of directly in package identity or package svc, so
+// that the graph service and the identity backend can share one type without either importing
+// the other, and so the mockery-generated identity.Backend mock (package identity/mocks) can
+// depend on it without importing package identity, which package identity's own test files also
+// import and would otherwise create an import cycle.
 package schoolinfo
 
-// SchoolInfo holds a user's raw userClass directory attribute together with their resolved home
-// school.
+import (
+	"context"
+	"sync"
+)
+
+// SchoolInfo holds a user's raw school-role directory attribute values together with their
+// resolved home school.
 type SchoolInfo struct {
-	// UserClass holds the raw userClass attribute values for the user.
+	// UserClass holds the raw school-role attribute values for the user.
 	UserClass []string
 	// HomeSchool holds the resolved instance name of the user's home school, or the empty string
 	// if it could not be determined.
 	HomeSchool string
+}
+
+// Collector gathers SchoolInfo per user ID for a single request. The identity backend puts
+// entries into it while it searches for users; the graph service handler reads them back once
+// the search is done, instead of issuing a separate lookup. It is safe for concurrent use and
+// safe to call Put more than once for the same user ID (last write wins), so a backend that is
+// called more than once while handling a request (for example the $filter evaluator, which can
+// call the backend several times) does not need to coordinate with its earlier calls.
+type Collector struct {
+	mu   sync.Mutex
+	info map[string]SchoolInfo
+}
+
+// NewCollector returns an empty Collector.
+func NewCollector() *Collector {
+	return &Collector{info: make(map[string]SchoolInfo)}
+}
+
+// Put records info for the given user ID, overwriting any value already recorded for that ID. It
+// does nothing if id is empty.
+func (c *Collector) Put(id string, info SchoolInfo) {
+	if id == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.info[id] = info
+}
+
+// Get returns the info recorded for the given user ID, and whether any was recorded.
+func (c *Collector) Get(id string) (SchoolInfo, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	info, ok := c.info[id]
+	return info, ok
+}
+
+type contextKey struct{}
+
+// NewContext returns a copy of ctx carrying a new, empty Collector. The graph service handler
+// calls this before it asks the identity backend for users, but only when the request will show
+// a school-role or home-school attribute, so a search that never asks for them pays no extra
+// cost and the identity backend's attribute list stays unchanged.
+func NewContext(ctx context.Context) context.Context {
+	return context.WithValue(ctx, contextKey{}, NewCollector())
+}
+
+// FromContext returns the Collector carried on ctx, and whether one was found. The identity
+// backend uses this to decide whether to request the school-role attribute and record what it
+// finds; the graph service handler uses it to read the results back.
+func FromContext(ctx context.Context) (*Collector, bool) {
+	c, ok := ctx.Value(contextKey{}).(*Collector)
+	return c, ok
 }

@@ -10,7 +10,6 @@ import (
 	cs3user "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
 	libregraph "github.com/owncloud/libre-graph-api-go"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/errorcode"
-	"github.com/owncloud/ocis/v2/services/graph/pkg/identity/schoolinfo"
 )
 
 // Errors used by the interfaces
@@ -29,12 +28,6 @@ const (
 	UserTypeFederated = "Federated"
 )
 
-// SchoolInfo holds a user's raw userClass directory attribute together with their
-// resolved home school, as returned by Backend.GetSchoolInfo. It is a type alias (not merely
-// an equivalent struct) for schoolinfo.SchoolInfo - see that package's doc comment for why the
-// type lives there instead of here.
-type SchoolInfo = schoolinfo.SchoolInfo
-
 // Backend defines the Interface for an IdentityBackend implementation
 type Backend interface {
 	// CreateUser creates a given user in the identity backend.
@@ -50,10 +43,6 @@ type Backend interface {
 	GetPreciseUser(ctx context.Context, name string, instancename string, oreq *godata.GoDataRequest) (*libregraph.User, error)
 	// GetUserClass returns the userClass of a user and whether they are a member of this instance.
 	GetUserClass(ctx context.Context, id string) (userClass []string, member bool, err error)
-	// GetSchoolInfo returns the userClass and resolved home school for the given user IDs, keyed
-	// by user ID. Users with no matching backend entry are omitted from the result. An empty
-	// userIDs slice returns an empty map without querying the backend.
-	GetSchoolInfo(ctx context.Context, userIDs []string) (map[string]SchoolInfo, error)
 	GetUsers(ctx context.Context, oreq *godata.GoDataRequest) ([]*libregraph.User, error)
 	// FilterUsers returns a list of users that match the filter
 	FilterUsers(ctx context.Context, oreq *godata.GoDataRequest, filter *godata.ParseNode) ([]*libregraph.User, error)
