@@ -364,24 +364,29 @@ class GraphHelper {
 
 	/**
 	 * @param string $baseUrl
-	 * @param string $adminUser
-	 * @param string $adminPassword
+	 * @param string|null $adminUser
+	 * @param string|null $adminPassword
 	 * @param string $searchTerm
+	 * @param array $headers
+	 * @param bool $isVault
 	 *
 	 * @return ResponseInterface
 	 */
 	public static function searchUser(
 		string $baseUrl,
-		string $adminUser,
-		string $adminPassword,
+		?string $adminUser,
+		?string $adminPassword,
 		string $searchTerm,
+		array $headers = [],
+		bool $isVault = false,
 	): ResponseInterface {
-		$url = self::getFullUrl($baseUrl, "users?\$search=$searchTerm");
+		$url = self::getFullUrl($baseUrl, "users?\$search=$searchTerm", $isVault);
+		$requestHeaders = array_merge(self::getRequestHeaders(), $headers);
 		return HttpRequestHelper::get(
 			$url,
 			$adminUser,
 			$adminPassword,
-			self::getRequestHeaders(),
+			$requestHeaders,
 		);
 	}
 
@@ -1311,23 +1316,28 @@ class GraphHelper {
 
 	/**
 	 * @param string $baseUrl
-	 * @param string $user
-	 * @param string $password
+	 * @param string|null $user
+	 * @param string|null $password
+	 * @param array $headers
+	 * @param bool $isVault
 	 *
 	 * @return ResponseInterface
 	 * @throws GuzzleException
 	 */
 	public static function getApplications(
 		string $baseUrl,
-		string $user,
-		string $password,
+		?string $user,
+		?string $password,
+		array $headers = [],
+		bool $isVault = false,
 	): ResponseInterface {
-		$url = self::getFullUrl($baseUrl, 'applications');
+		$url = self::getFullUrl($baseUrl, 'applications', $isVault);
+		$requestHeaders = array_merge(self::getRequestHeaders(), $headers);
 		return HttpRequestHelper::get(
 			$url,
 			$user,
 			$password,
-			self::getRequestHeaders(),
+			$requestHeaders,
 		);
 	}
 
@@ -1415,25 +1425,34 @@ class GraphHelper {
 
 	/**
 	 * @param string $baseUrl
-	 * @param string $user
-	 * @param string $password
+	 * @param string|null $user
+	 * @param string|null $password
 	 * @param string $roleId
+	 * @param array $headers
+	 * @param bool $isVault
 	 *
 	 * @return ResponseInterface
 	 * @throws GuzzleException
 	 */
 	public static function getUsersWithFilterRoleAssignment(
 		string $baseUrl,
-		string $user,
-		string $password,
+		?string $user,
+		?string $password,
 		string $roleId,
+		array $headers = [],
+		bool $isVault = false,
 	): ResponseInterface {
-		$url = self::getFullUrl($baseUrl, 'users?$filter=appRoleAssignments/any(m:m/appRoleId ' . "eq '$roleId')");
+		$url = self::getFullUrl(
+			$baseUrl,
+			'users?$filter=appRoleAssignments/any(m:m/appRoleId ' . "eq '$roleId')",
+			$isVault,
+		);
+		$requestHeaders = array_merge(self::getRequestHeaders(), $headers);
 		return HttpRequestHelper::get(
 			$url,
 			$user,
 			$password,
-			self::getRequestHeaders(),
+			$requestHeaders,
 		);
 	}
 

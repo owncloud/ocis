@@ -591,9 +591,9 @@ class GraphContext implements Context {
 	 */
 	public function getAdminOrUserCredentials(?string $user): array {
 		$credentials["username"] = $user ? $this->featureContext->getActualUsername($user)
-		: $this->featureContext->getAdminUsername();
+			: $this->featureContext->getAdminUsername();
 		$credentials["password"] = $user ? $this->featureContext->getPasswordForUser($user)
-		: $this->featureContext->getAdminPassword();
+			: $this->featureContext->getAdminPassword();
 		return $credentials;
 	}
 	/**
@@ -1319,12 +1319,46 @@ class GraphContext implements Context {
 	 * @return void
 	 */
 	public function userSearchesForUserUsingGraphApi(string $byUser, string $searchTerm): void {
+		$this->searchForUser($byUser, $searchTerm, false);
+	}
+
+	/**
+	 * @When user :byUser searches for user in vault :searchTerm using Graph API
+	 *
+	 * @param string $byUser
+	 * @param string $searchTerm
+	 *
+	 * @return void
+	 */
+	public function userSearchesForUserInVaultUsingGraphApi(string $byUser, string $searchTerm): void {
+		$this->searchForUser($byUser, $searchTerm, true);
+	}
+
+	/**
+	 * @param string $byUser
+	 * @param string $searchTerm
+	 * @param bool $isVault
+	 *
+	 * @return void
+	 */
+	private function searchForUser(string $byUser, string $searchTerm, bool $isVault): void {
 		$credentials = $this->getAdminOrUserCredentials($byUser);
+		$user = $credentials['username'];
+		$password = $credentials['password'];
+		$headers = [];
+		if (KeycloakHelper::isTestingWithKeycloak()) {
+			$accessToken = $this->featureContext->getOcisUserToken($user)['token']['accessToken'];
+			$headers['Authorization'] = 'Bearer ' . $accessToken;
+			$user = null;
+			$password = null;
+		}
 		$response = GraphHelper::searchUser(
 			$this->featureContext->getBaseUrl(),
-			$credentials['username'],
-			$credentials['password'],
+			$user,
+			$password,
 			$searchTerm,
+			$headers,
+			$isVault,
 		);
 		$this->featureContext->setResponse($response);
 	}
@@ -1799,42 +1833,79 @@ class GraphContext implements Context {
 	 * Get roleId by role name
 	 *
 	 * @param string $role
+	 * @param bool $isVault
 	 *
 	 * @return string
 	 * @throws GuzzleException
 	 */
-	public function getRoleIdByRoleName(string $role): string {
-		$response = GraphHelper::getApplications(
-			$this->featureContext->getBaseUrl(),
-			$this->featureContext->getAdminUsername(),
-			$this->featureContext->getAdminPassword(),
-		);
-		$responseData = \json_decode($response->getBody()->getContents(), true, 512, JSON_THROW_ON_ERROR);
-		if (isset($responseData["value"][0]["appRoles"])) {
-			foreach ($responseData["value"][0]["appRoles"] as $value) {
-				if ($value["displayName"] === $role) {
-					return $value["id"];
-				}
+	public function getRoleIdByRoleName(string $role, bool $isVault = false): string {
+		if (empty($this->appEntity)) {
+			$headers = [];
+			$adminUser = $this->featureContext->getAdminUsername();
+			if (KeycloakHelper::isTestingWithKeycloak()) {
+				$accessToken = $this->featureContext->getOcisUserToken($adminUser)['token']['accessToken'];
+				$headers['Authorization'] = 'Bearer ' . $accessToken;
+				$adminUser = null;
+				$password = null;
+			} else {
+				$password = $this->featureContext->getAdminPassword();
 			}
+			$response = GraphHelper::getApplications(
+				$this->featureContext->getBaseUrl(),
+				$adminUser,
+				$password,
+				$headers,
+				$isVault,
+			);
+			// getJsonDecodedResponse rewinds the body and tolerates empty/non-JSON bodies
+			$applications = $this->featureContext->getJsonDecodedResponse($response);
+			Assert::assertNotEmpty(
+				$applications["value"][0]["appRoles"] ?? [],
+				__METHOD__
+				. "\nCould not read the application roles from the Graph API."
+				. "\nHTTP status code: " . $response->getStatusCode()
+				. "\nResponse body: " . (string) $response->getBody(),
+			);
+			$this->appEntity["id"] = $applications["value"][0]["id"];
+			foreach ($applications["value"][0]["appRoles"] as $value) {
+				$this->appEntity["appRoles"][$value['displayName']] = $value['id'];
+			}
+		}
+		if (!isset($this->appEntity["appRoles"][$role])) {
 			throw new Exception(__METHOD__ . " role with name $role not found");
 		}
+		return $this->appEntity["appRoles"][$role];
 	}
 
 	/**
-	 * @When the user :user gets all users with role :role using the Graph API
+	 * @When /^the user "([^"]*)" gets all users(| from vault)? with role "([^"]*)" using the Graph API$/
 	 *
 	 * @param string $user
+	 * @param string $isVault
 	 * @param string $role
 	 *
 	 * @return void
 	 * @throws GuzzleException
 	 */
-	public function userGetsAllUsersWithRoleUsingTheGraphApi(string $user, string $role): void {
+	public function userGetsAllUsersWithRoleUsingTheGraphApi(string $user, string $isVault, string $role): void {
+		$isVault = trim($isVault) === "from vault";
+		$roleId = $this->getRoleIdByRoleName($role, $isVault);
+		$headers = [];
+		if (KeycloakHelper::isTestingWithKeycloak()) {
+			$accessToken = $this->featureContext->getOcisUserToken($user)['token']['accessToken'];
+			$headers['Authorization'] = 'Bearer ' . $accessToken;
+			$user = null;
+			$password = null;
+		} else {
+			$password = $this->featureContext->getPasswordForUser($user);
+		}
 		$response = GraphHelper::getUsersWithFilterRoleAssignment(
 			$this->featureContext->getBaseUrl(),
 			$user,
-			$this->featureContext->getPasswordForUser($user),
-			$this->getRoleIdByRoleName($role),
+			$password,
+			$roleId,
+			$headers,
+			$isVault,
 		);
 		$this->featureContext->setResponse($response);
 	}
@@ -2010,7 +2081,7 @@ class GraphContext implements Context {
 			$response['appRoleId'],
 			__METHOD__
 			. "\nExpected rolId for role '$role'' to be '" . $this->appEntity["appRoles"][$role]
-			 . "' but got '" . $response['appRoleId'] . "'",
+			. "' but got '" . $response['appRoleId'] . "'",
 		);
 	}
 
@@ -2527,7 +2598,7 @@ class GraphContext implements Context {
 	 */
 	public function getAssignedRole(string $user): ResponseInterface {
 		$userId = $this->featureContext->getAttributeOfCreatedUser($user, 'id')
-		?: $this->featureContext->getUserIdByUserName($user);
+			?: $this->featureContext->getUserIdByUserName($user);
 		return (
 			GraphHelper::getAssignedRole(
 				$this->featureContext->getBAseUrl(),
@@ -2737,8 +2808,8 @@ class GraphContext implements Context {
 				foreach ($jsonBody->value as $share) {
 					$autoSync = $this->featureContext->getUserAutoSyncSetting($credentials['username']);
 					$tryAgain = !$share->{'@client.synchronize'}
-					&& $autoSync
-					&& $retried < HttpRequestHelper::maxHTTPRequestRetries();
+						&& $autoSync
+						&& $retried < HttpRequestHelper::maxHTTPRequestRetries();
 
 					if ($tryAgain) {
 						$retried += 1;
@@ -3258,7 +3329,7 @@ class GraphContext implements Context {
 			$actualActivity = $activities[$index];
 			$expectedActivity = $expectedValue['resource'] . ":" . $expectedValue['message'];
 			$actualActivity = $actualActivity->template->variables->resource->name
-			. ":" . $actualActivity->template->message;
+				. ":" . $actualActivity->template->message;
 			Assert::assertEquals($expectedActivity, $actualActivity, "Activity didn't match");
 		}
 	}
