@@ -841,11 +841,19 @@ func (i *LDAP) GetUserClass(ctx context.Context, id string) ([]string, bool, err
 	return e.GetEqualFoldAttributeValues(userClass), member, nil
 }
 
-// GetSchoolInfo implements the Backend Interface. It issues a single batched LDAP search across
-// all the given user IDs, reading the configured school role attribute (GRAPH_LDAP_USER_SCHOOL_ROLE_ATTRIBUTE,
-// defaulting to "userClass" if unset) and the member attribute in one round trip, and resolves each
-// user's home school via the same cached getInstanceName lookup, first-resolvable-member-wins, that
-// createUserModelFromLDAP already uses for CrossInstanceReference.
+// schoolInfoBatchSize is the maximum number of user IDs GetSchoolInfo puts into a single LDAP
+// search filter. Larger result lists are split into chunks of this size, one search per chunk,
+// so a single request never builds one huge OR filter.
+const schoolInfoBatchSize = 200
+
+// GetSchoolInfo implements the Backend Interface. It issues one batched LDAP search per chunk of
+// at most schoolInfoBatchSize user IDs, reading the configured school role attribute
+// (GRAPH_LDAP_USER_SCHOOL_ROLE_ATTRIBUTE, defaulting to "userClass" if unset) and the member
+// attribute in one round trip per chunk, merging all chunks' results into a single map. It
+// resolves each user's home school via the same cached getInstanceName lookup,
+// first-resolvable-member-wins, that createUserModelFromLDAP already uses for
+// CrossInstanceReference. If any chunk's search fails, GetSchoolInfo returns that error and no
+// result.
 func (i *LDAP) GetSchoolInfo(ctx context.Context, userIDs []string) (map[string]SchoolInfo, error) {
 	logger := i.logger.SubloggerWithRequestID(ctx)
 	logger.Debug().Str("backend", "ldap").Msg("GetSchoolInfo")
@@ -855,26 +863,48 @@ func (i *LDAP) GetSchoolInfo(ctx context.Context, userIDs []string) (map[string]
 		return result, nil
 	}
 
-	idFilters := make([]string, 0, len(userIDs))
-	for _, id := range userIDs {
-		idString, err := filterEscapeUUID(i.userIDisOctetString, id)
-		if err != nil {
-			return nil, fmt.Errorf("invalid User id: %w", err)
-		}
-		idFilters = append(idFilters, fmt.Sprintf("(%s=%s)", i.userAttributeMap.id, idString))
-	}
-
 	schoolRoleAttribute := i.userAttributeMap.schoolRoleAttribute
 	if schoolRoleAttribute == "" {
 		schoolRoleAttribute = newEducationUserAttributeMap().primaryRole
 	}
+
+	for start := 0; start < len(userIDs); start += schoolInfoBatchSize {
+		end := start + schoolInfoBatchSize
+		if end > len(userIDs) {
+			end = len(userIDs)
+		}
+		if err := i.searchSchoolInfoChunk(logger, userIDs[start:end], schoolRoleAttribute, result); err != nil {
+			return nil, err
+		}
+	}
+
+	return result, nil
+}
+
+// searchSchoolInfoChunk runs a single LDAP search for up to schoolInfoBatchSize user IDs and
+// merges the matching entries into result.
+func (i *LDAP) searchSchoolInfoChunk(logger log.Logger, userIDs []string, schoolRoleAttribute string, result map[string]SchoolInfo) error {
+	idFilters := make([]string, 0, len(userIDs))
+	for _, id := range userIDs {
+		idString, err := filterEscapeUUID(i.userIDisOctetString, id)
+		if err != nil {
+			return fmt.Errorf("invalid User id: %w", err)
+		}
+		idFilters = append(idFilters, fmt.Sprintf("(%s=%s)", i.userAttributeMap.id, idString))
+	}
+
+	attributes := []string{i.userAttributeMap.id, schoolRoleAttribute}
+	if i.userAttributeMap.userMemberAttribute != "" {
+		attributes = append(attributes, i.userAttributeMap.userMemberAttribute)
+	}
+
 	filter := fmt.Sprintf("(&(objectClass=%s)(|%s))", i.userObjectClass, strings.Join(idFilters, ""))
 	searchRequest := ldap.NewSearchRequest(
 		i.userBaseDN,
 		ldap.ScopeWholeSubtree,
 		ldap.NeverDerefAliases, 0, 0, false,
 		filter,
-		[]string{i.userAttributeMap.id, schoolRoleAttribute, i.userAttributeMap.userMemberAttribute},
+		attributes,
 		nil,
 	)
 
@@ -889,7 +919,7 @@ func (i *LDAP) GetSchoolInfo(ctx context.Context, userIDs []string) (map[string]
 	res, err := i.conn.Search(searchRequest)
 	if err != nil {
 		logger.Debug().Err(err).Str("backend", "ldap").Msg("Search users for school info failed")
-		return nil, errorcode.New(errorcode.ItemNotFound, "school info search failed")
+		return errorcode.New(errorcode.ItemNotFound, "school info search failed")
 	}
 
 	for _, e := range res.Entries {
@@ -905,20 +935,24 @@ func (i *LDAP) GetSchoolInfo(ctx context.Context, userIDs []string) (map[string]
 		}
 	}
 
-	return result, nil
+	return nil
 }
 
 // homeSchool returns the instance name of the first of e's userMemberAttribute values that
 // resolves via the cached getInstanceName lookup, the same first-resolvable-wins rule
 // CrossInstanceReference uses. It returns "" (no home school) if the multi-instance URL/reference
-// templates or the instance mapper are not configured, or if no member value resolves.
+// templates or the instance mapper are not configured, or if no member value resolves. Unlike
+// createUserModelFromLDAP, an unresolvable member value here is logged at Debug, not Warn: this
+// path runs once per batched search (and so would otherwise emit many Warn lines for ordinary
+// members of other instances), while createUserModelFromLDAP's Warn is about a single user being
+// refined.
 func (i *LDAP) homeSchool(e *ldap.Entry) string {
 	if i.instanceURLTemplate == nil || i.crossInstanceReferenceTemplate == nil || !i.instanceMapperEnabled {
 		return ""
 	}
 
 	for _, instance := range e.GetEqualFoldAttributeValues(i.userAttributeMap.userMemberAttribute) {
-		if instanceName, ok := i.resolveMemberInstanceName(e.DN, instance); ok {
+		if instanceName, ok := i.resolveMemberInstanceName(e.DN, instance, false); ok {
 			return instanceName
 		}
 	}
@@ -928,10 +962,16 @@ func (i *LDAP) homeSchool(e *ldap.Entry) string {
 // resolveMemberInstanceName resolves a single userMemberAttribute value to an instance name via
 // the cached getInstanceName lookup, logging and reporting ok=false if it does not resolve. Both
 // homeSchool and createUserModelFromLDAP use it to avoid duplicating the resolve-or-skip pattern.
-func (i *LDAP) resolveMemberInstanceName(dn, instance string) (string, bool) {
+// warnOnFailure controls the log level of an unresolvable value: homeSchool passes false (Debug),
+// createUserModelFromLDAP passes true (Warn, unchanged from before this helper was extracted).
+func (i *LDAP) resolveMemberInstanceName(dn, instance string, warnOnFailure bool) (string, bool) {
 	instanceName, err := i.getInstanceName(instance)
 	if err != nil {
-		i.logger.Warn().Err(err).Str("dn", dn).Msg("Error getting instance name")
+		event := i.logger.Debug()
+		if warnOnFailure {
+			event = i.logger.Warn()
+		}
+		event.Err(err).Str("dn", dn).Msg("Error getting instance name")
 		return "", false
 	}
 	return instanceName, true
@@ -1262,7 +1302,7 @@ func (i *LDAP) createUserModelFromLDAP(e *ldap.Entry) *libregraph.User {
 	}
 
 	for _, instance := range e.GetEqualFoldAttributeValues(i.userAttributeMap.userMemberAttribute) {
-		instanceName, ok := i.resolveMemberInstanceName(e.DN, instance)
+		instanceName, ok := i.resolveMemberInstanceName(e.DN, instance, true)
 		if !ok {
 			continue
 		}

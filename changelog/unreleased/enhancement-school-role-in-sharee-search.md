@@ -12,6 +12,7 @@ added the `GRAPH_USER_SEARCH_SCHOOL_ROLE_MAPPING` setting to map its values
 to `teacher` or `student`. We translated the label into the caller's
 language. For the home school we used the school number of the user's
 member instance in a multi-instance setup. Values that weren't known were
-left out.
+left out. We showed the two new attributes to every user allowed to
+search users, the same as the other displayed attributes.
 
 https://github.com/owncloud/ocis/pull/13618
