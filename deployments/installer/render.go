@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -263,7 +264,16 @@ func RenderRealm(s *Settings) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return renderRealm(raw, s)
+}
+
+func renderRealm(raw []byte, s *Settings) ([]byte, error) {
 	raw = []byte(strings.ReplaceAll(string(raw), "ocis.owncloud.test", s.hostPort(s.HTTPSPort)))
+	// newer copies of the example realm contain placeholders for client
+	// secrets; never import them as they are, the value would be public
+	for _, ph := range regexp.MustCompile(`__[A-Z_]+_SECRET__`).FindAllString(string(raw), -1) {
+		raw = []byte(strings.ReplaceAll(string(raw), ph, randomPassword(32)))
+	}
 	var realm map[string]any
 	if err := json.Unmarshal(raw, &realm); err != nil {
 		return nil, fmt.Errorf("reading realm: %w", err)

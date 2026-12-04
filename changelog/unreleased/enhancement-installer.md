@@ -21,4 +21,4 @@ running the installer again, `apply`, `update`, `check`, `stop`, `start` and
 `uninstall` change, update, diagnose and remove an installation. oCIS itself
 is not changed.
 
-https://github.com/owncloud/ocis/pull/XXXXX
+https://github.com/owncloud/ocis/pull/13693

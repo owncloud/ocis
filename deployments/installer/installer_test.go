@@ -712,3 +712,24 @@ func TestDetectWebServerCert(t *testing.T) {
 		t.Error("setting changed without an answer")
 	}
 }
+
+func TestRealmNeverImportsSecretPlaceholders(t *testing.T) {
+	raw, err := assets.ReadFile("assets/keycloak-realm.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// a newer copy of the example realm, with a placeholder client secret
+	patched := strings.Replace(string(raw), `"clientId": "web"`, `"clientId": "web", "secret": "__INVITATIONS_CLIENT_SECRET__"`, 1)
+	if !strings.Contains(patched, "__INVITATIONS_CLIENT_SECRET__") {
+		t.Fatal("test setup: placeholder not inserted")
+	}
+	s := DefaultSettings()
+	s.Domain, s.AdminPassword = "cloud.example.com", "pw"
+	got, err := renderRealm([]byte(patched), &s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(got), "_SECRET__") {
+		t.Fatal("placeholder imported as a secret")
+	}
+}
