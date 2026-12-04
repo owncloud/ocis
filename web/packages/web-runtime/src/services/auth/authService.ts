@@ -8,6 +8,7 @@ import {
   ConfigStore,
   useTokenTimerWorker,
   useMessages,
+  useClipboardStore,
   AuthServiceInterface
 } from '@ownclouders/web-pkg'
 import { RouteLocation, RouteLocationRaw, Router } from 'vue-router'
@@ -462,6 +463,8 @@ export class AuthService implements AuthServiceInterface {
     // TODO: create UserUnloadTask interface and allow registering unload-tasks in the authService
     this.userStore.reset()
     this.authStore.clearUserContext()
+    // the clipboard and the vault clipboard marker survive in the browser storage otherwise
+    useClipboardStore().clearClipboard()
   }
 
   public async getRefreshToken() {

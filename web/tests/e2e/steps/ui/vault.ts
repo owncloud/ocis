@@ -85,3 +85,48 @@ export async function userIsOnAccessDeniedPage({ stepUser }: { stepUser: string 
   await expect(page).toHaveURL((url) => url.pathname.startsWith('/access-denied'))
   await expect(vaultPage.accessDeniedLoginButton).toBeVisible()
 }
+
+/**
+ * Select a resource and copy it with the keyboard shortcut, without pasting it
+ */
+export async function userCopiesResourceWithKeyboard({
+  stepUser,
+  resource
+}: {
+  stepUser: string
+  resource: string
+}): Promise<void> {
+  const world = getWorld()
+  const { page } = world.actorsEnvironment.getActor({ key: stepUser })
+  const vaultPage = new VaultPage({ page })
+  await vaultPage.resourceCheckbox(resource).click()
+  await page.keyboard.press('ControlOrMeta+c')
+  await expect(vaultPage.notification('Copied to clipboard!')).toBeVisible()
+}
+
+/**
+ * Paste the clipboard with the keyboard shortcut
+ */
+export async function userPastesWithKeyboard({ stepUser }: { stepUser: string }): Promise<void> {
+  const world = getWorld()
+  const { page } = world.actorsEnvironment.getActor({ key: stepUser })
+  await page.keyboard.press('ControlOrMeta+v')
+}
+
+/**
+ * Assert the warning shown when pasting the vault clipboard outside the vault
+ */
+export async function userShouldSeeClipboardClearedWarning({
+  stepUser
+}: {
+  stepUser: string
+}): Promise<void> {
+  const world = getWorld()
+  const { page } = world.actorsEnvironment.getActor({ key: stepUser })
+  const vaultPage = new VaultPage({ page })
+  await expect(
+    vaultPage.notification(
+      'To protect your data, the clipboard was cleared when switching context.'
+    )
+  ).toBeVisible()
+}
