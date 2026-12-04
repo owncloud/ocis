@@ -14,6 +14,7 @@ background services.
 - [Requirements](#requirements)
 - [Get the installer](#get-the-installer)
 - [Install oCIS](#install-ocis)
+- [Windows](#windows)
 - [Behind your own web server (nginx …)](#behind-your-own-web-server)
 - [Without Docker](#without-docker)
 - [oCIS versions](#ocis-versions)
@@ -30,7 +31,7 @@ background services.
 
 | | |
 |---|---|
-| Operating system | Linux (amd64 or arm64, e.g. Raspberry Pi 4/5) or macOS. Windows is not supported; use WSL. |
+| Operating system | Linux (amd64 or arm64, e.g. Raspberry Pi 4/5) or macOS. On Windows, use WSL 2 (see [Windows](#windows)). |
 | Docker | Docker Engine with the Compose plugin 2.24 or newer, or Docker Desktop on macOS. On Linux the installer offers to install Docker if it is missing. Not needed when you run [without Docker](#without-docker). |
 | Memory | about 1 GB for oCIS, plus: office editing 2 GB, full-text search 1 GB, antivirus 1.5 GB, Vault/Keycloak 1 GB |
 | Disk | at least 5 GB free, plus space for your files. The first start downloads several GB of images. |
@@ -235,6 +236,56 @@ sudo ./ocis-installer --yes --without-docker --domain cloud.example.com --letsen
 ```
 
 Run `./ocis-installer --help` for all flags.
+
+## Windows
+
+The installer does not run directly on Windows, but it runs in **WSL 2**
+(Windows Subsystem for Linux), which comes with Windows 10 and 11. oCIS then
+runs in Docker Desktop's Linux containers, exactly as on a Linux server.
+
+1. **Install WSL 2 with Ubuntu.** Open PowerShell as administrator and run:
+
+   ```powershell
+   wsl --install -d Ubuntu
+   ```
+
+   Restart Windows when asked, then open **Ubuntu** from the Start menu and
+   choose a user name and password.
+2. **Install Docker Desktop** from <https://www.docker.com/products/docker-desktop/>.
+   In Docker Desktop → Settings → Resources → **WSL integration**, turn it on
+   for Ubuntu. Check it in the Ubuntu window: `docker version` must show a
+   *Server* part.
+3. **Get the Linux installer into Ubuntu.** Build it for Linux
+   (`GOOS=linux GOARCH=amd64 go build -o ocis-installer-linux-amd64 .`, or
+   `arm64` on Windows on ARM) and copy it into Ubuntu. Windows drives are
+   available there under `/mnt/c/...`:
+
+   ```bash
+   cp /mnt/c/Users/<you>/Downloads/ocis-installer-linux-amd64 ~/ocis-installer
+   chmod +x ~/ocis-installer
+   ```
+
+4. **Run it in the Ubuntu window**, with Docker (the default):
+
+   ```bash
+   ~/ocis-installer --ui
+   ```
+
+   Open the link shown in the terminal in your Windows browser. Docker
+   Desktop makes the ports available on Windows too, so the cloud opens at
+   the address shown at the end.
+
+Good to know:
+
+- **Store the files inside WSL** (the default, e.g. `/home/<you>/ocis/data`),
+  not on a Windows drive under `/mnt/c/...`: Windows drives are much slower
+  from Linux and do not support everything oCIS needs.
+- **Ports 80 and 443** are often used by Windows services such as IIS. If the
+  check reports them as in use, stop that service or choose other ports.
+- **Running without Docker** is not possible on Windows: oCIS does not publish
+  Windows programs, and WSL does not run system services by default.
+- The cloud runs while Docker Desktop runs. Enable "Start Docker Desktop when
+  you sign in" in Docker Desktop's settings to keep it available.
 
 ## Behind your own web server
 
