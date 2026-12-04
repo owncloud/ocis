@@ -121,7 +121,7 @@
       "postcss": "8.5.23",
       "colord": "2.9.4",
       "qs": "6.16.0",
-      "dompurify": "3.4.17",
+      "dompurify": "3.5.0",
       "esbuild": "0.28.1",
       "baseline-browser-mapping": "2.11.0",
       "nanoid@^3.0.0": "3.3.18",
