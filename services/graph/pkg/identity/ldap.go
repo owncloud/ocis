@@ -842,25 +842,31 @@ func (i *LDAP) GetUserClass(ctx context.Context, id string) ([]string, bool, err
 	return e.GetEqualFoldAttributeValues(userClass), member, nil
 }
 
-// homeSchool returns the instance name of the first of e's userMemberAttribute values that
-// resolves via the cached getInstanceName lookup, the same first-resolvable-wins rule
-// CrossInstanceReference uses. It returns "" (no home school) if the multi-instance URL/reference
-// templates or the instance mapper are not configured, or if no member value resolves. Unlike
-// createUserModelFromLDAP, an unresolvable member value here is logged at Debug, not Warn: this
-// path runs for every user a search returns, so most members of other instances are ordinary and
-// expected, not worth a Warn; createUserModelFromLDAP's Warn is about a single user being
-// refined.
+// homeSchool resolves all of e's userMemberAttribute values via the cached getInstanceName
+// lookup, drops the ones that do not resolve, and returns the lexicographically smallest of the
+// resolved names, so the result is stable regardless of LDAP's undefined multi-value order. It
+// returns "" (no home school) if the multi-instance URL/reference templates or the instance
+// mapper are not configured, or if no member value resolves. Unlike createUserModelFromLDAP, an
+// unresolvable member value here is logged at Debug, not Warn: this path runs for every user a
+// search returns, so most members of other instances are ordinary and expected, not worth a
+// Warn; createUserModelFromLDAP's Warn is about a single user being refined. Because
+// createUserModelFromLDAP's own CrossInstanceReference keeps its original first-resolvable-wins
+// rule, it may name a different school for a user who is a member of several schools.
 func (i *LDAP) homeSchool(e *ldap.Entry) string {
 	if i.instanceURLTemplate == nil || i.crossInstanceReferenceTemplate == nil || !i.instanceMapperEnabled {
 		return ""
 	}
 
+	var resolved []string
 	for _, instance := range e.GetEqualFoldAttributeValues(i.userAttributeMap.userMemberAttribute) {
 		if instanceName, ok := i.resolveMemberInstanceName(e.DN, instance, false); ok {
-			return instanceName
+			resolved = append(resolved, instanceName)
 		}
 	}
-	return ""
+	if len(resolved) == 0 {
+		return ""
+	}
+	return slices.Min(resolved)
 }
 
 // resolveMemberInstanceName resolves a single userMemberAttribute value to an instance name via
