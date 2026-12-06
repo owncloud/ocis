@@ -115,13 +115,18 @@ def run(cmd: list, env: dict = None, check: bool = True, cwd=None):
 
 
 def filter_tls_noise(proc):
-    def _reader():
-        for line in proc.stderr:
+    # ociswrapper merges oCIS stdout+stderr and re-emits everything on its own
+    # stdout, so we must filter both streams when they are piped.  Direct oCIS
+    # processes only need stderr filtered (net/http TLS errors go there), but
+    # piping stdout as well is harmless and future-proof.
+    def _reader(src, dst):
+        for line in src:
             if b"TLS handshake error" not in line:
-                sys.stderr.buffer.write(line)
-                sys.stderr.buffer.flush()
-    t = threading.Thread(target=_reader, daemon=True)
-    t.start()
+                dst.write(line)
+                dst.flush()
+    threading.Thread(target=_reader, args=(proc.stderr, sys.stderr.buffer), daemon=True).start()
+    if proc.stdout is not None:
+        threading.Thread(target=_reader, args=(proc.stdout, sys.stdout.buffer), daemon=True).start()
 
 
 def main() -> int:
@@ -430,6 +435,7 @@ def main() -> int:
              "--admin-username", "admin",
              "--admin-password", "admin"],
             env=server_env,
+            stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
         filter_tls_noise(ocis_proc)
