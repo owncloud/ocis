@@ -10,7 +10,7 @@
     >
       <p v-oc-tooltip="uploadDetails" class="oc-my-xs" v-text="uploadInfoTitle" />
       <oc-button
-        v-if="!filesInProgressCount"
+        v-if="filesInProgressCount <= 0"
         id="close-upload-bar-btn"
         v-oc-tooltip="$gettext('Close')"
         :aria-label="$gettext('Close')"
@@ -96,7 +96,7 @@
         :value="totalProgress"
         :max="100"
         size="small"
-        :indeterminate="!filesInProgressCount"
+        :indeterminate="filesInProgressCount <= 0"
         :aria-label="$gettext('Upload progress')"
       />
     </div>
@@ -254,7 +254,7 @@ const uploadInfoTitle = computed(() => {
     )
   }
 
-  if (unref(filesInProgressCount) && !unref(inPreparation)) {
+  if (unref(filesInProgressCount) > 0 && !unref(inPreparation)) {
     return $npgettext(
       'The title of the upload overlay when upload is being transferred.',
       '%{ filesInProgressCount } item uploading...',
@@ -394,8 +394,16 @@ const getRemainingTime = (remainingMilliseconds: number): string => {
   )
 }
 
+const decrementFilesInProgressCount = () => {
+  filesInProgressCount.value = Math.max(0, unref(filesInProgressCount) - 1)
+}
+
 const handleTopLevelFolderUpdate = (file: OcUppyFile, status: string) => {
   const topLevelFolder = unref(uploads)[file.meta.topLevelFolderId]
+
+  if (!topLevelFolder) {
+    return
+  }
 
   if (status === 'success') {
     topLevelFolder.successCount += 1
@@ -779,7 +787,9 @@ onMounted(() => {
     errors.value[file.meta.uploadId] = error as HttpError
     // runningUploads counts batches, not files: it's decremented once per batch on
     // 'uploadCompleted', which is also published for failed batches
-    filesInProgressCount.value -= 1
+    if (!file.meta.isFolder) {
+      decrementFilesInProgressCount()
+    }
 
     if (file.meta.topLevelFolderId) {
       handleTopLevelFolderUpdate(file, 'error')
@@ -791,7 +801,7 @@ onMounted(() => {
     if (!unref(uploads)[file.meta.uploadId]) {
       if (!file.meta.isFolder) {
         successful.value.push(file.meta.uploadId)
-        filesInProgressCount.value -= 1
+        decrementFilesInProgressCount()
 
         if (file.meta.topLevelFolderId) {
           handleTopLevelFolderUpdate(file, 'success')
@@ -805,7 +815,7 @@ onMounted(() => {
     if (file.meta.relativeFolder) {
       if (!file.meta.isFolder) {
         successful.value.push(file.meta.uploadId)
-        filesInProgressCount.value -= 1
+        decrementFilesInProgressCount()
 
         if (file.meta.topLevelFolderId) {
           handleTopLevelFolderUpdate(file, 'success')
@@ -816,14 +826,14 @@ onMounted(() => {
       return
     }
 
-    uploads.value[file.meta.uploadId] = file
+    uploads.value[file.meta.uploadId] = { ...uploads.value[file.meta.uploadId], ...file }
     uploads.value[file.meta.uploadId].path = urlJoin(file.meta.currentFolder, file.name)
     uploads.value[file.meta.uploadId].targetRoute = buildRouteFromUppyResource(file)
 
     if (!file.meta.isFolder) {
       uploads.value[file.meta.uploadId].status = 'success'
       successful.value.push(file.meta.uploadId)
-      filesInProgressCount.value -= 1
+      decrementFilesInProgressCount()
     }
   })
 })

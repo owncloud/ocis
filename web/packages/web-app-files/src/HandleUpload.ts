@@ -320,6 +320,7 @@ export class HandleUpload extends BasePlugin<PluginOpts, OcUppyMeta, OcUppyBody>
           isFolder: true,
           type: 'folder',
           meta: {
+            isFolder: true,
             spaceId: space.id,
             spaceName: space.name,
             driveAlias: space.driveAlias,
@@ -416,8 +417,12 @@ export class HandleUpload extends BasePlugin<PluginOpts, OcUppyMeta, OcUppyBody>
         }
 
         const result = await conflictHandler.displayOverwriteDialog(filesToUpload, conflicts)
+        const keptFileIds = new Set(result.map((file) => file.id))
+        const skippedFiles = filesToUpload.filter((file) => !keptFileIds.has(file.id))
+        if (skippedFiles.length > 0) {
+          this.removeFilesFromUpload(skippedFiles)
+        }
         if (result.length === 0) {
-          this.removeFilesFromUpload(filesToUpload)
           return this.uppyService.clearInputs()
         }
 

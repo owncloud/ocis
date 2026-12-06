@@ -121,5 +121,89 @@ describe('upload helper', () => {
 
       expect(instance.resolveFileExists).toHaveBeenCalledTimes(2)
     })
+    it.each([
+      {
+        label: 'with leading slashes',
+        skippedRoot: '/FolderA',
+        skippedNested: '/FolderA/sub',
+        keptRoot: '/FolderC'
+      },
+      {
+        label: 'without leading slashes',
+        skippedRoot: 'FolderA',
+        skippedNested: 'FolderA/sub',
+        keptRoot: 'FolderC'
+      }
+    ])(
+      'should filter out only skipped folders on partial folder skip ($label)',
+      async ({ skippedRoot, skippedNested, keptRoot }) => {
+        const skippedRootFile = mockDeep<OcUppyFile>({
+          name: 'root.txt',
+          meta: { relativeFolder: skippedRoot, relativePath: `${skippedRoot}/root.txt` }
+        })
+        const skippedNestedFile = mockDeep<OcUppyFile>({
+          name: 'nested.txt',
+          meta: { relativeFolder: skippedNested, relativePath: `${skippedNested}/nested.txt` }
+        })
+        const keptFile = mockDeep<OcUppyFile>({
+          name: 'kept.txt',
+          meta: { relativeFolder: keptRoot, relativePath: `${keptRoot}/kept.txt` }
+        })
+
+        const instance = getResourceConflictInstance({
+          currentFiles: [mockDeep<Resource>({ name: 'FolderA' })]
+        })
+        instance.resolveFileExists = vi.fn(() =>
+          Promise.resolve({ strategy: ResolveStrategy.SKIP, doForAllConflicts: false })
+        )
+
+        const result = await instance.displayOverwriteDialog(
+          [skippedRootFile, skippedNestedFile, keptFile],
+          [{ name: 'FolderA', type: 'folder' }]
+        )
+
+        expect(result).toEqual([keptFile])
+      }
+    )
+    it('should rename relativeFolder and relativePath cleanly for KEEP_BOTH without leading slashes', async () => {
+      const rootFile = mockDeep<OcUppyFile>({
+        name: 'a.txt',
+        meta: {
+          relativeFolder: 'Folder (1)',
+          relativePath: 'Folder (1)/a.txt',
+          tusEndpoint: 'https://example.com/dav/Folder%20(1)'
+        },
+        xhrUpload: { endpoint: 'https://example.com/dav/Folder%20(1)' },
+        tus: { endpoint: 'https://example.com/dav/Folder%20(1)' }
+      })
+      const nestedFile = mockDeep<OcUppyFile>({
+        name: 'b.txt',
+        meta: {
+          relativeFolder: 'Folder (1)/sub',
+          relativePath: 'Folder (1)/sub/b.txt',
+          tusEndpoint: 'https://example.com/dav/Folder%20(1)/sub'
+        },
+        xhrUpload: { endpoint: 'https://example.com/dav/Folder%20(1)/sub' },
+        tus: { endpoint: 'https://example.com/dav/Folder%20(1)/sub' }
+      })
+
+      const instance = getResourceConflictInstance({
+        currentFiles: [mockDeep<Resource>({ name: 'Folder (1)' })]
+      })
+      instance.resolveFileExists = vi.fn(() =>
+        Promise.resolve({ strategy: ResolveStrategy.KEEP_BOTH, doForAllConflicts: false })
+      )
+
+      const result = await instance.displayOverwriteDialog(
+        [rootFile, nestedFile],
+        [{ name: 'Folder (1)', type: 'folder' }]
+      )
+
+      expect(result).toHaveLength(2)
+      expect(result[0].meta.relativeFolder).toBe('Folder (1) (1)')
+      expect(result[0].meta.relativePath).toBe('Folder (1) (1)/a.txt')
+      expect(result[1].meta.relativeFolder).toBe('Folder (1) (1)/sub')
+      expect(result[1].meta.relativePath).toBe('Folder (1) (1)/sub/b.txt')
+    })
   })
 })

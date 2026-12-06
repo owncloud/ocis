@@ -17,6 +17,21 @@ interface ConflictedResource {
   type: string
 }
 
+const getRootFolderName = (relativeFolder?: string): string =>
+  relativeFolder ? relativeFolder.replace(/^\/+/, '').split('/')[0] : ''
+
+const replaceRootFolderName = (path: string, folder: string, newFolderName: string): string => {
+  if (!path) {
+    return path
+  }
+  const leadingSlash = path.startsWith('/') ? '/' : ''
+  const withoutLeadingSlash = path.replace(/^\/+/, '')
+  if (withoutLeadingSlash === folder || withoutLeadingSlash.startsWith(`${folder}/`)) {
+    return `${leadingSlash}${newFolderName}${withoutLeadingSlash.slice(folder.length)}`
+  }
+  return path
+}
+
 export class UploadResourceConflict extends ConflictDialog {
   resourcesStore: ResourcesStore
 
@@ -65,7 +80,7 @@ export class UploadResourceConflict extends ConflictDialog {
       const relativeFilePath = file.meta.relativePath
       if (relativeFilePath) {
         // Logic for folders, applies to all files inside folder and subfolders
-        const rootFolder = relativeFilePath.replace(/^\/+/, '').split('/')[0]
+        const rootFolder = getRootFolderName(relativeFilePath)
         const exists = this.resourcesStore.resources.find((f) => f.name === rootFolder)
         if (exists) {
           if (conflicts.some((conflict) => conflict.name === rootFolder)) {
@@ -154,7 +169,9 @@ export class UploadResourceConflict extends ConflictDialog {
     files = files.filter((e) => !filesToSkip.includes(e.name))
     files = files.filter(
       (file) =>
-        !foldersToSkip.some((folderName) => file.meta.relativeFolder.split('/')[1] === folderName)
+        !foldersToSkip.some(
+          (folderName) => getRootFolderName(file.meta.relativeFolder) === folderName
+        )
     )
 
     const filesToKeepBoth = resolvedFileConflicts
@@ -182,16 +199,18 @@ export class UploadResourceConflict extends ConflictDialog {
       }
     }
     for (const folder of foldersToKeepBoth) {
-      const filesInFolder = files.filter((e) => e.meta.relativeFolder.split('/')[1] === folder)
+      const filesInFolder = files.filter((e) => getRootFolderName(e.meta.relativeFolder) === folder)
       for (const file of filesInFolder) {
         const newFolderName = resolveFileNameDuplicate(folder, '', this.resourcesStore.resources)
-        file.meta.relativeFolder = file.meta.relativeFolder.replace(
-          new RegExp(`/${folder}`),
-          `/${newFolderName}`
+        file.meta.relativeFolder = replaceRootFolderName(
+          file.meta.relativeFolder,
+          folder,
+          newFolderName
         )
-        file.meta.relativePath = file.meta.relativePath.replace(
-          new RegExp(`/${folder}/`),
-          `/${newFolderName}/`
+        file.meta.relativePath = replaceRootFolderName(
+          file.meta.relativePath,
+          folder,
+          newFolderName
         )
         file.meta.tusEndpoint = file.meta.tusEndpoint.replace(
           new RegExp(`/${encodeURIComponent(folder)}$`),
