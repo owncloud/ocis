@@ -6,8 +6,7 @@ Usage: E2E_ARGS='--run-part 1' python3 tests/acceptance/run-e2e.py
 Optional: TIKA_NEEDED=true, KEYCLOAK_NEEDED=true
 Optional: K8S=true, TEST_SERVER_URL=<url> - run against an already-deployed
 k8s OCIS instance (see .github/workflows/k8s.yml) instead of starting one
-locally. KEYCLOAK_NEEDED and MFA_NEEDED configure the Playwright environment;
-the related services must already be running.
+locally. All other *_NEEDED flags are ignored in this mode.
 """
 
 import json

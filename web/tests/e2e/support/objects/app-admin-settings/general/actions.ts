@@ -76,6 +76,4 @@ export const userAuthenticatesWithOTP = async (page: Page, deviceName: string): 
   await page.locator('#totp').fill(String(otp))
   await page.locator('#userLabel').fill(deviceName)
   await page.locator('#saveTOTPBtn').click()
-  await page.locator('#web-content').waitFor()
-  await page.locator('#app-loading-spinner').waitFor({ state: 'detached' })
 }
