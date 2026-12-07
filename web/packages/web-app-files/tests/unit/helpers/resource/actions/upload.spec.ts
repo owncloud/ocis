@@ -165,26 +165,28 @@ describe('upload helper', () => {
         expect(result).toEqual([keptFile])
       }
     )
-    it('should rename relativeFolder and relativePath cleanly for KEEP_BOTH without leading slashes', async () => {
+    it('should rename relativeFolder, relativePath and endpoints by path segment for KEEP_BOTH', async () => {
+      // the upload folder is itself called "Folder (1)", only the uploaded root folder gets renamed
+      const base = 'https://example.com/dav/Folder%20(1)'
       const rootFile = mockDeep<OcUppyFile>({
         name: 'a.txt',
         meta: {
           relativeFolder: 'Folder (1)',
           relativePath: 'Folder (1)/a.txt',
-          tusEndpoint: 'https://example.com/dav/Folder%20(1)'
+          tusEndpoint: `${base}/Folder%20(1)`
         },
-        xhrUpload: { endpoint: 'https://example.com/dav/Folder%20(1)' },
-        tus: { endpoint: 'https://example.com/dav/Folder%20(1)' }
+        xhrUpload: { endpoint: `${base}/Folder%20(1)/a.txt` },
+        tus: { endpoint: `${base}/Folder%20(1)` }
       })
       const nestedFile = mockDeep<OcUppyFile>({
         name: 'b.txt',
         meta: {
-          relativeFolder: 'Folder (1)/sub',
-          relativePath: 'Folder (1)/sub/b.txt',
-          tusEndpoint: 'https://example.com/dav/Folder%20(1)/sub'
+          relativeFolder: '/Folder (1)/sub',
+          relativePath: '/Folder (1)/sub/b.txt',
+          tusEndpoint: `${base}/Folder%20(1)/sub`
         },
-        xhrUpload: { endpoint: 'https://example.com/dav/Folder%20(1)/sub' },
-        tus: { endpoint: 'https://example.com/dav/Folder%20(1)/sub' }
+        xhrUpload: { endpoint: `${base}/Folder%20(1)/sub/b.txt` },
+        tus: { endpoint: `${base}/Folder%20(1)/sub` }
       })
 
       const instance = getResourceConflictInstance({
@@ -202,8 +204,37 @@ describe('upload helper', () => {
       expect(result).toHaveLength(2)
       expect(result[0].meta.relativeFolder).toBe('Folder (1) (1)')
       expect(result[0].meta.relativePath).toBe('Folder (1) (1)/a.txt')
-      expect(result[1].meta.relativeFolder).toBe('Folder (1) (1)/sub')
-      expect(result[1].meta.relativePath).toBe('Folder (1) (1)/sub/b.txt')
+      expect(result[0].meta.tusEndpoint).toBe(`${base}/Folder%20(1)%20(1)`)
+      expect(result[0].xhrUpload.endpoint).toBe(`${base}/Folder%20(1)%20(1)/a.txt`)
+      expect(result[0].tus.endpoint).toBe(`${base}/Folder%20(1)%20(1)`)
+      expect(result[1].meta.relativeFolder).toBe('/Folder (1) (1)/sub')
+      expect(result[1].meta.relativePath).toBe('/Folder (1) (1)/sub/b.txt')
+      expect(result[1].meta.tusEndpoint).toBe(`${base}/Folder%20(1)%20(1)/sub`)
+      expect(result[1].xhrUpload.endpoint).toBe(`${base}/Folder%20(1)%20(1)/sub/b.txt`)
+      expect(result[1].tus.endpoint).toBe(`${base}/Folder%20(1)%20(1)/sub`)
+    })
+    it('should rename the xhr endpoint of a file with special characters for KEEP_BOTH', async () => {
+      const file = mockDeep<OcUppyFile>({
+        name: 'a (1).txt',
+        meta: { relativeFolder: '', relativePath: '' },
+        xhrUpload: { endpoint: 'https://example.com/dav/a%20(1).txt' }
+      })
+
+      const instance = getResourceConflictInstance({
+        currentFiles: [mockDeep<Resource>({ name: 'a (1).txt' })]
+      })
+      instance.resolveFileExists = vi.fn(() =>
+        Promise.resolve({ strategy: ResolveStrategy.KEEP_BOTH, doForAllConflicts: false })
+      )
+
+      const result = await instance.displayOverwriteDialog(
+        [file],
+        [{ name: 'a (1).txt', type: 'file' }]
+      )
+
+      expect(result).toHaveLength(1)
+      expect(result[0].name).toBe('a (1) (1).txt')
+      expect(result[0].xhrUpload.endpoint).toBe('https://example.com/dav/a%20(1)%20(1).txt')
     })
   })
 })
