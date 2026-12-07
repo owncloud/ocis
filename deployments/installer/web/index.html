@@ -128,10 +128,10 @@
         <legend>How should Traefik, the HTTPS proxy, be set up?</legend>
         <label class="choice"><input type="radio" name="proxy" value="file">
           <span><strong>Config file, no Docker socket</strong> (recommended)<br>
-          <small>Safer: the proxy that faces the internet gets no control over Docker.</small></span></label>
+          <small>Safer: the proxy that faces the internet gets no control over Docker. <a href="https://doc.traefik.io/traefik/reference/install-configuration/providers/others/file/" target="_blank" rel="noopener">How Traefik reads a config file</a></small></span></label>
         <label class="choice"><input type="radio" name="proxy" value="docker">
           <span><strong>Container labels with the Docker socket</strong><br>
-          <small>Same as the oCIS examples. The proxy can control Docker on this server.</small></span></label>
+          <small>Same as the oCIS examples. The proxy can control Docker on this server. Read about the risk: <a href="https://docs.docker.com/engine/security/#docker-daemon-attack-surface" target="_blank" rel="noopener">Docker</a> · <a href="https://doc.traefik.io/traefik/reference/install-configuration/providers/docker/#docker-api-access" target="_blank" rel="noopener">Traefik</a></small></span></label>
       </fieldset>
       <fieldset data-show="access!=proxy">
         <legend>Ports</legend>

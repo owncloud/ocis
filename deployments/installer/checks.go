@@ -27,6 +27,7 @@ type CheckResult struct {
 	Name    string `json:"name"`
 	Status  string `json:"status"`
 	Message string `json:"message"`
+	Port    int    `json:"-"` // the port a port check is about
 }
 
 // featureRAM is a rough extra memory need per feature, in GB.
@@ -51,7 +52,7 @@ func featureRAM(s *Settings) float64 {
 func RunChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
 	var res []CheckResult
 	add := func(name, status, format string, args ...any) {
-		res = append(res, CheckResult{name, status, fmt.Sprintf(format, args...)})
+		res = append(res, CheckResult{Name: name, Status: status, Message: fmt.Sprintf(format, args...)})
 	}
 
 	if s.Runtime == RuntimeBinary {
@@ -84,11 +85,11 @@ func RunChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
 func binaryChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
 	var res []CheckResult
 	if err := binaryPlatformSupported(); err != nil {
-		res = append(res, CheckResult{"System", CheckFail, err.Error()})
+		res = append(res, CheckResult{Name: "System", Status: CheckFail, Message: err.Error()})
 	} else if runtime.GOOS == "linux" && os.Geteuid() != 0 {
-		res = append(res, CheckResult{"Permissions", CheckFail, "running without Docker sets up system services - run the installer with sudo"})
+		res = append(res, CheckResult{Name: "Permissions", Status: CheckFail, Message: "running without Docker sets up system services - run the installer with sudo"})
 	} else {
-		res = append(res, CheckResult{"System", CheckOK, fmt.Sprintf("oCIS and Traefik for %s/%s will be downloaded from GitHub", runtime.GOOS, runtime.GOARCH)})
+		res = append(res, CheckResult{Name: "System", Status: CheckOK, Message: fmt.Sprintf("oCIS and Traefik for %s/%s will be downloaded from GitHub", runtime.GOOS, runtime.GOARCH)})
 	}
 	// our own Traefik holds the ports when the installation is running
 	ours := false
@@ -109,7 +110,7 @@ func binaryChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
 func commonChecks(ctx context.Context, dir string, s *Settings, portsOurs bool) []CheckResult {
 	var res []CheckResult
 	add := func(name, status, format string, args ...any) {
-		res = append(res, CheckResult{name, status, fmt.Sprintf(format, args...)})
+		res = append(res, CheckResult{Name: name, Status: status, Message: fmt.Sprintf(format, args...)})
 	}
 	ports := s.publishedPorts()
 	listenHost := ""
@@ -125,15 +126,15 @@ func commonChecks(ctx context.Context, dir string, s *Settings, portsOurs bool) 
 			add(name, CheckOK, "used by this installation")
 			continue
 		}
-		l, err := net.Listen("tcp", net.JoinHostPort(listenHost, strconv.Itoa(p.port)))
+		err := portFree(listenHost, p.port)
 		switch {
 		case err == nil:
-			l.Close()
 			add(name, CheckOK, "free")
 		case errors.Is(err, syscall.EACCES):
 			add(name, CheckWarn, "could not be tested without admin rights (Docker will report it if it is in use)")
 		default:
 			add(name, CheckFail, "already in use by another program - stop it or choose another port")
+			res[len(res)-1].Port = p.port
 		}
 	}
 
@@ -168,22 +169,22 @@ func checkDNS(ctx context.Context, domain string) CheckResult {
 	defer cancel()
 	ips, err := net.DefaultResolver.LookupIPAddr(ctx, domain)
 	if err != nil || len(ips) == 0 {
-		return CheckResult{name, CheckFail, "does not point to any server yet. Add a DNS 'A' record for it with your server's public IP address at your domain provider, then try again (changes can take a while to spread)"}
+		return CheckResult{Name: name, Status: CheckFail, Message: "does not point to any server yet. Add a DNS 'A' record for it with your server's public IP address at your domain provider, then try again (changes can take a while to spread)"}
 	}
 	local := localIPs()
 	var found []string
 	for _, ip := range ips {
 		found = append(found, ip.IP.String())
 		if local[ip.IP.String()] {
-			return CheckResult{name, CheckOK, "points to this server (" + ip.IP.String() + ")"}
+			return CheckResult{Name: name, Status: CheckOK, Message: "points to this server (" + ip.IP.String() + ")"}
 		}
 	}
 	for _, ip := range ips {
 		if ip.IP.IsPrivate() || ip.IP.IsLoopback() {
-			return CheckResult{name, CheckFail, fmt.Sprintf("points to %s, a private address - Let's Encrypt cannot reach it", ip.IP)}
+			return CheckResult{Name: name, Status: CheckFail, Message: fmt.Sprintf("points to %s, a private address - Let's Encrypt cannot reach it", ip.IP)}
 		}
 	}
-	return CheckResult{name, CheckWarn, fmt.Sprintf("points to %s. If that is your router's public IP, make sure ports 80 and 443 are forwarded to this computer", strings.Join(found, ", "))}
+	return CheckResult{Name: name, Status: CheckWarn, Message: fmt.Sprintf("points to %s. If that is your router's public IP, make sure ports 80 and 443 are forwarded to this computer", strings.Join(found, ", "))}
 }
 
 func localIPs() map[string]bool {
@@ -206,15 +207,15 @@ func checkDataDir(ctx context.Context, dir string, s *Settings) CheckResult {
 	// a drive that is not mounted: the folder would end up on the system disk
 	if runtime.GOOS == "linux" && isRemovableMountPath(path) {
 		if same, ok := sameFilesystemAsRoot(path); ok && same {
-			return CheckResult{name, CheckFail, fmt.Sprintf("%s is on the system disk - the drive does not seem to be mounted. Mount it (and add it to /etc/fstab so it is mounted at boot), then try again", path)}
+			return CheckResult{Name: name, Status: CheckFail, Message: fmt.Sprintf("%s is on the system disk - the drive does not seem to be mounted. Mount it (and add it to /etc/fstab so it is mounted at boot), then try again", path)}
 		}
 	}
 	if err := os.MkdirAll(path, 0o755); err != nil {
-		return CheckResult{name, CheckFail, fmt.Sprintf("cannot create %s: %v", path, err)}
+		return CheckResult{Name: name, Status: CheckFail, Message: fmt.Sprintf("cannot create %s: %v", path, err)}
 	}
 	f, err := os.CreateTemp(path, ".write-test-")
 	if err != nil {
-		return CheckResult{name, CheckFail, fmt.Sprintf("%s is not writable: %v", path, err)}
+		return CheckResult{Name: name, Status: CheckFail, Message: fmt.Sprintf("%s is not writable: %v", path, err)}
 	}
 	f.Close()
 	os.Remove(f.Name())
@@ -223,14 +224,38 @@ func checkDataDir(ctx context.Context, dir string, s *Settings) CheckResult {
 		if out, err := dockerOutput(ctx, "", "run", "--rm", "-v", path+":/check", "alpine:3", "true"); err != nil {
 			low := strings.ToLower(out)
 			if strings.Contains(low, "mounts denied") || strings.Contains(low, "not shared") || strings.Contains(low, "file sharing") {
-				return CheckResult{name, CheckFail, fmt.Sprintf("Docker Desktop cannot use %s - it only shares some folders (by default /Users, /Volumes, /private and /tmp). Add this folder in Docker Desktop -> Settings -> Resources -> File sharing, or choose a folder under /Users or /Volumes", path)}
+				return CheckResult{Name: name, Status: CheckFail, Message: fmt.Sprintf("Docker Desktop cannot use %s - it only shares some folders (by default /Users, /Volumes, /private and /tmp). Add this folder in Docker Desktop -> Settings -> Resources -> File sharing, or choose a folder under /Users or /Volumes", path)}
 			}
 		}
 	}
 	if free := freeDiskGB(path); free >= 0 && free < 5 {
-		return CheckResult{name, CheckWarn, fmt.Sprintf("%s has only %.1f GB free", path, free)}
+		return CheckResult{Name: name, Status: CheckWarn, Message: fmt.Sprintf("%s has only %.1f GB free", path, free)}
 	}
-	return CheckResult{name, CheckOK, path + " (on this computer)"}
+	return CheckResult{Name: name, Status: CheckOK, Message: path + " (on this computer)"}
+}
+
+// portFree tests whether port can be opened. Without a host it tests IPv4
+// and IPv6 separately: a program may hold only one of them (on macOS a dual
+// stack test passes although 0.0.0.0:port is taken), and Docker needs both.
+func portFree(host string, port int) error {
+	addrs := []struct{ network, addr string }{{"tcp", net.JoinHostPort(host, strconv.Itoa(port))}}
+	if host == "" {
+		addrs = []struct{ network, addr string }{
+			{"tcp4", net.JoinHostPort("0.0.0.0", strconv.Itoa(port))},
+			{"tcp6", net.JoinHostPort("::", strconv.Itoa(port))},
+		}
+	}
+	for _, a := range addrs {
+		l, err := net.Listen(a.network, a.addr)
+		if err != nil {
+			if a.network == "tcp6" && !errors.Is(err, syscall.EADDRINUSE) && !errors.Is(err, syscall.EACCES) {
+				continue // no IPv6 on this computer
+			}
+			return err
+		}
+		l.Close()
+	}
+	return nil
 }
 
 // isRemovableMountPath reports whether path is where extra drives are mounted.

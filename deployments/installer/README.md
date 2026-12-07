@@ -127,8 +127,9 @@ The wizard asks:
 
 Then it shows a summary, checks the computer, starts the containers and waits
 until everything answers. At the end it prints the address, the user `admin`
-and the generated password. **Write the password down**; it is only shown on
-the first installation.
+and the generated password. **Write the password down.** Later runs show the
+same initial password again; if you changed it in oCIS, your own password
+applies.
 
 On Linux, run it with `sudo` if your user cannot use Docker. As root it
 installs to `/opt/ocis`, otherwise to `~/ocis`. Use `--dir` for another folder.
@@ -178,15 +179,35 @@ where to send them:
 | **Config file** (default) | The installer writes the routes into `traefik/dynamic.yml`. Traefik gets no access to Docker. | Recommended. Safer, because the program facing the internet cannot control Docker. |
 | **Container labels** | Routes are labels on the containers. Traefik reads them through the Docker socket. | If you want the same setup as `deployments/examples`. Access to the Docker socket is effectively root access to the server. |
 
+Only the container-labels option mounts the Docker socket
+(`/var/run/docker.sock`) into Traefik. Whoever controls the socket can start
+containers with any folder of the server inside, so it is as powerful as root
+access; if the program facing the internet were ever broken into, the whole
+server would be at risk. With the config file, the installer writes the routes
+itself and rewrites them on every `apply`, so nothing is lost by leaving the
+socket out.
+
+Read more:
+
+- Docker: [Docker daemon attack surface](https://docs.docker.com/engine/security/#docker-daemon-attack-surface)
+- Traefik: [Docker provider, Docker API access](https://doc.traefik.io/traefik/reference/install-configuration/providers/docker/#docker-api-access)
+- Traefik: [File provider](https://doc.traefik.io/traefik/reference/install-configuration/providers/others/file/)
+
 ### Ports
 
 The cloud uses ports 80 (HTTP) and 443 (HTTPS), plus 9980 for Collabora, 9981
 for OnlyOffice and 8443 for Keycloak when you enable them. If the check reports
 "already in use", another program has the port, often a web server or another
-Docker setup. Either stop that program, or choose other ports in the wizard
-(**Technical details → Ports** in the browser, or answer "n" to the ports
-question in the terminal). The address then includes the port, e.g.
-`https://ocis.localhost:18443`.
+Docker setup. Either stop that program, or use other ports:
+
+- **Terminal:** the wizard finds free ports itself and asks once, e.g. *"Use
+  free ports instead (HTTP 80 -> 8080, HTTPS 443 -> 8443)?"*, then checks
+  again. For other failed checks it offers *Check again*, *Change the
+  settings* or *Quit*, so you never have to go through all questions again.
+- **Browser:** change them under **Technical details → Ports** and click
+  *Check this computer* again.
+
+The address then includes the port, e.g. `https://ocis.localhost:8443`.
 
 With Let's Encrypt, port 80 cannot be changed, because Let's Encrypt only
 checks the domain on port 80.

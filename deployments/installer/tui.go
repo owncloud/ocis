@@ -143,15 +143,19 @@ func TerminalWizard(ctx context.Context, p *Prompter, inst *Installation, s *Set
 		fmt.Fprintf(w, "This sets up oCIS in %s. Press Enter to accept a [default].\n", inst.Dir)
 	}
 
+	ask := true
 	for {
-		if err := askAll(p, inst, s, dockerMissing); err != nil {
-			return err
+		if ask {
+			if err := askAll(p, inst, s, dockerMissing); err != nil {
+				return err
+			}
+			s.Normalize()
+			if err := s.Validate(); err != nil {
+				fmt.Fprintf(w, "\nPlease fix the following and try again:\n  %s\n", strings.ReplaceAll(err.Error(), "\n", "\n  "))
+				continue
+			}
 		}
-		s.Normalize()
-		if err := s.Validate(); err != nil {
-			fmt.Fprintf(w, "\nPlease fix the following and try again:\n  %s\n", strings.ReplaceAll(err.Error(), "\n", "\n  "))
-			continue
-		}
+		ask = false
 		printSummary(w, inst, s)
 		fmt.Fprintln(w, "\nChecking this computer...")
 		checks := RunChecks(ctx, inst.Dir, s)
@@ -159,11 +163,27 @@ func TerminalWizard(ctx context.Context, p *Prompter, inst *Installation, s *Set
 			fmt.Fprintf(w, "  %s %s: %s\n", checkIcon(c.Status), c.Name, c.Message)
 		}
 		if HasFailures(checks) {
-			again, err := p.YesNo("\nSome checks failed. Change the settings?", true)
+			// ports in use: suggest free ones right away instead of asking everything again
+			fixed, err := offerFreePorts(p, s, checks)
 			if err != nil {
 				return err
 			}
-			if again {
+			if fixed {
+				continue
+			}
+			choice, err := p.Choose("\nSome checks failed. What now?", []string{
+				"Check again (after fixing the problem, e.g. starting Docker or stopping another program)",
+				"Change the settings",
+				"Quit",
+			}, 0)
+			if err != nil {
+				return err
+			}
+			switch choice {
+			case 0:
+				continue
+			case 1:
+				ask = true
 				continue
 			}
 			return errors.New("checks failed - fix the problems above and run the installer again")
@@ -182,7 +202,85 @@ func TerminalWizard(ctx context.Context, p *Prompter, inst *Installation, s *Set
 		if !again {
 			return errAborted
 		}
+		ask = true
 	}
+}
+
+// offerFreePorts handles failed port checks: it finds free ports for the
+// ones in use and asks once whether to use them.
+func offerFreePorts(p *Prompter, s *Settings, checks []CheckResult) (bool, error) {
+	busy := map[int]bool{}
+	for _, c := range checks {
+		if c.Status == CheckFail && c.Port > 0 {
+			busy[c.Port] = true
+		}
+	}
+	if len(busy) == 0 {
+		return false, nil
+	}
+	if s.External() {
+		fmt.Fprintln(p.out, "\nThe local ports oCIS needs behind your web server are in use by another program.\nStop that program (e.g. another oCIS installation), then check again.")
+		return false, nil
+	}
+	targets := []struct {
+		name string
+		dst  *int
+		alt  int
+		fix  bool
+	}{
+		{"HTTP", &s.HTTPPort, 8080, s.TLS != TLSLetsEncrypt},
+		{"HTTPS", &s.HTTPSPort, 8443, true},
+		{"Collabora", &s.CollaboraPort, 9990, s.Office == OfficeCollabora},
+		{"OnlyOffice", &s.OnlyOfficePort, 9991, s.Office == OfficeOnlyOffice},
+		{"Keycloak", &s.KeycloakPort, 8843, s.Keycloak},
+	}
+	taken := map[int]bool{}
+	for _, t := range targets {
+		taken[*t.dst] = true
+	}
+	var changes []string
+	plan := map[*int]int{}
+	for _, t := range targets {
+		if !busy[*t.dst] {
+			continue
+		}
+		if !t.fix {
+			fmt.Fprintf(p.out, "\nPort %d (%s) is in use, and Let's Encrypt needs exactly this port.\nStop the program that uses it - or choose \"Through my own web server\" if it is a web server like nginx that must keep running.\n", *t.dst, t.name)
+			return false, nil
+		}
+		free := nextFreePort(t.alt, taken)
+		if free == 0 {
+			return false, nil
+		}
+		taken[free] = true
+		plan[t.dst] = free
+		changes = append(changes, fmt.Sprintf("%s %d -> %d", t.name, *t.dst, free))
+	}
+	fmt.Fprintf(p.out, "\nSome ports are already used by another program on this computer.\n")
+	if s.HTTPSPort != 443 || plan[&s.HTTPSPort] != 0 {
+		fmt.Fprintln(p.out, "With another HTTPS port, the address of your cloud includes the port (e.g. https://name:8443).")
+	}
+	ok, err := p.YesNo("Use free ports instead ("+strings.Join(changes, ", ")+")?", true)
+	if err != nil || !ok {
+		return false, err
+	}
+	for dst, port := range plan {
+		*dst = port
+	}
+	return true, nil
+}
+
+// nextFreePort returns the first free port from start on that is not taken.
+func nextFreePort(start int, taken map[int]bool) int {
+	for port := start; port < start+100 && port < 65536; port++ {
+		if taken[port] {
+			continue
+		}
+		if portFree("", port) == nil {
+			return port
+		}
+	}
+	return 0
 }
 
 func askAll(p *Prompter, inst *Installation, s *Settings, dockerMissing bool) error {
@@ -376,6 +474,10 @@ func askMailAndRest(p *Prompter, inst *Installation, s *Settings, basic bool) er
 	}
 	if !basic && !s.External() {
 		modes := []string{ProxyFile, ProxyDocker}
+		fmt.Fprintln(w, `Access to the Docker socket gives control over Docker on this server. Read more:
+  Docker:  https://docs.docker.com/engine/security/#docker-daemon-attack-surface
+  Traefik: https://doc.traefik.io/traefik/reference/install-configuration/providers/docker/#docker-api-access
+           https://doc.traefik.io/traefik/reference/install-configuration/providers/others/file/`)
 		m, err := p.Choose("How should Traefik (the HTTPS proxy) be set up?", []string{
 			"With a generated config file, no Docker socket access (recommended, safer)",
 			"With container labels and the Docker socket (like the oCIS examples)",
@@ -479,10 +581,14 @@ func PrintResult(w io.Writer, inst *Installation, r *Result) {
 	fmt.Fprintln(w, "\noCIS is ready!")
 	fmt.Fprintf(w, "  Open:      %s\n", r.URL)
 	fmt.Fprintf(w, "  User:      %s\n", r.AdminUser)
-	if r.AdminPassword != "" {
+	switch {
+	case r.AdminPassword != "" && r.FirstInstall:
 		fmt.Fprintf(w, "  Password:  %s\n", r.AdminPassword)
 		fmt.Fprintln(w, "             (write it down - change it after the first login)")
-	} else {
+	case r.AdminPassword != "":
+		fmt.Fprintf(w, "  Password:  %s\n", r.AdminPassword)
+		fmt.Fprintln(w, "             (the initial password - if you changed it in oCIS, use your own)")
+	default:
 		fmt.Fprintln(w, "  Password:  unchanged")
 	}
 	if r.KeycloakURL != "" {

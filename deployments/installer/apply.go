@@ -134,9 +134,9 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 	inst.Settings, inst.Existing = s, true
 
 	res := &Result{URL: s.URL(), AdminUser: "admin", FirstInstall: first, SelfSigned: s.Insecure(), Notes: notes}
-	if first {
-		res.AdminPassword = s.AdminPassword
-	}
+	// the initial password, also on later runs: it is in .env anyway, and
+	// users who ran the wizard again otherwise do not know where to find it
+	res.AdminPassword = s.AdminPassword
 	switch s.Office {
 	case OfficeCollabora:
 		res.OfficeURL = s.CollaboraURL()

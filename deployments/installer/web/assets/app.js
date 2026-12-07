@@ -236,7 +236,9 @@ function showDone(data) {
   if (r.adminPassword) {
     const code = document.createElement('code')
     code.textContent = r.adminPassword
-    pw.replaceChildren(code, ' – write it down and change it after the first login.')
+    pw.replaceChildren(code, r.firstInstall
+      ? ' – write it down and change it after the first login.'
+      : ' – the initial password. If you changed it in oCIS, use your own.')
   } else if (data.passwordInTerminal) {
     pw.textContent = 'shown in the terminal where you started the installer (not sent over this unencrypted connection).'
   } else {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -396,14 +397,15 @@ func TestFirstInstallUntilStarted(t *testing.T) {
 			t.Fatal("admin password changed between runs")
 		}
 	}
-	// after a successful start the password is not shown again
+	// after a successful start: no longer the first install, but the initial
+	// password is still shown, so users who run the wizard again can find it
 	inst.Env.Set(setupCompleteKey, "true", "")
 	res, err := inst.Apply(context.Background(), s, quiet, ApplyOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.FirstInstall || res.AdminPassword != "" {
-		t.Fatal("password shown after setup was complete")
+	if res.FirstInstall || res.AdminPassword != firstPW {
+		t.Fatalf("later run: first=%v password=%q", res.FirstInstall, res.AdminPassword)
 	}
 }
 
@@ -731,5 +733,21 @@ func TestRealmNeverImportsSecretPlaceholders(t *testing.T) {
 	}
 	if strings.Contains(string(got), "_SECRET__") {
 		t.Fatal("placeholder imported as a secret")
+	}
+}
+
+// a program that only holds the IPv4 address must count as "in use"
+func TestPortFreeSeesIPv4Only(t *testing.T) {
+	l, err := net.Listen("tcp4", "0.0.0.0:0")
+	if err != nil {
+		t.Skip(err)
+	}
+	defer l.Close()
+	port := l.Addr().(*net.TCPAddr).Port
+	if portFree("", port) == nil {
+		t.Fatalf("port %d held on IPv4 was reported free", port)
+	}
+	if nextFreePort(port, map[int]bool{}) == port {
+		t.Fatal("suggested a port that is in use")
 	}
 }
