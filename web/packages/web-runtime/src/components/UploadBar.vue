@@ -826,6 +826,8 @@ onMounted(() => {
       return
     }
 
+    // merge instead of replace: a top level folder entry carries filesCount, successCount
+    // and errorCount, which the uppy file does not have and would otherwise be wiped
     uploads.value[file.meta.uploadId] = { ...uploads.value[file.meta.uploadId], ...file }
     uploads.value[file.meta.uploadId].path = urlJoin(file.meta.currentFolder, file.name)
     uploads.value[file.meta.uploadId].targetRoute = buildRouteFromUppyResource(file)
