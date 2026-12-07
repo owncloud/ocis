@@ -73,7 +73,7 @@ jobs:
             export PROXY_ENABLE_BASIC_AUTH=true
           fi
 
-          docker compose ${{ matrix.composeFiles }} up -d --wait --wait-timeout 120
+          docker compose ${{ matrix.composeFiles }} up -d
 
       - name: Wait for services
         run: |
