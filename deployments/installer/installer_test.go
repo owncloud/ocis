@@ -995,3 +995,23 @@ func TestIsWithin(t *testing.T) {
 		}
 	}
 }
+
+// the page polls right after starting: before the first log line, "lines"
+// must be a list, or app.js stops polling and the progress box stays empty
+func TestProgressBeforeFirstLine(t *testing.T) {
+	inst := &Installation{Dir: t.TempDir(), Env: ParseEnv(nil), Settings: DefaultSettings()}
+	w := NewWebWizard(inst, inst.Settings, ApplyOptions{}, func(string, ...any) {})
+	w.current = &job{}
+	rec := httptest.NewRecorder()
+	w.handleProgress(rec, httptest.NewRequest(http.MethodGet, "/api/progress?from=0", nil))
+	var resp struct {
+		Lines *[]string `json:"lines"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Lines == nil {
+		t.Fatalf("lines is null: %s", rec.Body.String())
+	}
+}
+

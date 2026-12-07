@@ -188,6 +188,10 @@ async function install(ev) {
     showErrors([e.message])
     return
   }
+  showProgress()
+}
+
+function showProgress() {
   form.hidden = true
   $('#progress').hidden = false
   $('#install-error').hidden = true
@@ -206,9 +210,10 @@ async function poll() {
     setTimeout(poll, 3000)
     return
   }
+  const lines = data.lines || []
   const log = $('#log')
-  if (data.lines.length) {
-    log.textContent += data.lines.join('\n') + '\n'
+  if (lines.length) {
+    log.textContent += lines.join('\n') + '\n'
     log.scrollTop = log.scrollHeight
     nextLine = data.next
   }
@@ -318,6 +323,7 @@ async function init() {
     await api('/api/finish', {}).catch(() => {})
     document.body.replaceChildren(Object.assign(document.createElement('main'), { textContent: 'Setup page closed. You can close this tab.' }))
   })
+  if (state.running) showProgress() // the page was reloaded during an installation
 }
 
 init()

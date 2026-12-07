@@ -282,7 +282,11 @@ func (w *WebWizard) getBase() Settings {
 
 func (w *WebWizard) handleState(rw http.ResponseWriter, _ *http.Request) {
 	base := w.getBase()
+	w.mu.Lock()
+	running := w.current != nil && !w.current.isDone()
+	w.mu.Unlock()
 	writeJSON(rw, http.StatusOK, map[string]any{
+		"running":         running, // a reloaded page shows the progress again
 		"existing":        w.inst.Existing,
 		"dir":             w.inst.Dir,
 		"form":            formFromSettings(&base),
@@ -368,7 +372,9 @@ func (w *WebWizard) handleProgress(rw http.ResponseWriter, r *http.Request) {
 	if from < 0 || from > len(j.lines) {
 		from = 0
 	}
-	resp := map[string]any{"lines": j.lines[from:], "next": len(j.lines), "done": j.done, "error": j.err}
+	// always a list, never null: the page reads lines.length
+	lines := append([]string{}, j.lines[from:]...)
+	resp := map[string]any{"lines": lines, "next": len(j.lines), "done": j.done, "error": j.err}
 	if j.done && j.result != nil {
 		res := *j.result
 		// passwords only travel over a local connection (e.g. an SSH tunnel);
