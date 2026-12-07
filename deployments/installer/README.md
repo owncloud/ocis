@@ -578,7 +578,9 @@ ocis-installer uninstall --delete-data --yes   # remove everything, no questions
 `uninstall` stops oCIS and removes the containers (with Docker) or the
 background services and the `/etc/hosts` entry (without Docker). Your files,
 users and settings stay in the installation folder unless you choose to
-delete them, so a later `ocis-installer apply` brings everything back. On
+delete them, so a later `ocis-installer apply` brings everything back. A
+data folder outside the installation folder (`DATA_DIR`, for example a USB
+drive) is never deleted; remove it by hand if you no longer need it. On
 Linux without Docker, run these commands with `sudo`.
 
 To do it by hand instead:

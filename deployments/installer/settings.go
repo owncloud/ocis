@@ -9,10 +9,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // TLS modes.
@@ -374,7 +376,25 @@ func (s *Settings) Validate() error {
 	if s.DataDir == "" {
 		errs = append(errs, errors.New("the data folder is missing"))
 	}
+	errs = append(errs, s.controlCharErrors()...)
 	return errors.Join(errs...)
+}
+
+// controlCharErrors rejects line breaks and other control characters in any
+// text setting: they would end up as extra lines in .env and unit files.
+func (s *Settings) controlCharErrors() []error {
+	var errs []error
+	v := reflect.ValueOf(s).Elem()
+	for i := 0; i < v.NumField(); i++ {
+		f := v.Field(i)
+		if f.Kind() != reflect.String {
+			continue
+		}
+		if strings.ContainsFunc(f.String(), unicode.IsControl) {
+			errs = append(errs, fmt.Errorf("%s must not contain line breaks or other control characters", v.Type().Field(i).Name))
+		}
+	}
+	return errs
 }
 
 type namedPort struct {

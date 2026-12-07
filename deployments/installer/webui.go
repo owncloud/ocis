@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"runtime"
 	"strconv"
 	"strings"
@@ -202,8 +204,14 @@ func (w *WebWizard) Handler() http.Handler {
 
 	api := func(pattern string, h func(http.ResponseWriter, *http.Request)) {
 		mux.HandleFunc(pattern, func(rw http.ResponseWriter, r *http.Request) {
-			if !w.authorized(r) {
+			if !w.authorized(r) || !sameOrigin(r) {
 				http.Error(rw, "not authorized", http.StatusForbidden)
+				return
+			}
+			if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); r.Method == http.MethodPost && mt != "application/json" {
+				// a cross-site page can only send JSON after a CORS preflight,
+				// which this server never allows
+				http.Error(rw, "expected application/json", http.StatusUnsupportedMediaType)
 				return
 			}
 			h(rw, r)
@@ -219,6 +227,21 @@ func (w *WebWizard) Handler() http.Handler {
 	})
 
 	return securityHeaders(mux)
+}
+
+// sameOrigin rejects requests a browser marks as coming from another page:
+// SameSite cookies are also sent from other ports on the same host.
+func sameOrigin(r *http.Request) bool {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		return false
+	}
+	if origin := r.Header.Get("Origin"); origin != "" {
+		u, err := url.Parse(origin)
+		if err != nil || u.Host != r.Host {
+			return false
+		}
+	}
+	return true
 }
 
 func securityHeaders(h http.Handler) http.Handler {

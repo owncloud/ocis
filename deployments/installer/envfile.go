@@ -43,7 +43,7 @@ func unquoteEnv(raw string) string {
 	}
 	if len(raw) >= 2 && raw[0] == '"' {
 		if end := strings.LastIndex(raw, `"`); end > 0 {
-			r := strings.NewReplacer(`\"`, `"`, `\\`, `\`, `\n`, "\n")
+			r := strings.NewReplacer(`\"`, `"`, `\\`, `\`, `\$`, `$`, `\n`, "\n")
 			return r.Replace(raw[1:end])
 		}
 	}
@@ -65,9 +65,12 @@ func quoteEnv(v string) string {
 	if safe {
 		return v
 	}
-	// single quotes: docker compose takes the value literally (no ${} interpolation)
-	return "'" + strings.ReplaceAll(v, "'", `\'`) + "'"
+	// double quotes with every special character escaped: docker compose
+	// cannot read a single-quoted value that ends in a backslash
+	return `"` + envEscaper.Replace(v) + `"`
 }
+
+var envEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "\n", `\n`)
 
 // Get returns the value of key and whether it is set.
 func (e *EnvFile) Get(key string) (string, bool) {

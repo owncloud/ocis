@@ -187,7 +187,8 @@ func BuildStack(s *Settings, project string) *Stack {
 		)
 	}
 	if link := s.EditLink(); link != "" {
-		env = append(env, KV{"WEB_OPTION_ACCOUNT_EDIT_LINK_HREF", link})
+		// compose would read a $ in the link as a variable
+		env = append(env, KV{"WEB_OPTION_ACCOUNT_EDIT_LINK_HREF", strings.ReplaceAll(link, "$", "$$")})
 	}
 	if len(addServices) > 0 {
 		env = append(env, KV{"OCIS_ADD_RUN_SERVICES", strings.Join(addServices, ",")})

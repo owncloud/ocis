@@ -93,6 +93,18 @@ func main() {
 	}
 }
 
+// parseFlags parses args and refuses anything left over: the flag package
+// stops at the first argument that is not a flag and ignores the rest.
+func parseFlags(fs *flag.FlagSet, args []string) error {
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unexpected argument %q - write the command first (ocis-installer status --dir ...) and yes/no options as --search or --search=false", fs.Arg(0))
+	}
+	return nil
+}
+
 func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
 	cmd := "install"
 	if len(args) > 0 && args[0] != "" && args[0][0] != '-' {
@@ -115,7 +127,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return runLifecycle(ctx, cmd, fs, dir, args, in, out, log)
 	case "apply", "check", "update", "status":
 		skip := fs.Bool("skip-checks", false, "")
-		if err := fs.Parse(args); err != nil {
+		if err := parseFlags(fs, args); err != nil {
 			return err
 		}
 		inst, err := OpenInstallation(*dir)
@@ -192,9 +204,11 @@ func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []strin
 	httpPort := fs.Int("http-port", 0, "")
 	httpsPort := fs.Int("https-port", 0, "")
 	timeout := fs.Duration("timeout", 15*time.Minute, "")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
+	// one prompter for all questions: it buffers piped answers ahead
+	prompter := NewPrompter(ctx, in, out)
 
 	inst, err := OpenInstallation(*dir)
 	if err != nil {
@@ -274,12 +288,12 @@ func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []strin
 		PrintResult(out, inst, res)
 		return nil
 	case !*yes:
-		if err := TerminalWizard(ctx, NewPrompter(in, out), inst, &s, dockerMissing); err != nil {
+		if err := TerminalWizard(ctx, prompter, inst, &s, dockerMissing); err != nil {
 			return err
 		}
 	}
 	if opt.Start && s.Runtime == RuntimeDocker {
-		if err := ensureDocker(ctx, NewPrompter(in, out), *yes); err != nil {
+		if err := ensureDocker(ctx, prompter, *yes); err != nil {
 			return err
 		}
 	}
@@ -330,7 +344,7 @@ func ensureDocker(ctx context.Context, p *Prompter, nonInteractive bool) error {
 func runLifecycle(ctx context.Context, cmd string, fs *flag.FlagSet, dir *string, args []string, in io.Reader, out io.Writer, log Logger) error {
 	deleteData := fs.Bool("delete-data", false, "")
 	yes := fs.Bool("yes", false, "")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
 	inst, err := OpenInstallation(*dir)
@@ -359,7 +373,7 @@ func runLifecycle(ctx context.Context, cmd string, fs *flag.FlagSet, dir *string
 	}
 	// uninstall
 	if !*yes {
-		p := NewPrompter(in, out)
+		p := NewPrompter(ctx, in, out)
 		ok, err := p.YesNo(fmt.Sprintf("Remove oCIS installed in %s from this computer?", inst.Dir), false)
 		if err != nil {
 			return err

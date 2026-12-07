@@ -52,6 +52,9 @@ func compose(ctx context.Context, dir string, log Logger, args ...string) error 
 	pw.Close()
 	wg.Wait()
 	if err != nil {
+		if len(tail) > 0 {
+			return fmt.Errorf("docker compose %s failed: %w\n%s", strings.Join(args, " "), err, strings.Join(tail, "\n"))
+		}
 		return fmt.Errorf("docker compose %s failed: %w", strings.Join(args, " "), err)
 	}
 	return nil

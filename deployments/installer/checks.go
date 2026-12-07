@@ -101,9 +101,26 @@ func binaryChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
 			}
 			status, err := probe(ctx, client, url)
 			ours = err == nil && status == 200
+			// oCIS may be down (that is often why apply runs again) while
+			// our own service still holds the ports
+			if mgr, err := newServiceManager(dir); !ours && err == nil {
+				holder := "traefik"
+				if s.External() {
+					holder = "ocis"
+				}
+				ours = mgr.running(ctx, holder)
+			}
 		}
 	}
-	return append(res, commonChecks(ctx, dir, s, ours)...)
+	res = append(res, commonChecks(ctx, dir, s, ours)...)
+	if !ours && !s.External() {
+		// oCIS itself listens on this port on 127.0.0.1, behind Traefik
+		if err := portFree("127.0.0.1", localOcisPort); err != nil && !errors.Is(err, syscall.EACCES) {
+			res = append(res, CheckResult{Name: fmt.Sprintf("Local port %d (oCIS)", localOcisPort), Status: CheckFail,
+				Message: "already in use by another program (another oCIS?) - stop it first"})
+		}
+	}
+	return res
 }
 
 // commonChecks are the checks for both runtimes.

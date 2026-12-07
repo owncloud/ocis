@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -257,6 +260,23 @@ func RenderCSP(s *Settings) string {
 // demoUsers are the users in the example realm whose passwords are public.
 var demoUsers = map[string]bool{"einstein": true, "marie": true, "moss": true, "richard": true, "katherine": true}
 
+// appClients are the ownCloud desktop and mobile apps. Their client secrets
+// are built into the apps and the same for every server, so they stay.
+var appClients = map[string]bool{
+	"xdXOt13JKxym1B1QcEncf2XDkLAexMBFwiT9j6EfhhHFJhs2KM9jbjTmf8JBXE69": true, // desktop
+	"e4rAsNUSIUs0lF4nbv9FmCeUkTlV9GdgTLDH1b5uie7syb90SzEVrbN7HIpmWJeD": true, // Android
+	"mxd5OQDk6es5LzOzRvidJNfXLUZS2oN3oUFeXPP8LpPrhx3UroJFduGEYIBOxkY1": true, // iOS
+}
+
+// realmSecret derives a secret for name from the installation's own Keycloak
+// admin password: unique per installation, but the same on every run, so
+// re-running apply does not rewrite the realm and recreate the containers.
+func realmSecret(s *Settings, name string) string {
+	mac := hmac.New(sha256.New, []byte(s.KeycloakAdminPassword))
+	mac.Write([]byte("realm-secret:" + name))
+	return hex.EncodeToString(mac.Sum(nil))[:32]
+}
+
 // RenderRealm prepares the Keycloak realm: it points the clients at our
 // address, removes the demo users and sets the admin password.
 func RenderRealm(s *Settings) ([]byte, error) {
@@ -272,7 +292,7 @@ func renderRealm(raw []byte, s *Settings) ([]byte, error) {
 	// newer copies of the example realm contain placeholders for client
 	// secrets; never import them as they are, the value would be public
 	for _, ph := range regexp.MustCompile(`__[A-Z_]+_SECRET__`).FindAllString(string(raw), -1) {
-		raw = []byte(strings.ReplaceAll(string(raw), ph, randomPassword(32)))
+		raw = []byte(strings.ReplaceAll(string(raw), ph, realmSecret(s, ph)))
 	}
 	var realm map[string]any
 	if err := json.Unmarshal(raw, &realm); err != nil {
@@ -291,6 +311,21 @@ func renderRealm(raw []byte, s *Settings) ([]byte, error) {
 		kept = append(kept, um)
 	}
 	realm["users"] = kept
+	// the example realm carries its signing and encryption keys; drop them
+	// so Keycloak generates its own, otherwise anyone could sign tokens
+	if comps, ok := realm["components"].(map[string]any); ok {
+		delete(comps, "org.keycloak.keys.KeyProvider")
+	}
+	clients, _ := realm["clients"].([]any)
+	for _, c := range clients {
+		cm, ok := c.(map[string]any)
+		if !ok {
+			continue
+		}
+		if _, has := cm["secret"]; has && !appClients[fmt.Sprint(cm["clientId"])] {
+			cm["secret"] = realmSecret(s, fmt.Sprint(cm["clientId"]))
+		}
+	}
 	return json.MarshalIndent(realm, "", "  ")
 }
 

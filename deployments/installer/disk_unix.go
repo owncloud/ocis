@@ -31,3 +31,12 @@ func sameFilesystemAsRoot(path string) (same, ok bool) {
 		}
 	}
 }
+
+// fileOwner returns the user id that owns path.
+func fileOwner(path string) (int, bool) {
+	var st syscall.Stat_t
+	if err := syscall.Stat(path, &st); err != nil {
+		return 0, false
+	}
+	return int(st.Uid), true
+}

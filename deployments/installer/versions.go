@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -20,7 +21,11 @@ const (
 	rollingImage = "owncloud/ocis-rolling" // built daily from master
 )
 
-const ocisReleasesAPI = "https://api.github.com/repos/owncloud/ocis/releases?per_page=50"
+const ocisReleasesAPI = "https://api.github.com/repos/owncloud/ocis/releases?per_page=100&page="
+
+// releasePages limits how far back the release list is read; older majors
+// keep getting patch releases, so one page is not enough.
+const releasePages = 5
 
 // release is one oCIS release on GitHub.
 type release struct {
@@ -30,9 +35,25 @@ type release struct {
 
 // fetchReleases is replaced in tests.
 var fetchReleases = func(ctx context.Context) ([]release, error) {
-	resp, err := httpGet(ctx, ocisReleasesAPI)
+	var out []release
+	for page := 1; page <= releasePages; page++ {
+		rs, n, err := fetchReleasePage(ctx, page)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rs...)
+		if n < 100 {
+			break
+		}
+	}
+	return out, nil
+}
+
+// fetchReleasePage reads one page of releases; n counts all entries on it.
+func fetchReleasePage(ctx context.Context, page int) (out []release, n int, err error) {
+	resp, err := httpGet(ctx, ocisReleasesAPI+strconv.Itoa(page))
 	if err != nil {
-		return nil, fmt.Errorf("looking up oCIS versions: %w", err)
+		return nil, 0, fmt.Errorf("looking up oCIS versions: %w", err)
 	}
 	defer resp.Body.Close()
 	var raw []struct {
@@ -41,9 +62,8 @@ var fetchReleases = func(ctx context.Context) ([]release, error) {
 		Draft      bool   `json:"draft"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		return nil, fmt.Errorf("looking up oCIS versions: unexpected answer from GitHub")
+		return nil, 0, fmt.Errorf("looking up oCIS versions: unexpected answer from GitHub")
 	}
-	var out []release
 	for _, r := range raw {
 		if r.Draft {
 			continue
@@ -53,7 +73,7 @@ var fetchReleases = func(ctx context.Context) ([]release, error) {
 			out = append(out, release{v, r.Prerelease})
 		}
 	}
-	return out, nil
+	return out, len(raw), nil
 }
 
 type semver struct {
@@ -61,9 +81,14 @@ type semver struct {
 	pre                 string // "" for a final release, e.g. "rc.3"
 }
 
+var preRe = regexp.MustCompile(`^[0-9A-Za-z]+(\.[0-9A-Za-z-]+)*$`)
+
 func parseVersion(v string) (semver, bool) {
 	v, _, _ = strings.Cut(v, "+") // build metadata, e.g. 9.0.0+be71fb46 from a development build
-	core, pre, _ := strings.Cut(strings.TrimPrefix(v, "v"), "-")
+	core, pre, hasPre := strings.Cut(strings.TrimPrefix(v, "v"), "-")
+	if hasPre && !preRe.MatchString(pre) {
+		return semver{}, false // the version ends up in a download URL
+	}
 	parts := strings.Split(core, ".")
 	if len(parts) != 3 {
 		return semver{}, false
@@ -139,6 +164,15 @@ func pickVersion(releases []release, channel, installed string) (string, error) 
 		if hasCur && cur.pre == "" {
 			major = cur.major
 		}
+		if hasCur && cur.pre != "" {
+			// a release candidate moves to its final release, but not past
+			// its major version when that major has stable releases
+			for _, r := range releases {
+				if v, _ := parseVersion(r.Version); !r.Prerelease && v.major == cur.major {
+					major = cur.major
+				}
+			}
+		}
 		if major < 0 { // new installation: the major of the newest stable release
 			for _, r := range releases {
 				if !r.Prerelease {
@@ -166,6 +200,9 @@ func pickVersion(releases []release, channel, installed string) (string, error) 
 			if v, _ := parseVersion(r.Version); !r.Prerelease && (newest == "" || newestV.less(v)) {
 				newest, newestV = r.Version, v
 			}
+		}
+		if newest != "" && cur.less(newestV) {
+			return "", fmt.Errorf("no stable release of oCIS %d.x found (this installation runs %s, the newest release is %s) - run 'ocis-installer update' again later, or move to %s by hand after reading its release notes", cur.major, installed, newest, newest)
 		}
 		return "", fmt.Errorf("this installation runs oCIS %s, which is newer than the newest stable release %s. oCIS cannot go back to an older version - keep 'latest' until a stable release of version %d.%d is out", installed, newest, cur.major, cur.minor)
 	}

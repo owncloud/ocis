@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -115,7 +116,9 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 	if err := os.MkdirAll(inst.Dir, 0o700); err != nil {
 		return nil, err
 	}
-	_ = os.Chmod(inst.Dir, 0o700) // .env and the realm contain secrets
+	if s.Runtime != RuntimeBinary || runtime.GOOS != "linux" {
+		_ = os.Chmod(inst.Dir, 0o700) // .env and the realm contain secrets
+	} // else the running oCIS service user needs to enter it (root:ocis 0750)
 	log("Writing configuration to %s", inst.Dir)
 	before, err := os.ReadFile(filepath.Join(inst.Dir, nginxFile))
 	inst.nginxBefore, inst.hadNginx = before, err == nil
@@ -478,7 +481,10 @@ func (inst *Installation) resolveVersion(ctx context.Context, s *Settings, prev 
 	if s.OcisImage == rollingImage { // back from latest to stable
 		s.OcisImage, current = stableImage, ""
 	}
-	_, exact := parseVersion(current)
+	cv, exact := parseVersion(current)
+	if iv, ok := parseVersion(installed); exact && ok && cv.less(iv) {
+		return fmt.Errorf("oCIS %s is older than the installed %s - oCIS cannot go back to an older version", current, installed)
+	}
 	if !update && exact && inst.Existing && prev.Channel == s.Channel {
 		return nil
 	}

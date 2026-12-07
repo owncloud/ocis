@@ -15,33 +15,57 @@ import (
 
 // Prompter asks questions in the terminal.
 type Prompter struct {
-	in  *bufio.Reader
-	out io.Writer
-	tty bool
+	ctx  context.Context
+	in   *bufio.Reader
+	out  io.Writer
+	term *os.File // the terminal answers come from, nil when piped
 }
 
-// NewPrompter reads answers from in and writes questions to out.
-func NewPrompter(in io.Reader, out io.Writer) *Prompter {
-	tty := false
+// NewPrompter reads answers from in and writes questions to out. Cancelling
+// ctx (Ctrl+C) ends the question that is waiting for an answer.
+func NewPrompter(ctx context.Context, in io.Reader, out io.Writer) *Prompter {
+	p := &Prompter{ctx: ctx, in: bufio.NewReader(in), out: out}
 	if f, ok := in.(*os.File); ok {
 		if st, err := f.Stat(); err == nil && st.Mode()&os.ModeCharDevice != 0 {
-			tty = true
+			p.term = f
 		}
 	}
-	return &Prompter{in: bufio.NewReader(in), out: out, tty: tty}
+	return p
 }
 
 var errAborted = errors.New("installation cancelled")
 
 func (p *Prompter) line() (string, error) {
-	l, err := p.in.ReadString('\n')
-	if err != nil && (l == "" || !errors.Is(err, io.EOF)) {
-		if errors.Is(err, io.EOF) {
+	type answer struct {
+		l   string
+		err error
+	}
+	ch := make(chan answer, 1)
+	go func() {
+		l, err := p.in.ReadString('\n')
+		ch <- answer{l, err}
+	}()
+	var a answer
+	select {
+	case <-p.ctx.Done():
+		fmt.Fprintln(p.out)
+		return "", errAborted
+	case a = <-ch:
+	}
+	if a.err != nil && (a.l == "" || !errors.Is(a.err, io.EOF)) {
+		if errors.Is(a.err, io.EOF) {
 			return "", errAborted
 		}
-		return "", err
+		return "", a.err
 	}
-	return strings.TrimSpace(l), nil
+	return strings.TrimSpace(a.l), nil
+}
+
+// stty changes the terminal the answers come from.
+func (p *Prompter) stty(arg string) error {
+	cmd := exec.Command("stty", arg)
+	cmd.Stdin = p.term // stty works on its standard input
+	return cmd.Run()
 }
 
 // Ask asks a free-text question; Enter keeps def.
@@ -68,10 +92,10 @@ func (p *Prompter) Secret(question string, hasValue bool) (string, error) {
 		hint = " (Enter keeps the current one)"
 	}
 	fmt.Fprintf(p.out, "%s%s: ", question, hint)
-	if p.tty {
-		if exec.Command("stty", "-echo").Run() == nil {
+	if p.term != nil {
+		if p.stty("-echo") == nil {
 			defer func() {
-				_ = exec.Command("stty", "echo").Run()
+				_ = p.stty("echo")
 				fmt.Fprintln(p.out)
 			}()
 		}
@@ -222,17 +246,18 @@ func offerFreePorts(p *Prompter, s *Settings, checks []CheckResult) (bool, error
 		fmt.Fprintln(p.out, "\nThe local ports oCIS needs behind your web server are in use by another program.\nStop that program (e.g. another oCIS installation), then check again.")
 		return false, nil
 	}
+	// used: the port belongs to a part of this setup; fix: it may change
 	targets := []struct {
-		name string
-		dst  *int
-		alt  int
-		fix  bool
+		name      string
+		dst       *int
+		alt       int
+		used, fix bool
 	}{
-		{"HTTP", &s.HTTPPort, 8080, s.TLS != TLSLetsEncrypt},
-		{"HTTPS", &s.HTTPSPort, 8443, true},
-		{"Collabora", &s.CollaboraPort, 9990, s.Office == OfficeCollabora},
-		{"OnlyOffice", &s.OnlyOfficePort, 9991, s.Office == OfficeOnlyOffice},
-		{"Keycloak", &s.KeycloakPort, 8843, s.Keycloak},
+		{"HTTP", &s.HTTPPort, 8080, true, s.TLS != TLSLetsEncrypt},
+		{"HTTPS", &s.HTTPSPort, 8443, true, true},
+		{"Collabora", &s.CollaboraPort, 9990, s.Office == OfficeCollabora, true},
+		{"OnlyOffice", &s.OnlyOfficePort, 9991, s.Office == OfficeOnlyOffice, true},
+		{"Keycloak", &s.KeycloakPort, 8843, s.Keycloak, true},
 	}
 	taken := map[int]bool{}
 	for _, t := range targets {
@@ -241,8 +266,8 @@ func offerFreePorts(p *Prompter, s *Settings, checks []CheckResult) (bool, error
 	var changes []string
 	plan := map[*int]int{}
 	for _, t := range targets {
-		if !busy[*t.dst] {
-			continue
+		if !t.used || !busy[*t.dst] {
+			continue // a switched-off feature can share its default port
 		}
 		if !t.fix {
 			fmt.Fprintf(p.out, "\nPort %d (%s) is in use, and Let's Encrypt needs exactly this port.\nStop the program that uses it - or choose \"Through my own web server\" if it is a web server like nginx that must keep running.\n", *t.dst, t.name)
@@ -255,6 +280,9 @@ func offerFreePorts(p *Prompter, s *Settings, checks []CheckResult) (bool, error
 		taken[free] = true
 		plan[t.dst] = free
 		changes = append(changes, fmt.Sprintf("%s %d -> %d", t.name, *t.dst, free))
+	}
+	if len(changes) == 0 {
+		return false, nil
 	}
 	fmt.Fprintf(p.out, "\nSome ports are already used by another program on this computer.\n")
 	if s.HTTPSPort != 443 || plan[&s.HTTPSPort] != 0 {

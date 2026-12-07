@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 func TestEnvFileKeepsUserContent(t *testing.T) {
@@ -22,7 +25,7 @@ func TestEnvFileKeepsUserContent(t *testing.T) {
 	e.Set("OCIS_DOMAIN", "new.example.com", "ignored, key exists")
 	e.Set("NEW_KEY", "with space $HOME", "added")
 	out := string(e.Bytes())
-	for _, want := range []string{"# my comment\n", "CUSTOM=keep me\n", "OCIS_DOMAIN=new.example.com\n", "# added\nNEW_KEY='with space $HOME'\n"} {
+	for _, want := range []string{"# my comment\n", "CUSTOM=keep me\n", "OCIS_DOMAIN=new.example.com\n", "# added\nNEW_KEY=\"with space \\$HOME\"\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
@@ -40,12 +43,55 @@ func TestEnvFileKeepsUserContent(t *testing.T) {
 }
 
 func TestEnvQuoting(t *testing.T) {
-	for _, v := range []string{"plain", "it's", `a\b`, "x # y", "ownCloud <noreply@x.org>", ""} {
+	for _, v := range trickyEnvValues {
 		e := ParseEnv(nil)
 		e.Set("K", v, "")
 		got, ok := ParseEnv(e.Bytes()).Get("K")
 		if !ok || got != v {
 			t.Errorf("value %q came back as %q", v, got)
+		}
+	}
+}
+
+var trickyEnvValues = []string{"plain", "it's", `a\b`, "x # y", "ownCloud <noreply@x.org>", "", `pw\`, `a\'b\`, `x"$y\`, "${HOME}", "$$", `\$x`}
+
+// docker compose must read every value back exactly as written
+func TestEnvQuotingDockerCompose(t *testing.T) {
+	if out, err := exec.Command("docker", "compose", "version").CombinedOutput(); err != nil {
+		t.Skipf("docker compose not available: %s", out)
+	}
+	dir := t.TempDir()
+	e := ParseEnv(nil)
+	var compose strings.Builder
+	compose.WriteString("services:\n  x:\n    image: alpine\n    environment:\n")
+	for i, v := range trickyEnvValues {
+		e.Set(fmt.Sprintf("V%d", i), v, "")
+		fmt.Fprintf(&compose, "      V%d: ${V%d}\n", i, i)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".env"), e.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "compose.yml"), []byte(compose.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("docker", "compose", "config", "--format", "json")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("docker compose config: %v\n%s", err, out)
+	}
+	var cfg struct {
+		Services map[string]struct {
+			Environment map[string]string
+		}
+	}
+	if err := json.Unmarshal(out, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	for i, v := range trickyEnvValues {
+		// compose escapes a literal $ as $$ in its rendered output
+		if got := strings.ReplaceAll(cfg.Services["x"].Environment[fmt.Sprintf("V%d", i)], "$$", "$"); got != v {
+			t.Errorf("value %q came back from docker compose as %q", v, got)
 		}
 	}
 }
@@ -332,6 +378,34 @@ func TestWebWizardAuth(t *testing.T) {
 	if r := get("/api/state", c); r.StatusCode != http.StatusOK {
 		t.Errorf("api with cookie: %d", r.StatusCode)
 	}
+
+	// SameSite cookies are also sent by pages on other ports of this host
+	post := func(contentType string, header map[string]string) int {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/check", strings.NewReader("{}"))
+		req.AddCookie(c)
+		req.Header.Set("Content-Type", contentType)
+		for k, v := range header {
+			req.Header.Set(k, v)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := post("text/plain", nil); code != http.StatusUnsupportedMediaType {
+		t.Errorf("text/plain post (no CORS preflight): %d", code)
+	}
+	if code := post("application/json", map[string]string{"Origin": "http://localhost:3000"}); code != http.StatusForbidden {
+		t.Errorf("post from another origin: %d", code)
+	}
+	if code := post("application/json", map[string]string{"Sec-Fetch-Site": "same-site"}); code != http.StatusForbidden {
+		t.Errorf("post from a same-site page: %d", code)
+	}
+	if code := post("application/json", map[string]string{"Origin": srv.URL, "Sec-Fetch-Site": "same-origin"}); code == http.StatusForbidden || code == http.StatusUnsupportedMediaType {
+		t.Errorf("post from the setup page itself: %d", code)
+	}
 }
 
 func TestWebFormDoesNotLeakSecrets(t *testing.T) {
@@ -481,7 +555,12 @@ func TestLaunchdPlist(t *testing.T) {
 }
 
 func TestSystemdQuote(t *testing.T) {
-	if got := systemdQuote(`a "b" $c \d`); got != `"a \"b\" $$c \\d"` {
+	// checked against systemd 252: EnvironmentFile= takes \$ for a literal $
+	// and leaves $$ as two characters, ExecStart= needs $$ and %%
+	if got := envFileQuote(`a "b" $c \d`); got != `"a \"b\" \$c \\d"` {
+		t.Error(got)
+	}
+	if got := execQuote(`a "b" $c \d 50%`); got != `"a \"b\" $$c \\d 50%%"` {
 		t.Error(got)
 	}
 }
@@ -571,6 +650,10 @@ func TestPickVersion(t *testing.T) {
 		{ChannelStable, "9.0.0-rc.3", "", "cannot go back", testReleases}, // no downgrade
 		// once 9.0.0 is out, stable on a release candidate moves to it
 		{ChannelStable, "9.0.0-rc.3", "9.0.0", "", append([]release{{"9.0.0", false}}, testReleases...)},
+		// the older major is not in the list (any more): not "newer than"
+		{ChannelStable, "6.6.1", "", "no stable release of oCIS 6.x", testReleases},
+		// a release candidate of an older major stays on that major
+		{ChannelStable, "7.0.0-rc.1", "7.3.1", "", testReleases},
 	}
 	for _, c := range cases {
 		got, err := pickVersion(c.rels, c.channel, c.installed)
@@ -608,6 +691,16 @@ func TestResolveVersionOnlyWhenNeeded(t *testing.T) {
 	inst.Env.Set(installedKey, "8.2.4", "")
 	if err := inst.resolveVersion(context.Background(), &s, s, quiet, false); err != nil || calls != 1 {
 		t.Fatalf("looked up again without need (%d calls)", calls)
+	}
+	// an older exact version set by hand is refused, even without a lookup
+	older := s
+	older.OcisTag = "8.2.3"
+	if err := inst.resolveVersion(context.Background(), &older, s, quiet, false); err == nil || !strings.Contains(err.Error(), "older") {
+		t.Fatalf("downgrade to an exact older version: %v", err)
+	}
+	older.Runtime, older.OcisVersion = RuntimeBinary, "7.0.0"
+	if err := inst.resolveVersion(context.Background(), &older, s, quiet, false); err == nil {
+		t.Fatal("binary runtime: downgrade to an exact older version was allowed")
 	}
 	// switching to latest uses the daily development build
 	prev := s
@@ -749,5 +842,156 @@ func TestPortFreeSeesIPv4Only(t *testing.T) {
 	}
 	if nextFreePort(port, map[int]bool{}) == port {
 		t.Fatal("suggested a port that is in use")
+	}
+}
+
+// the example realm's keys and client secrets are public in the ocis repo;
+// importing them would let anyone sign tokens for this installation
+func TestRealmHasNoPublicKeysOrSecrets(t *testing.T) {
+	raw, err := assets.ReadFile("assets/keycloak-realm.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var example map[string]any
+	if err := json.Unmarshal(raw, &example); err != nil {
+		t.Fatal(err)
+	}
+	render := func(kcPassword string) map[string]any {
+		s := DefaultSettings()
+		s.Domain, s.AdminPassword, s.KeycloakAdminPassword = "cloud.example.com", "pw", kcPassword
+		got, err := RenderRealm(&s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(got), "privateKey") {
+			t.Fatal("realm contains a private key")
+		}
+		var realm map[string]any
+		if err := json.Unmarshal(got, &realm); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := realm["components"].(map[string]any)["org.keycloak.keys.KeyProvider"]; ok {
+			t.Fatal("realm contains the example key providers")
+		}
+		return realm
+	}
+	secrets := func(realm map[string]any) map[string]string {
+		out := map[string]string{}
+		for _, c := range realm["clients"].([]any) {
+			cm := c.(map[string]any)
+			if sec, ok := cm["secret"].(string); ok {
+				out[fmt.Sprint(cm["clientId"])] = sec
+			}
+		}
+		return out
+	}
+	orig, a, again, other := secrets(example), secrets(render("kc-one")), secrets(render("kc-one")), secrets(render("kc-two"))
+	if len(orig) == 0 {
+		t.Fatal("test setup: example realm has no client secrets")
+	}
+	for id, sec := range orig {
+		switch {
+		case appClients[id]:
+			if a[id] != sec {
+				t.Errorf("app client %s: secret changed, the app could no longer log in", id)
+			}
+		case a[id] == sec:
+			t.Errorf("client %s keeps the public example secret", id)
+		case a[id] != again[id]:
+			t.Errorf("client %s: secret differs between runs", id)
+		case a[id] == other[id]:
+			t.Errorf("client %s: two installations share the secret", id)
+		}
+	}
+}
+
+// Ctrl+C must end a question that is waiting for an answer
+func TestPrompterStopsOnCancel(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	p := NewPrompter(ctx, r, io.Discard)
+	done := make(chan error, 1)
+	go func() {
+		_, err := p.Ask("Domain", "")
+		done <- err
+	}()
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, errAborted) {
+			t.Fatalf("got %v, want errAborted", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("question still waiting after cancel")
+	}
+}
+
+// the flag package stops at the first non-flag argument; the rest must not
+// be dropped silently
+func TestLeftoverArgumentsAreRefused(t *testing.T) {
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"--dir", dir, "--letsencrypt", "yes", "--search"},
+		{"--dir", dir, "status"},
+		{"status", "--dir", dir, "extra"},
+		{"stop", "--dir", dir, "now"},
+	} {
+		err := run(context.Background(), args, strings.NewReader(""), io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "unexpected argument") {
+			t.Errorf("%v: got %v, want an unexpected argument error", args, err)
+		}
+	}
+}
+
+// the version goes into the download URL
+func TestParseVersionRejectsOddPreRelease(t *testing.T) {
+	for _, v := range []string{"8.2.4-x/../..", "8.2.4-", "8.2.4-rc 1", "8.2.4-rc.1?x"} {
+		if _, ok := parseVersion(v); ok {
+			t.Errorf("%q accepted", v)
+		}
+	}
+	for _, v := range []string{"8.2.4", "9.0.0-rc.10", "9.0.0+be71fb46", "8.0.0-beta.1"} {
+		if _, ok := parseVersion(v); !ok {
+			t.Errorf("%q rejected", v)
+		}
+	}
+}
+
+// a busy port that only a switched-off feature would use must not block
+// the offer of a free port
+func TestOfferFreePortsIgnoresUnusedFeatures(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.TLS, s.Keycloak = "cloud.example.com", TLSSelfSigned, false
+	s.HTTPSPort = s.KeycloakPort // e.g. 8443, Keycloak's default
+	checks := []CheckResult{{Name: "Port", Status: CheckFail, Port: s.HTTPSPort}}
+	var out strings.Builder
+	p := NewPrompter(context.Background(), strings.NewReader("y\n"), &out)
+	changed, err := offerFreePorts(p, &s, checks)
+	if err != nil || !changed {
+		t.Fatalf("no free port offered: %v\n%s", err, out.String())
+	}
+	if strings.Contains(out.String(), "Keycloak") || s.HTTPSPort == s.KeycloakPort {
+		t.Errorf("advice about the switched-off Keycloak:\n%s", out.String())
+	}
+}
+
+func TestIsWithin(t *testing.T) {
+	for _, c := range []struct {
+		dir, path string
+		want      bool
+	}{
+		{"/srv/ocis", "/srv/ocis", true},
+		{"/srv/ocis", "/srv/ocis/data", true},
+		{"/srv/ocis", "/srv/ocis-data", false},
+		{"/srv/ocis", "/mnt/usb", false},
+		{"/srv/ocis", "/srv/ocis/../other", false},
+	} {
+		if got := isWithin(c.dir, c.path); got != c.want {
+			t.Errorf("isWithin(%q, %q) = %v", c.dir, c.path, got)
+		}
 	}
 }
