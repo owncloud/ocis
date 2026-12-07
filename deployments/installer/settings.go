@@ -200,7 +200,7 @@ func LoadSettings(e *EnvFile) (Settings, error) {
 		case f.flag != nil:
 			b, err := parseBool(v)
 			if err != nil {
-				return s, fmt.Errorf("%s in .env: %w", f.key, err)
+				return s, fmt.Errorf("%s in the .env file: %w", f.key, err)
 			}
 			*f.flag = b
 		}

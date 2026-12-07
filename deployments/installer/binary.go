@@ -55,7 +55,7 @@ func binaryPlatformSupported() error {
 
 // binaryPaths are the folders of a binary installation.
 type binaryPaths struct {
-	dir, bin, ocis, traefik, config, data, traefikDir, certs, logs, env string
+	dir, bin, ocis, traefik, config, data, traefikDir, certs, logs, envFile string
 }
 
 func pathsFor(dir string, s *Settings) binaryPaths {
@@ -70,7 +70,7 @@ func pathsFor(dir string, s *Settings) binaryPaths {
 		traefikDir: filepath.Join(dir, "traefik"),
 		certs:      filepath.Join(dir, "traefik", "certs"),
 		logs:       filepath.Join(dir, "logs"),
-		env:        filepath.Join(dir, "runtime", "ocis-managed.env"),
+		envFile:    filepath.Join(dir, "runtime", "ocis-managed.env"),
 	}
 }
 
@@ -257,7 +257,7 @@ func (m *systemdManager) install(ctx context.Context, svcs []serviceDef, env []K
 	for _, kv := range env {
 		fmt.Fprintf(&b, "%s=%s\n", kv.K, envFileQuote(kv.V))
 	}
-	if err := writeFile(p.env, []byte(b.String()), 0o600); err != nil {
+	if err := writeFile(p.envFile, []byte(b.String()), 0o600); err != nil {
 		return err
 	}
 	for _, s := range svcs {
@@ -268,7 +268,7 @@ func (m *systemdManager) install(ctx context.Context, svcs []serviceDef, env []K
 		}
 		fmt.Fprintf(&u, "\n[Service]\nUser=%s\nGroup=%s\n", serviceUser, serviceUser)
 		if s.name == "ocis" {
-			fmt.Fprintf(&u, "EnvironmentFile=%s\n", unitValue(p.env))
+			fmt.Fprintf(&u, "EnvironmentFile=%s\n", unitValue(p.envFile))
 			u.WriteString("LimitNOFILE=65536\n")
 		}
 		if s.bind {
@@ -827,7 +827,7 @@ func removeHostsEntry() {
 
 func (inst *Installation) applyBinary(ctx context.Context, s *Settings, log Logger, opt ApplyOptions) error {
 	p := pathsFor(inst.Dir, s)
-	for _, d := range []string{p.bin, p.config, p.data, p.certs, filepath.Dir(p.env)} {
+	for _, d := range []string{p.bin, p.config, p.data, p.certs, filepath.Dir(p.envFile)} {
 		if err := os.MkdirAll(d, 0o750); err != nil {
 			return err
 		}
