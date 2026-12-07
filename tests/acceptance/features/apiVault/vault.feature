@@ -1709,3 +1709,56 @@ Feature: vault
       | user-role  |
       | User Light |
       | User       |
+
+
+  Scenario Outline: list users with vault access using vaultEligible filter
+    Given user "Brian" has been created with default attributes
+    And the administrator has assigned the role "<user-role>" to user "Brian" using the Graph API
+    And keycloak user "Brian" has been set up in oCIS
+    When user "Admin" sends HTTP method "GET" to URL "/graph/v1.0/users?$filter=vaultEligible eq true"
+    Then the HTTP status code should be "200"
+    And the JSON data of the response <should-or-not> contain the user "Brian Murphy" in the item 'value', the user-details should match
+      """
+      {
+        "type": "object",
+        "required": [
+          "displayName",
+          "id",
+          "mail",
+          "onPremisesSamAccountName",
+          "accountEnabled",
+          "userType"
+        ],
+        "properties": {
+          "displayName": {
+            "const": "Brian Murphy"
+          },
+          "id": {
+            "pattern": "^%user_id_pattern%$"
+          },
+          "mail": {
+            "const": "brian@example.org"
+          },
+          "onPremisesSamAccountName": {
+            "const": "brian"
+          },
+          "accountEnabled": {
+            "const": true
+          },
+          "userType": {
+            "const": "Member"
+          }
+        }
+      }
+      """
+    Examples:
+      | user-role   | should-or-not |
+      | Admin       | should        |
+      | Space Admin | should        |
+      | User        | should not    |
+      | User Light  | should not    |
+
+
+  Scenario: try to list users with vaultEligible set to false
+    When user "Admin" sends HTTP method "GET" to URL "/graph/v1.0/users?$filter=vaultEligible eq false"
+    Then the HTTP status code should be "501"
