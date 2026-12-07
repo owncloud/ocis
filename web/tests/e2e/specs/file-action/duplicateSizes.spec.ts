@@ -12,6 +12,10 @@ test.describe(
       await ui.userLogsIn({ stepUser: 'Alice' })
     })
 
+    test.afterEach(async () => {
+      await ui.userLogsOut({ stepUser: 'Alice' })
+    })
+
     test('footer total size is updated after duplicating a file in personal space', async () => {
       // Given "Alice" creates the following files into personal space using API
       //   | pathToFile | content        |
