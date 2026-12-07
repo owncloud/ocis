@@ -353,3 +353,20 @@ Feature: Search
       | old              |
       | new              |
       | spaces           |
+
+  @issue-13621
+  Scenario Outline: search results contain private link
+    And using <dav-path-version> DAV path
+    And user "Alice" uploads a file inside space "Personal" with content "test file" to "testFile.txt" using the WebDAV API
+    When user "Alice" searches for "*testFile*" inside space "Personal" using the WebDAV API
+    Then the HTTP status code should be "207"
+    And as user "Alice" the REPORT response should contain a resource "testFile.txt" with these key and value pairs:
+      | key            | value                        |
+      | oc:fileid      | %file_id_pattern%            |
+      | oc:name        | testFile.txt                 |
+      | oc:privatelink | https://[^/]+/f/[0-9a-z-$%]+ |
+    Examples:
+      | dav-path-version |
+      | old              |
+      | new              |
+      | spaces           |
