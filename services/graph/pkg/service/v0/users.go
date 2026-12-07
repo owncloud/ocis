@@ -363,8 +363,8 @@ func getUsersAttributes(displayedAttributes []string, user *libregraph.User, com
 // on ctx, since the attributes are optional enrichment, not required for the response to be
 // useful. The request handler is the one that creates the collector and puts it on ctx before
 // searching; a missing collector only happens if this function is called outside of that
-// handler. It resolves the caller's locale once per request (not per result row) to translate
-// the school role label. It returns nil, and resolves no locale, when displayedAttributes asks
+// handler. It resolves the caller's locale once per request (not per result row). It also
+// translates each school role label once per request. It returns nil, and resolves no locale, when displayedAttributes asks
 // for neither attribute, so a search that never requested these fields pays no extra cost.
 func (g Graph) schoolAttributes(ctx context.Context, displayedAttributes []string, users []*libregraph.User, acceptLanguage string) map[string]map[string]string {
 	wantsSchoolRole := slices.Contains(displayedAttributes, attrSchoolRole)
@@ -387,6 +387,8 @@ func (g Graph) schoolAttributes(ctx context.Context, displayedAttributes []strin
 		schoolRoleLocale = l10n.MustGetUserLocale(ctx, callerID, acceptLanguage, g.valueService)
 	}
 
+	// Translate each school role label once per request. Translate loads the catalogue on each call.
+	translatedRoles := make(map[schoolRole]string, len(schoolRoleLabels))
 	attributesByID := make(map[string]map[string]string, len(users))
 	for _, user := range users {
 		info, ok := collector.Get(user.GetId())
@@ -397,7 +399,12 @@ func (g Graph) schoolAttributes(ctx context.Context, displayedAttributes []strin
 		computed := map[string]string{}
 		if wantsSchoolRole {
 			if role := resolveSchoolRole(g.schoolRoleMapping, info.UserClass); role != "" {
-				computed[attrSchoolRole] = translateSchoolRole(role, schoolRoleLocale, g.config.Spaces.DefaultLanguage, g.config.Spaces.TranslationPath)
+				label, ok := translatedRoles[role]
+				if !ok {
+					label = translateSchoolRole(role, schoolRoleLocale, g.config.Spaces.DefaultLanguage, g.config.Spaces.TranslationPath)
+					translatedRoles[role] = label
+				}
+				computed[attrSchoolRole] = label
 			}
 		}
 		if wantsHomeSchool && info.HomeSchool != "" {

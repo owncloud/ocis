@@ -1854,7 +1854,7 @@ func (i *LDAP) getInstance(searchValue, searchAttribute, resultAttribute string)
 		i.instanceMapperBaseDN,
 		ldap.ScopeWholeSubtree,
 		ldap.NeverDerefAliases, 1, 0, false,
-		fmt.Sprintf("(%s=%s)", searchAttribute, searchValue),
+		fmt.Sprintf("(%s=%s)", searchAttribute, ldap.EscapeFilter(searchValue)),
 		[]string{resultAttribute},
 		nil,
 	)
