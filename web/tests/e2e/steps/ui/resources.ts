@@ -323,8 +323,7 @@ export async function userShouldSeeFooterText({
   const world = getWorld()
   const { page } = world.actorsEnvironment.getActor({ key: stepUser })
   const resourceObject = new objects.applicationFiles.Resource({ page })
-  const actualText = await resourceObject.getFileListFooterText()
-  expect(actualText).toBe(expectedText)
+  await expect.poll(() => resourceObject.getFileListFooterText()).toBe(expectedText)
 }
 
 export async function userShouldSeeNumberOfResources({
