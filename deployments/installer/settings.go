@@ -513,13 +513,71 @@ func randomPassword(n int) string {
 
 // defaultLocalAddress guesses this computer's address in the local network.
 func defaultLocalAddress() string {
+	route := ""
 	// UDP "dial" sends no packets; it only selects the outgoing interface.
-	conn, err := net.Dial("udp", "192.0.2.1:9")
-	if err == nil {
-		defer conn.Close()
-		if a, ok := conn.LocalAddr().(*net.UDPAddr); ok && !a.IP.IsLoopback() {
-			return a.IP.String()
+	if conn, err := net.Dial("udp", "192.0.2.1:9"); err == nil {
+		if a, ok := conn.LocalAddr().(*net.UDPAddr); ok {
+			route = a.IP.String()
+		}
+		conn.Close()
+	}
+	var addrs []ifaceAddr
+	if ifaces, err := net.Interfaces(); err == nil {
+		for _, ifc := range ifaces {
+			if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
+				continue
+			}
+			as, _ := ifc.Addrs()
+			for _, a := range as {
+				if n, ok := a.(*net.IPNet); ok {
+					addrs = append(addrs, ifaceAddr{ifc.Name, n.IP})
+				}
+			}
 		}
 	}
+	if ip := pickLocalAddress(route, addrs); ip != "" {
+		return ip
+	}
 	return "ocis.localhost"
+}
+
+type ifaceAddr struct {
+	iface string
+	ip    net.IP
+}
+
+// virtualIface matches VPN tunnels and virtual networks (Docker, VMs):
+// other devices in the local network cannot reach their addresses.
+var virtualIface = regexp.MustCompile(`^(bridge1[0-9][0-9]|utun|tun|tap|wg|tailscale|zt|ppp|ipsec|gif|stf|awdl|llw|anpi|docker|br-|veth|virbr|vboxnet|vmnet|vnic|cni|flannel|cali|lxc|lxd|podman|nordlynx|proton|mullvad)`)
+
+// cgnat is 100.64.0.0/10, used by Tailscale and other VPNs.
+var cgnat = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
+
+// pickLocalAddress prefers a private IPv4 address on a real network
+// interface. With a VPN on, the default route goes through the tunnel, and
+// its address does not work for other devices (or even for this one).
+func pickLocalAddress(route string, addrs []ifaceAddr) string {
+	usable := func(a ifaceAddr) bool {
+		ip := a.ip.To4()
+		return ip != nil && ip.IsPrivate() && !cgnat.Contains(ip) && !virtualIface.MatchString(a.iface)
+	}
+	var first string
+	for _, a := range addrs {
+		if !usable(a) {
+			continue
+		}
+		if a.ip.String() == route {
+			return route
+		}
+		if first == "" {
+			first = a.ip.String()
+		}
+	}
+	if first != "" {
+		return first
+	}
+	if ip := net.ParseIP(route); ip != nil && !ip.IsLoopback() {
+		return route // nothing better found
+	}
+	return ""
 }

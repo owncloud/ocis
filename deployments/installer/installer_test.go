@@ -1015,3 +1015,29 @@ func TestProgressBeforeFirstLine(t *testing.T) {
 	}
 }
 
+// with a VPN on, the default route goes through the tunnel; the address
+// for the local network is the one on the real interface
+func TestPickLocalAddress(t *testing.T) {
+	a := func(iface, ip string) ifaceAddr { return ifaceAddr{iface, net.ParseIP(ip)} }
+	lan := a("en0", "192.168.1.20")
+	cases := []struct {
+		name, route string
+		addrs       []ifaceAddr
+		want        string
+	}{
+		{"no VPN", "192.168.1.20", []ifaceAddr{lan}, "192.168.1.20"},
+		{"company VPN", "10.8.0.5", []ifaceAddr{a("utun4", "10.8.0.5"), lan}, "192.168.1.20"},
+		{"WireGuard", "10.2.0.2", []ifaceAddr{a("wg0", "10.2.0.2"), a("eth0", "192.168.0.7")}, "192.168.0.7"},
+		{"Tailscale", "100.101.1.2", []ifaceAddr{a("tailscale0", "100.101.1.2"), lan}, "192.168.1.20"},
+		{"Docker bridge listed first", "192.168.1.20", []ifaceAddr{a("docker0", "172.17.0.1"), lan}, "192.168.1.20"},
+		{"two LANs, keep the routed one", "10.0.0.9", []ifaceAddr{lan, a("eth1", "10.0.0.9")}, "10.0.0.9"},
+		{"server bridge br0 is a real LAN", "192.168.5.2", []ifaceAddr{a("br0", "192.168.5.2")}, "192.168.5.2"},
+		{"only a public address", "203.0.113.4", []ifaceAddr{a("eth0", "203.0.113.4")}, "203.0.113.4"},
+		{"nothing", "", nil, ""},
+	}
+	for _, c := range cases {
+		if got := pickLocalAddress(c.route, c.addrs); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
