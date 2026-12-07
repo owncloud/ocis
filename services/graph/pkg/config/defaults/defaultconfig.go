@@ -122,6 +122,7 @@ func DefaultConfig() *config.Config {
 				GroupMemberAttribute:      "member",
 				GroupIDAttribute:          "ownCloudUUID",
 				EducationResourcesEnabled: false,
+				UserSchoolRoleAttribute:   "userClass",
 				// 1 minute
 				InstanceMapperCacheTTL: 60,
 			},
