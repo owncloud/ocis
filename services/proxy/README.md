@@ -341,6 +341,7 @@ An IDP issues access tokens to all of its clients. To only accept tokens that we
     e4rAsNUSIUs0lF4nbv9FmCeUkTlV9GdgTLDH1b5uie7syb90SzEVrbN7HIpmWJeD
     mxd5OQDk6es5LzOzRvidJNfXLUZS2oN3oUFeXPP8LpPrhx3UroJFduGEYIBOxkY1
     ```
+    If ownCloud Web uses another client ID than `web`, set with `WEB_OIDC_CLIENT_ID` or `OCIS_OIDC_CLIENT_ID`, register that client at the built-in IDP and add its ID to the variable as well, or the proxy rejects the tokens of ownCloud Web and it can't be used. The proxy logs an error at startup when the client ID of ownCloud Web is missing from the list.
 -   **External IDP**, for example Keycloak: set the variable to the IDs of the clients you configured for Infinite Scale. When it is not set, tokens issued to any client of that IDP are accepted, including the ones of other applications that use the same IDP, and the proxy logs a warning at startup.
 -   Setting the variable to `*` disables the check.
 

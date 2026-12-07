@@ -5,7 +5,9 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net/http"
+	"os"
 	"os/signal"
+	"slices"
 	"time"
 
 	gateway "github.com/cs3org/go-cs3apis/cs3/gateway/v1beta1"
@@ -25,6 +27,7 @@ import (
 	policiessvc "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/policies/v0"
 	settingssvc "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/settings/v0"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/config"
+	"github.com/owncloud/ocis/v2/services/proxy/pkg/config/defaults"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/config/parser"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/logging"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/metrics"
@@ -56,6 +59,39 @@ func warnIfAudienceIsNotChecked(cfg *config.Config, logger log.Logger) {
 		Msg("The audience of access tokens is not checked, tokens that the IDP issued to any of its clients are accepted. Set PROXY_OIDC_ACCESS_TOKEN_VERIFY_AUD to the client IDs used to access oCIS.")
 }
 
+// defaultWebClientID is the OIDC client ID that the web UI uses when none is configured.
+const defaultWebClientID = "web"
+
+// webClientID returns the OIDC client ID of the web UI the way the web service reads it from the
+// environment, WEB_OIDC_CLIENT_ID wins over OCIS_OIDC_CLIENT_ID. The proxy only reads it to check
+// its own configuration. A client ID set in the config file of the web service isn't visible here.
+func webClientID() string {
+	id := ""
+	for _, name := range []string{"OCIS_OIDC_CLIENT_ID", "WEB_OIDC_CLIENT_ID"} {
+		if v, ok := os.LookupEnv(name); ok {
+			id = v
+		}
+	}
+	if id == "" {
+		return defaultWebClientID
+	}
+	return id
+}
+
+// errorIfWebClientIsNotAccepted logs an error when the proxy rejects the access tokens of the web
+// UI. The built-in IDP only puts the client ID in the audience of a token, so the check is exact. It
+// isn't done for an external IDP, which can add other audiences that are in the list.
+func errorIfWebClientIsNotAccepted(cfg *config.Config, logger log.Logger, clientID string) {
+	if cfg.OIDC.AccessTokenVerifyMethod != config.AccessTokenVerificationJWT ||
+		len(cfg.OIDC.AccessTokenVerifyAud) == 0 ||
+		!defaults.UsesBuiltinIDP(cfg) ||
+		slices.Contains(cfg.OIDC.AccessTokenVerifyAud, clientID) {
+		return
+	}
+	logger.Error().Str("client_id", clientID).
+		Msg("The OIDC client ID of the web UI is not in PROXY_OIDC_ACCESS_TOKEN_VERIFY_AUD, the proxy rejects the access tokens of the web UI and nobody can use it. Register the client at the built-in IDP and add its ID to PROXY_OIDC_ACCESS_TOKEN_VERIFY_AUD, or unset WEB_OIDC_CLIENT_ID and OCIS_OIDC_CLIENT_ID.")
+}
+
 // Server is the entrypoint for the server command.
 func Server(cfg *config.Config) *cli.Command {
 	return &cli.Command{
@@ -68,6 +104,7 @@ func Server(cfg *config.Config) *cli.Command {
 		Action: func(c *cli.Context) error {
 			logger := logging.Configure(cfg.Service.Name, cfg.Log)
 			warnIfAudienceIsNotChecked(cfg, logger)
+			errorIfWebClientIsNotAccepted(cfg, logger, webClientID())
 			traceProvider, err := tracing.GetServiceTraceProvider(cfg.Tracing, cfg.Service.Name)
 			if err != nil {
 				return err

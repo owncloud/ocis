@@ -402,7 +402,7 @@ func accessTokenVerifyAudiences(cfg *config.Config) []string {
 		return nil
 	case len(cfg.OIDC.AccessTokenVerifyAud) > 0:
 		return cfg.OIDC.AccessTokenVerifyAud
-	case usesBuiltinIDP(cfg):
+	case UsesBuiltinIDP(cfg):
 		clients := idpdefaults.DefaultClients()
 		ids := make([]string, 0, len(clients))
 		for _, client := range clients {
@@ -414,9 +414,9 @@ func accessTokenVerifyAudiences(cfg *config.Config) []string {
 	}
 }
 
-// usesBuiltinIDP tells whether the issuer of the access tokens is the built-in IDP, its issuer is
+// UsesBuiltinIDP tells whether the issuer of the access tokens is the built-in IDP, its issuer is
 // the oCIS URL. The issuer of an external IDP is set with OCIS_OIDC_ISSUER or PROXY_OIDC_ISSUER.
-func usesBuiltinIDP(cfg *config.Config) bool {
+func UsesBuiltinIDP(cfg *config.Config) bool {
 	if cfg.Commons == nil || cfg.Commons.OcisURL == "" {
 		return false
 	}
