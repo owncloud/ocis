@@ -32,6 +32,54 @@ const replaceRootFolderName = (path: string, folder: string, newFolderName: stri
   return path
 }
 
+/**
+ * Upload endpoints end in `<upload folder url>/<relative folder>`, plus `/<file name>` for XHR
+ * uploads. Rewrites the root folder segment of that relative folder part, leaving the upload
+ * folder url (which may contain a segment with the same name) untouched.
+ */
+const replaceRootFolderInEndpoint = (
+  endpoint: string,
+  relativeFolder: string,
+  folder: string,
+  newFolderName: string
+): string => {
+  if (!endpoint || !relativeFolder) {
+    return endpoint
+  }
+  const encodedRelativeFolder = relativeFolder
+    .replace(/^\/+/, '')
+    .split('/')
+    .map(encodeURIComponent)
+    .join('/')
+  const needle = `/${encodedRelativeFolder}`
+  let index = endpoint.lastIndexOf(needle)
+  while (index > 0) {
+    const next = endpoint.charAt(index + needle.length)
+    if (next === '' || next === '/' || next === '?') {
+      const start = index + 1
+      return (
+        endpoint.slice(0, start) +
+        encodeURIComponent(newFolderName) +
+        endpoint.slice(start + encodeURIComponent(folder).length)
+      )
+    }
+    index = endpoint.lastIndexOf(needle, index - 1)
+  }
+  return endpoint
+}
+
+const replaceFileNameInEndpoint = (
+  endpoint: string,
+  fileName: string,
+  newFileName: string
+): string => {
+  const suffix = `/${encodeURIComponent(fileName)}`
+  if (!endpoint?.endsWith(suffix)) {
+    return endpoint
+  }
+  return `${endpoint.slice(0, -suffix.length)}/${encodeURIComponent(newFileName)}`
+}
+
 export class UploadResourceConflict extends ConflictDialog {
   resourcesStore: ResourcesStore
 
@@ -192,29 +240,19 @@ export class UploadResourceConflict extends ConflictDialog {
             ? await file.xhrUpload.endpoint(file)
             : file.xhrUpload.endpoint
 
-        file.xhrUpload.endpoint = endpoint.replace(
-          new RegExp(`/${encodeURIComponent(fileName)}`),
-          `/${encodeURIComponent(file.name)}`
-        )
+        file.xhrUpload.endpoint = replaceFileNameInEndpoint(endpoint, fileName, file.name)
       }
     }
     for (const folder of foldersToKeepBoth) {
       const filesInFolder = files.filter((e) => getRootFolderName(e.meta.relativeFolder) === folder)
       for (const file of filesInFolder) {
         const newFolderName = resolveFileNameDuplicate(folder, '', this.resourcesStore.resources)
-        file.meta.relativeFolder = replaceRootFolderName(
-          file.meta.relativeFolder,
+        const relativeFolder = file.meta.relativeFolder
+        file.meta.tusEndpoint = replaceRootFolderInEndpoint(
+          file.meta.tusEndpoint,
+          relativeFolder,
           folder,
           newFolderName
-        )
-        file.meta.relativePath = replaceRootFolderName(
-          file.meta.relativePath,
-          folder,
-          newFolderName
-        )
-        file.meta.tusEndpoint = file.meta.tusEndpoint.replace(
-          new RegExp(`/${encodeURIComponent(folder)}$`),
-          `/${encodeURIComponent(newFolderName)}`
         )
         if (file.xhrUpload?.endpoint) {
           const endpoint =
@@ -222,17 +260,27 @@ export class UploadResourceConflict extends ConflictDialog {
               ? await file.xhrUpload.endpoint(file)
               : file.xhrUpload.endpoint
 
-          file.xhrUpload.endpoint = endpoint.replace(
-            new RegExp(`/${encodeURIComponent(folder)}$`),
-            `/${encodeURIComponent(newFolderName)}`
+          file.xhrUpload.endpoint = replaceRootFolderInEndpoint(
+            endpoint,
+            relativeFolder,
+            folder,
+            newFolderName
           )
         }
         if (file.tus?.endpoint) {
-          file.tus.endpoint = file.tus.endpoint.replace(
-            new RegExp(`/${encodeURIComponent(folder)}$`),
-            `/${encodeURIComponent(newFolderName)}`
+          file.tus.endpoint = replaceRootFolderInEndpoint(
+            file.tus.endpoint,
+            relativeFolder,
+            folder,
+            newFolderName
           )
         }
+        file.meta.relativeFolder = replaceRootFolderName(relativeFolder, folder, newFolderName)
+        file.meta.relativePath = replaceRootFolderName(
+          file.meta.relativePath,
+          folder,
+          newFolderName
+        )
       }
     }
     return files
