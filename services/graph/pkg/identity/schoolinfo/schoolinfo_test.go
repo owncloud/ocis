@@ -8,7 +8,7 @@ import (
 
 func TestCollectorPutMergesFields(t *testing.T) {
 	t.Run("a filled field is kept when a later Put has it empty", func(t *testing.T) {
-		c := NewCollector()
+		c := NewCollector(true)
 		c.Put("user1", SchoolInfo{UserClass: []string{"teacher"}, HomeSchool: "school1"})
 		c.Put("user1", SchoolInfo{UserClass: nil, HomeSchool: ""})
 
@@ -18,7 +18,7 @@ func TestCollectorPutMergesFields(t *testing.T) {
 	})
 
 	t.Run("an empty field is taken when a later Put has it filled", func(t *testing.T) {
-		c := NewCollector()
+		c := NewCollector(true)
 		c.Put("user1", SchoolInfo{UserClass: nil, HomeSchool: ""})
 		c.Put("user1", SchoolInfo{UserClass: []string{"student"}, HomeSchool: "school2"})
 
@@ -28,7 +28,7 @@ func TestCollectorPutMergesFields(t *testing.T) {
 	})
 
 	t.Run("each field is merged independently", func(t *testing.T) {
-		c := NewCollector()
+		c := NewCollector(true)
 		c.Put("user1", SchoolInfo{UserClass: []string{"teacher"}, HomeSchool: ""})
 		c.Put("user1", SchoolInfo{UserClass: nil, HomeSchool: "school1"})
 

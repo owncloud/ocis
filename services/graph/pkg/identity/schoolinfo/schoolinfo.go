@@ -35,13 +35,20 @@ type SchoolInfo struct {
 // SchoolInfo (for example an entry fetched without the role attribute) cannot erase what an
 // earlier, more complete call already recorded.
 type Collector struct {
-	mu   sync.Mutex
-	info map[string]SchoolInfo
+	mu             sync.Mutex
+	info           map[string]SchoolInfo
+	withHomeSchool bool
 }
 
-// NewCollector returns an empty Collector.
-func NewCollector() *Collector {
-	return &Collector{info: make(map[string]SchoolInfo)}
+// NewCollector returns an empty Collector. Set withHomeSchool to true when the request shows the
+// home school. The identity backend resolves the home school only in this case.
+func NewCollector(withHomeSchool bool) *Collector {
+	return &Collector{info: make(map[string]SchoolInfo), withHomeSchool: withHomeSchool}
+}
+
+// WithHomeSchool reports whether the request shows the home school.
+func (c *Collector) WithHomeSchool() bool {
+	return c.withHomeSchool
 }
 
 // Put merges info into the value recorded for the given user ID: a field that already holds a
@@ -77,8 +84,10 @@ type contextKey struct{}
 // calls this before it asks the identity backend for users, but only when the request will show
 // a school-role or home-school attribute, so a search that never asks for them pays no extra
 // cost and the identity backend's attribute list stays unchanged.
-func NewContext(ctx context.Context) context.Context {
-	return context.WithValue(ctx, contextKey{}, NewCollector())
+//
+// Set withHomeSchool to true when the request shows the home school.
+func NewContext(ctx context.Context, withHomeSchool bool) context.Context {
+	return context.WithValue(ctx, contextKey{}, NewCollector(withHomeSchool))
 }
 
 // FromContext returns the Collector carried on ctx, and whether one was found. The identity

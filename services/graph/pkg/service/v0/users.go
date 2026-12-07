@@ -476,8 +476,9 @@ func (g Graph) GetUsers(w http.ResponseWriter, r *http.Request) {
 	// either pays no extra cost and the identity backend's attribute list stays unchanged.
 	displayedAttributes := g.config.API.UserSearchDisplayedAttributes
 	ctx := r.Context()
-	if slices.Contains(displayedAttributes, attrSchoolRole) || slices.Contains(displayedAttributes, attrHomeSchool) {
-		ctx = schoolinfo.NewContext(ctx)
+	withHomeSchool := slices.Contains(displayedAttributes, attrHomeSchool)
+	if withHomeSchool || slices.Contains(displayedAttributes, attrSchoolRole) {
+		ctx = schoolinfo.NewContext(ctx, withHomeSchool)
 	}
 
 	var users []*libregraph.User

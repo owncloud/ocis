@@ -335,7 +335,7 @@ func TestSchoolInfoCollection(t *testing.T) {
 		odataReq, err := godata.ParseRequest(context.Background(), "", url.Values{})
 		assert.NoError(t, err)
 
-		ctx := schoolinfo.NewContext(context.Background())
+		ctx := schoolinfo.NewContext(context.Background(), true)
 		users, err := b.GetUsers(ctx, odataReq)
 		assert.NoError(t, err)
 		assert.Len(t, users, 1)
@@ -366,7 +366,7 @@ func TestSchoolInfoCollection(t *testing.T) {
 
 		// instancename "" skips the instance mapper lookup, keeping this test focused on the
 		// role attribute.
-		ctx := schoolinfo.NewContext(context.Background())
+		ctx := schoolinfo.NewContext(context.Background(), true)
 		user, err := b.GetPreciseUser(ctx, "teacher-id", "", nil)
 		assert.NoError(t, err)
 		assert.NotNil(t, user)
@@ -458,7 +458,7 @@ func TestSchoolInfoCollection(t *testing.T) {
 		odataReq, err := godata.ParseRequest(context.Background(), "", url.Values{})
 		assert.NoError(t, err)
 
-		ctx := schoolinfo.NewContext(context.Background())
+		ctx := schoolinfo.NewContext(context.Background(), true)
 		users, err := b.GetUsers(ctx, odataReq)
 		assert.NoError(t, err)
 		assert.Len(t, users, 1)
@@ -1754,7 +1754,7 @@ func TestResolveMemberInstanceNameLogLevel(t *testing.T) {
 		odataReq, err := godata.ParseRequest(context.Background(), "", url.Values{})
 		assert.NoError(t, err)
 
-		ctx := schoolinfo.NewContext(context.Background())
+		ctx := schoolinfo.NewContext(context.Background(), true)
 		_, err = b.GetUsers(ctx, odataReq)
 		assert.NoError(t, err)
 		// homeSchool's own resolution of the unresolvable member logs at Debug. The entry's

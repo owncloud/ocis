@@ -1173,10 +1173,13 @@ func (i *LDAP) createUserModelFromLDAP(ctx context.Context, e *ldap.Entry) *libr
 	// callers that have nothing to do with school info: only the user-search handler puts a
 	// collector into the context, so this is a no-op for every other caller.
 	if collector, ok := schoolinfo.FromContext(ctx); ok {
-		collector.Put(id, schoolinfo.SchoolInfo{
-			UserClass:  e.GetEqualFoldAttributeValues(i.userAttributeMap.schoolRoleAttribute),
-			HomeSchool: i.homeSchool(e),
-		})
+		info := schoolinfo.SchoolInfo{
+			UserClass: e.GetEqualFoldAttributeValues(i.userAttributeMap.schoolRoleAttribute),
+		}
+		if collector.WithHomeSchool() {
+			info.HomeSchool = i.homeSchool(e)
+		}
+		collector.Put(id, info)
 	}
 
 	user := &libregraph.User{
