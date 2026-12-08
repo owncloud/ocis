@@ -3,7 +3,7 @@ import { test } from '../../environment/test'
 import * as api from '../../steps/api/api'
 import * as ui from '../../steps/ui/index'
 
-const entersVault = async (stepUser: string): Promise<void> => {
+const userEntersVault = async (stepUser: string): Promise<void> => {
   await ui.userSwitchesToVaultMode({ stepUser })
   await ui.userIsRedirectedToAuthenticatorPage({ stepUser })
   await ui.userAuthenticatesWithOTP({ stepUser, deviceName: 'test' })
@@ -27,7 +27,7 @@ test.describe('Vault group shares', { tag: '@predefined-users' }, () => {
     })
 
     await ui.userLogsIn({ stepUser: 'Alice' })
-    await entersVault('Alice')
+    await userEntersVault('Alice')
     await ui.userCreatesResources({
       stepUser: 'Alice',
       resources: [{ name: 'vault-file.txt', type: 'txtFile', content: 'some content' }]
@@ -58,7 +58,7 @@ test.describe('Vault group shares', { tag: '@predefined-users' }, () => {
 
   test('Member with vault permission opens a group share from Shared with me', async () => {
     await ui.userLogsIn({ stepUser: 'Brian' })
-    await entersVault('Brian')
+    await userEntersVault('Brian')
 
     await ui.userSharesResources({
       stepUser: 'Alice',
