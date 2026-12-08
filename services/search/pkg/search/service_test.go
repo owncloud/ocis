@@ -31,6 +31,7 @@ import (
 	engineMocks "github.com/owncloud/ocis/v2/services/search/pkg/engine/mocks"
 	"github.com/owncloud/ocis/v2/services/search/pkg/search"
 	revactx "github.com/owncloud/reva/v2/pkg/ctx"
+	"github.com/owncloud/reva/v2/pkg/errtypes"
 	"github.com/owncloud/reva/v2/pkg/rgrpc/status"
 	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
 	"github.com/owncloud/reva/v2/pkg/storagespace"
@@ -1482,43 +1483,25 @@ var _ = Describe("Searchprovider", func() {
 				Expect(res.Matches[0].Entity.Id.OpaqueId).To(Equal("foo-id"))
 			})
 
-			It("searches only regular spaces when vault:true is in query but context has no MFA", func() {
-				// ctx has no MFA — a non-MFA client cannot opt into vault mode
+			It("refuses a vault search when the context has no MFA", func() {
+				// ctx has no MFA — a non-MFA client cannot opt into vault mode, and must not
+				// silently get the regular search results instead
+				res, err := s.Search(ctx, &searchsvc.SearchRequest{Query: "secret vault:true"})
+				Expect(err).To(MatchError(errtypes.PermissionDenied("vault search requires multi-factor authentication")))
+				Expect(res).To(BeNil())
+				gatewayClient.AssertNotCalled(GinkgoT(), "ListStorageSpaces", mock.Anything, mock.Anything)
+				indexClient.AssertNotCalled(GinkgoT(), "Search", mock.Anything, mock.Anything)
+			})
+
+			It("does not refuse a regular search that contains vault:true inside a quoted value", func() {
 				gatewayClient.On("ListStorageSpaces", mock.Anything, mock.Anything).Return(&sprovider.ListStorageSpacesResponse{
 					Status:        status.NewOK(ctx),
-					StorageSpaces: []*sprovider.StorageSpace{personalSpace, vaultSpace},
+					StorageSpaces: []*sprovider.StorageSpace{personalSpace},
 				}, nil)
-				indexClient.On("Search", mock.Anything, mock.MatchedBy(func(req *searchsvc.SearchIndexRequest) bool {
-					return req.Ref.ResourceId.SpaceId == personalSpace.Root.SpaceId
-				})).Return(&searchsvc.SearchIndexResponse{
-					TotalMatches: 1,
-					Matches: []*searchmsg.Match{
-						{
-							Score: 1,
-							Entity: &searchmsg.Entity{
-								Ref: &searchmsg.Reference{
-									ResourceId: &searchmsg.ResourceID{
-										StorageId: personalSpace.Root.StorageId,
-										SpaceId:   personalSpace.Root.SpaceId,
-										OpaqueId:  personalSpace.Root.OpaqueId,
-									},
-									Path: "./path/to/Foo.pdf",
-								},
-								Id: &searchmsg.ResourceID{
-									StorageId: personalSpace.Root.StorageId,
-									OpaqueId:  "foo-id",
-								},
-								Name: "Foo.pdf",
-							},
-						},
-					},
-				}, nil)
+				indexClient.On("Search", mock.Anything, mock.Anything).Return(&searchsvc.SearchIndexResponse{}, nil)
 
-				res, err := s.Search(ctx, &searchsvc.SearchRequest{Query: "secret vault:true"})
+				_, err := s.Search(ctx, &searchsvc.SearchRequest{Query: `name:"*vault:true notes*"`})
 				Expect(err).ToNot(HaveOccurred())
-				Expect(res).ToNot(BeNil())
-				Expect(len(res.Matches)).To(Equal(1))
-				Expect(res.Matches[0].Entity.Id.OpaqueId).To(Equal("foo-id"))
 			})
 
 			It("regular search includes received shares but excludes vault spaces", func() {
@@ -1685,17 +1668,22 @@ var _ = DescribeTable("Parse Vault Mode",
 	),
 	Entry("vault:true in the middle",
 		`foo vault:true bar`,
-		`foo  bar`,
+		`foo bar`,
 		true,
 	),
 	Entry("vault:false is not vault mode",
 		`+Name:*file* vault:false +Tags:&quot;foo&quot;`,
-		`+Name:*file*  +Tags:&quot;foo&quot;`,
+		`+Name:*file* +Tags:&quot;foo&quot;`,
 		false,
 	),
 	Entry("vault:false is not vault mode",
 		`file vault:false`,
 		`file`,
+		false,
+	),
+	Entry("vault:true inside a quoted value is not vault mode",
+		`name:"*vault:true notes*"`,
+		`name:"*vault:true notes*"`,
 		false,
 	),
 	Entry("no vault token",
