@@ -1625,3 +1625,17 @@ Feature: vault
   Scenario: try to list users with vaultEligible set to false
     When user "Admin" sends HTTP method "GET" to URL "/graph/v1.0/users?$filter=vaultEligible eq false"
     Then the HTTP status code should be "501"
+
+
+  # to be checked: the "User" and "User Light" roles do not have permission to create spaces at all,
+  # therefore this test currently does not really verify that this access fails because of missing vault permissions.
+  Scenario Outline: user without vault permission tries to create project space in vault mode
+    Given user "Brian" has been created with default attributes
+    And the administrator has assigned the role "<user-role>" to user "Brian" using the Graph API
+    And keycloak user "Brian" has been set up in oCIS
+    When user "Brian" tries to create a space "new-space" of type "project" in vault with the default quota using the Graph API
+    Then the HTTP status code should be "403"
+    Examples:
+      | user-role  |
+      | User Light |
+      | User       |
