@@ -862,7 +862,7 @@ class SpacesContext implements Context {
 			$password,
 			$body,
 			$headers,
-			$isVault
+			$isVault,
 		);
 		$this->featureContext->setResponse($response);
 		if ($response->getStatusCode() === 201) {
