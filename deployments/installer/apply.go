@@ -82,12 +82,6 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 		return nil, err
 	}
 	prev := inst.Settings
-	if inst.Existing && prev.Runtime != s.Runtime {
-		// two oCIS on the same data folder would damage it
-		if err := inst.removeRuntime(ctx, prev, log); err != nil {
-			return nil, fmt.Errorf("stopping the previous installation (%s): %w - stop it by hand, then try again", runtimeName(prev.Runtime), err)
-		}
-	}
 	var notes []string
 	if inst.Existing && prev.Keycloak && s.Keycloak && prev.hostPort(prev.HTTPSPort) != s.hostPort(s.HTTPSPort) {
 		notes = append(notes, "Keycloak keeps the old address in its login settings. Update the redirect URIs of the 'web' client in the Keycloak admin console ("+s.KeycloakURL()+"/admin).")
@@ -170,6 +164,12 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 	}
 	if HasFailures(checks) && !opt.SkipChecks {
 		return res, errors.New("some checks failed - fix the problems above and run the installer again")
+	}
+	// Two oCIS on the same data folder would damage it. Only now, when the
+	// new runtime is about to start, so failed checks or --no-start leave
+	// the old one running.
+	if err := inst.removeOtherRuntime(ctx, &s, log); err != nil {
+		return res, fmt.Errorf("stopping the installation %s: %w - stop it by hand, then try again", runtimeName(otherRuntime(s.Runtime)), err)
 	}
 	if s.Runtime == RuntimeBinary {
 		if err := inst.applyBinary(ctx, &s, log, opt); err != nil {

@@ -77,7 +77,36 @@ func RunChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
 			running = runningServices(ctx, dir)
 		}
 	}
-	return append(res, commonChecks(ctx, dir, s, running["traefik"] || (s.External() && running["ocis"]))...)
+	ours := running["traefik"] || (s.External() && running["ocis"]) ||
+		servicesRunning(ctx, dir, s) // switching from running without Docker
+	return append(res, commonChecks(ctx, dir, s, ours)...)
+}
+
+// containersRunning reports whether this installation's Docker containers
+// hold the ports (Traefik, or oCIS behind a web server). A switch to running
+// without Docker removes them only after the checks.
+func containersRunning(ctx context.Context, dir string, s *Settings) bool {
+	if !fileExists(filepath.Join(dir, "docker-compose.yml")) {
+		return false
+	}
+	if _, _, err := dockerVersions(ctx); err != nil {
+		return false
+	}
+	running := runningServices(ctx, dir)
+	return running["traefik"] || (s.External() && running["ocis"])
+}
+
+// servicesRunning reports whether this installation's services without
+// Docker hold the ports: Traefik, or oCIS itself behind a web server.
+func servicesRunning(ctx context.Context, dir string, s *Settings) bool {
+	mgr, err := newServiceManager(dir)
+	if err != nil {
+		return false
+	}
+	if s.External() {
+		return mgr.running(ctx, "ocis")
+	}
+	return mgr.running(ctx, "traefik")
 }
 
 // binaryChecks are the checks for running without Docker.
@@ -99,13 +128,7 @@ func binaryChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
 			ours = err == nil && status == 200
 			// oCIS may be down (that is often why apply runs again) while
 			// our own service still holds the ports
-			if mgr, err := newServiceManager(dir); !ours && err == nil {
-				holder := "traefik"
-				if s.External() {
-					holder = "ocis"
-				}
-				ours = mgr.running(ctx, holder)
-			}
+			ours = ours || servicesRunning(ctx, dir, s) || containersRunning(ctx, dir, s) // or Docker, while switching
 		}
 	}
 	res = append(res, commonChecks(ctx, dir, s, ours)...)

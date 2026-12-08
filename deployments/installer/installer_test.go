@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -1169,9 +1170,80 @@ func TestRemoveRuntimeWithoutRunningDocker(t *testing.T) {
 		t.Fatal(err)
 	}
 	inst := &Installation{Dir: dir, Env: ParseEnv(nil), Existing: true}
-	prev := DefaultSettings()
-	if err := inst.removeRuntime(context.Background(), prev, func(string, ...any) {}); err != nil {
+	s := DefaultSettings()
+	s.Runtime = RuntimeBinary
+	if err := inst.removeOtherRuntime(context.Background(), &s, func(string, ...any) {}); err != nil {
 		t.Fatalf("Docker not running blocks the switch: %v", err)
+	}
+}
+
+// fakeDocker puts a docker command on PATH that answers like a running
+// Docker with one container of this project, and records its calls.
+func fakeDocker(t *testing.T) (calls func() string) {
+	t.Helper()
+	bin := t.TempDir()
+	logFile := filepath.Join(bin, "calls.log")
+	script := `#!/bin/sh
+echo "$*" >> "` + logFile + `"
+case "$*" in
+  "info --format {{.ServerVersion}}") echo 29.0.0 ;;
+  "compose version --short") echo 2.30.0 ;;
+  "compose ps --all --quiet") echo 0123456789ab ;;
+esac
+exit 0
+`
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return func() string { b, _ := os.ReadFile(logFile); return string(b) }
+}
+
+// switching from Docker to running without it must leave the containers
+// running until the new runtime really starts: not with --no-start, not
+// when a check fails
+func TestRuntimeSwitchKeepsOldStackUntilStart(t *testing.T) {
+	calls := fakeDocker(t)
+	quiet := func(string, ...any) {}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "docker-compose.yml"), []byte("services: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inst := &Installation{Dir: dir, Env: ParseEnv([]byte("RUNTIME=docker\n")), Existing: true, Settings: DefaultSettings()}
+	inst.Settings.Domain = "cloud.example.com"
+	s := inst.Settings
+	s.Runtime = RuntimeBinary
+	if runtime.GOOS == "darwin" {
+		s.Domain = "localhost"
+	}
+
+	if _, err := inst.Apply(context.Background(), s, quiet, ApplyOptions{Start: false}); err != nil {
+		t.Fatalf("--no-start: %v", err)
+	}
+	if strings.Contains(calls(), "compose down") {
+		t.Fatal("--no-start removed the running containers")
+	}
+
+	// a data folder that cannot be created makes the checks fail
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.DataDir = filepath.Join(blocker, "data")
+	if _, err := inst.Apply(context.Background(), s, quiet, ApplyOptions{Start: true}); err == nil {
+		t.Fatal("checks passed with a data folder below a file")
+	}
+	if strings.Contains(calls(), "compose down") {
+		t.Fatal("failed checks removed the running containers")
+	}
+
+	// once the new runtime starts, the containers go - even though .env
+	// already says RUNTIME=binary since the --no-start run
+	if err := inst.removeOtherRuntime(context.Background(), &s, quiet); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(calls(), "compose down --remove-orphans") {
+		t.Fatalf("containers not removed before the start; calls:\n%s", calls())
 	}
 }
 
@@ -1208,5 +1280,39 @@ func TestMakeTraversableFollowsSymlinkToUserFolder(t *testing.T) {
 	}
 	if st.Mode().Perm() != 0o701 {
 		t.Errorf("drive mode %o, want 701", st.Mode().Perm())
+	}
+}
+
+// installations made before runtime/traefik keep their certificates
+func TestMoveOldCerts(t *testing.T) {
+	dir := t.TempDir()
+	old := filepath.Join(dir, "traefik", "certs")
+	if err := os.MkdirAll(old, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "acme.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := DefaultSettings()
+	p := pathsFor(dir, &s)
+	if err := moveOldCerts(dir, p); err != nil {
+		t.Fatal(err)
+	}
+	if !fileExists(filepath.Join(p.certs, "acme.json")) {
+		t.Fatal("certificates not moved to", p.certs)
+	}
+	if err := moveOldCerts(dir, p); err != nil { // second run: nothing to do
+		t.Fatal(err)
+	}
+}
+
+// "launchctl print" has nested sections with their own state
+func TestLaunchdState(t *testing.T) {
+	out := "gui/501/com.owncloud.ocis-installer.ocis.traefik = {\n\tactive count = 1\n\tstate = running\n\n\tendpoints = {\n\t\t\"x\" = {\n\t\t\tstate = active\n\t\t}\n\t}\n}\n"
+	if got := launchdState(out); got != "running" {
+		t.Errorf("got %q, want running", got)
+	}
+	if got := launchdState("gui/501/x = {\n}\n"); got != "loaded" {
+		t.Errorf("no state: got %q", got)
 	}
 }

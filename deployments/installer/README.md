@@ -632,7 +632,7 @@ port 80, which is why the domain must point to the server and port 80 must be
 reachable. The certificate is valid for 90 days and Traefik renews it
 automatically. The installer checks DNS before starting and waits until the
 certificate is in place. The certificate is stored in the Docker volume
-`traefik-certs`, or in `traefik/certs/` without Docker.
+`traefik-certs`, or in `runtime/traefik/certs/` without Docker.
 
 **Local network:** official certificates like Let's Encrypt's are only given
 to addresses on the internet, so in a home or office network the cloud makes
@@ -706,10 +706,11 @@ Good to know:
 ├── ocis.env               your extra oCIS settings, never overwritten
 ├── nginx-ocis.conf        generated nginx configuration (behind your own web server)
 ├── docker-compose.yml     generated (with Docker)
-├── traefik/               generated Traefik configuration (not behind your own web server)
+├── traefik/               generated Traefik configuration (with Docker, not behind your own web server)
 ├── config/                generated configs: web security policy, office suites, Keycloak
 ├── bin/                   oCIS and Traefik programs (without Docker)
-├── runtime/               generated service environment (without Docker, Linux)
+├── runtime/               without Docker: generated service environment, and traefik/ with
+│                          Traefik's configuration and certificates
 ├── logs/                  service logs (without Docker, macOS)
 ├── data/                  your files, unless you chose another folder (see above)
 │   ├── ocis-config/       oCIS settings and keys

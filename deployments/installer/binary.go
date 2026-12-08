@@ -61,14 +61,16 @@ type binaryPaths struct {
 func pathsFor(dir string, s *Settings) binaryPaths {
 	data := resolveDataDir(dir, s)
 	return binaryPaths{
-		dir:        dir,
-		bin:        filepath.Join(dir, "bin"),
-		ocis:       filepath.Join(dir, "bin", "ocis"),
-		traefik:    filepath.Join(dir, "bin", "traefik"),
-		config:     filepath.Join(data, "ocis-config"),
-		data:       filepath.Join(data, "ocis-data"),
-		traefikDir: filepath.Join(dir, "traefik"),
-		certs:      filepath.Join(dir, "traefik", "certs"),
+		dir:     dir,
+		bin:     filepath.Join(dir, "bin"),
+		ocis:    filepath.Join(dir, "bin", "ocis"),
+		traefik: filepath.Join(dir, "bin", "traefik"),
+		config:  filepath.Join(data, "ocis-config"),
+		data:    filepath.Join(data, "ocis-data"),
+		// not ./traefik: the Docker stack reads that folder, and a switch
+		// between the two writes the new files while the old one still runs
+		traefikDir: filepath.Join(dir, "runtime", "traefik"),
+		certs:      filepath.Join(dir, "runtime", "traefik", "certs"),
 		logs:       filepath.Join(dir, "logs"),
 		envFile:    filepath.Join(dir, "runtime", "ocis-managed.env"),
 	}
@@ -196,6 +198,7 @@ type serviceManager interface {
 	remove(ctx context.Context) error
 	status(ctx context.Context, out io.Writer) error
 	running(ctx context.Context, name string) bool // "ocis" or "traefik"
+	installed() bool                               // any service of this installation
 	logsHint() string
 }
 
@@ -319,6 +322,8 @@ func (m *systemdManager) status(ctx context.Context, out io.Writer) error {
 	_ = c.Run() // non-zero when a unit is stopped
 	return nil
 }
+
+func (m *systemdManager) installed() bool { return len(m.units()) > 0 }
 
 func (m *systemdManager) running(ctx context.Context, name string) bool {
 	return fileExists(filepath.Join("/etc/systemd/system", m.unit(name))) &&
@@ -471,14 +476,21 @@ func (m *launchdManager) state(ctx context.Context, name string) string {
 	if err != nil {
 		return "not running"
 	}
-	state := "loaded"
-	for _, l := range strings.Split(string(o), "\n") {
+	return launchdState(string(o))
+}
+
+// launchdState reads the agent's state from "launchctl print". Nested
+// sections (e.g. its sockets) have a "state" too; the agent's comes first.
+func launchdState(out string) string {
+	for _, l := range strings.Split(out, "\n") {
 		if t := strings.TrimSpace(l); strings.HasPrefix(t, "state = ") {
-			state = strings.TrimPrefix(t, "state = ")
+			return strings.TrimPrefix(t, "state = ")
 		}
 	}
-	return state
+	return "loaded"
 }
+
+func (m *launchdManager) installed() bool { return len(m.names()) > 0 }
 
 func (m *launchdManager) running(ctx context.Context, name string) bool {
 	return m.state(ctx, name) == "running"
@@ -739,6 +751,13 @@ func ensureServiceUser(ctx context.Context, p binaryPaths) error {
 	if err := os.Chmod(p.dir, 0o750); err != nil {
 		return err
 	}
+	// runtime/ holds Traefik's files; the managed env file in it stays 0600
+	if err := os.MkdirAll(filepath.Dir(p.envFile), 0o750); err != nil {
+		return err
+	}
+	if err := os.Chown(filepath.Dir(p.envFile), 0, gid); err != nil {
+		return err
+	}
 	for _, d := range []string{p.config, p.data, p.certs, filepath.Dir(p.config)} {
 		if err := os.MkdirAll(d, 0o750); err != nil {
 			return err
@@ -771,6 +790,19 @@ func ensureServiceUser(ctx context.Context, p binaryPaths) error {
 		}
 		return os.Lchown(path, 0, gid)
 	})
+}
+
+// moveOldCerts moves the certificates of an installation made before the
+// Traefik files moved to runtime/traefik, so Let's Encrypt is not asked again.
+func moveOldCerts(dir string, p binaryPaths) error {
+	old := filepath.Join(dir, "traefik", "certs")
+	if fileExists(p.certs) || !fileExists(old) {
+		return nil
+	}
+	if err := os.MkdirAll(p.traefikDir, 0o750); err != nil {
+		return err
+	}
+	return os.Rename(old, p.certs)
 }
 
 // makeTraversable lets the service user reach ocis-config and ocis-data in
@@ -858,6 +890,9 @@ func removeHostsEntry() {
 
 func (inst *Installation) applyBinary(ctx context.Context, s *Settings, log Logger, opt ApplyOptions) error {
 	p := pathsFor(inst.Dir, s)
+	if err := moveOldCerts(inst.Dir, p); err != nil {
+		return err
+	}
 	for _, d := range []string{p.bin, p.config, p.data, p.certs, filepath.Dir(p.envFile)} {
 		if err := os.MkdirAll(d, 0o750); err != nil {
 			return err
@@ -934,14 +969,16 @@ func (inst *Installation) applyBinary(ctx context.Context, s *Settings, log Logg
 // ---------------------------------------------------------------------
 // stop, start and uninstall for both runtimes
 
-// removeRuntime removes the services of the previous runtime when the
-// installation switches between Docker and running without Docker. Files
-// and data stay.
-func (inst *Installation) removeRuntime(ctx context.Context, prev Settings, log Logger) error {
-	if prev.Runtime == RuntimeBinary {
+// removeOtherRuntime removes what the other runtime has installed in this
+// folder (Docker containers, or the services without Docker), so it does not
+// run next to the one that starts now. It looks at what is installed, not at
+// the previous settings: after a switch with --no-start, .env already names
+// the new runtime. Files and data stay.
+func (inst *Installation) removeOtherRuntime(ctx context.Context, s *Settings, log Logger) error {
+	if s.Runtime == RuntimeDocker {
 		mgr, err := newServiceManager(inst.Dir)
-		if err != nil {
-			return err
+		if err != nil || !mgr.installed() {
+			return nil // no services without Docker on this platform, or none installed
 		}
 		log("Removing the background services of the installation without Docker")
 		if err := mgr.remove(ctx); err != nil {
@@ -956,12 +993,20 @@ func (inst *Installation) removeRuntime(ctx context.Context, prev Settings, log 
 		return nil
 	}
 	if _, _, err := dockerVersions(ctx); err != nil {
-		// not installed or not running: no container of ours can run either
-		log("Docker is not available (%v) - no containers to remove", err)
-		return nil
+		return nil // not installed or not running: no container of ours can run either
+	}
+	if out, err := dockerOutput(ctx, inst.Dir, "compose", "ps", "--all", "--quiet"); err == nil && strings.TrimSpace(out) == "" {
+		return nil // no containers
 	}
 	log("Removing the containers of the installation with Docker")
 	return compose(ctx, inst.Dir, log, "down", "--remove-orphans")
+}
+
+func otherRuntime(r string) string {
+	if r == RuntimeBinary {
+		return RuntimeDocker
+	}
+	return RuntimeBinary
 }
 
 func runtimeName(r string) string {
