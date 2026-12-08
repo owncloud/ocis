@@ -795,6 +795,15 @@ jobs:
           echo "keycloak ready."
 
       # --- Collabora + OnlyOffice (app-provider suite only) ---
+      - name: Free disk space
+        if: matrix.collaboration == true
+        run: |
+          # Collabora refuses to load documents when the disk is low on free
+          # space. Remove preinstalled toolchains that this job does not use.
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Start Collabora
         if: matrix.collaboration == true
         run: |
@@ -831,6 +840,9 @@ jobs:
           /app/ds/run-document-server.sh"
           timeout 150 bash -c 'until curl -kfsSL https://localhost:443/hosting/discovery > /dev/null; do sleep 5; done'
           echo "onlyoffice ready."
+          df -h /
+          free -m
+          docker stats --no-stream
 
       - name: Run e2e-${{ matrix.suite }}
         run: E2E_ARGS="${{ matrix.args }}" python3 tests/acceptance/run-e2e.py
@@ -844,8 +856,18 @@ jobs:
           FEDERATED_NEEDED: ${{ matrix.federated == true && 'true' || 'false' }}
           VAULT_STORAGE_NEEDED: ${{ matrix.vault_storage == true && 'true' || 'false' }}
 
+      - name: Print office server diagnostics
+        if: always() && matrix.collaboration == true
+        run: |
+          df -h /
+          free -m
+          sudo dmesg -T | grep -iE 'out of memory|oom-kill|killed process' || echo "no out-of-memory kills in the kernel log"
+          docker ps -a
+          echo "=== collabora ===" && docker logs --tail 300 collabora 2>&1 || true
+          echo "=== onlyoffice ===" && docker logs --tail 100 onlyoffice 2>&1 || true
+
       - name: Upload tracing result
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-traces-${{ matrix.suite }}-${{ github.run_attempt }}
