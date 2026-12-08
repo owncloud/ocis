@@ -12,7 +12,7 @@ export const userEntersVaultMode = async ({ page }: { page: Page }): Promise<voi
 
   await vaultPage.driveOption.click()
   await vaultPage.vaultOption.click()
-  await vaultPage.qrImage.waitFor({ state: 'visible' })
+  await vaultPage.qrImage.or(vaultPage.vaultBreadcrumb).waitFor({ state: 'visible' })
 }
 
 export const waitForVaultMode = async ({ page }: { page: Page }): Promise<void> => {
