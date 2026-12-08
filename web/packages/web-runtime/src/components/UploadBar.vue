@@ -798,9 +798,11 @@ onMounted(() => {
 
   uppyService.subscribe('uploadSuccess', (file: OcUppyFile) => {
     // item inside folder
+    // folders count as successful items like they count as errors in uploadError, but they
+    // never counted towards filesInProgressCount
     if (!unref(uploads)[file.meta.uploadId]) {
+      successful.value.push(file.meta.uploadId)
       if (!file.meta.isFolder) {
-        successful.value.push(file.meta.uploadId)
         decrementFilesInProgressCount()
 
         if (file.meta.topLevelFolderId) {
@@ -813,8 +815,8 @@ onMounted(() => {
 
     // file inside folder that succeeded via retry can now be removed again from this.uploads
     if (file.meta.relativeFolder) {
+      successful.value.push(file.meta.uploadId)
       if (!file.meta.isFolder) {
-        successful.value.push(file.meta.uploadId)
         decrementFilesInProgressCount()
 
         if (file.meta.topLevelFolderId) {
@@ -832,9 +834,9 @@ onMounted(() => {
     uploads.value[file.meta.uploadId].path = urlJoin(file.meta.currentFolder, file.name)
     uploads.value[file.meta.uploadId].targetRoute = buildRouteFromUppyResource(file)
 
+    successful.value.push(file.meta.uploadId)
     if (!file.meta.isFolder) {
       uploads.value[file.meta.uploadId].status = 'success'
-      successful.value.push(file.meta.uploadId)
       decrementFilesInProgressCount()
     }
   })

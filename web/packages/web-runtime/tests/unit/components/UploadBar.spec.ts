@@ -435,6 +435,30 @@ describe('upload events', () => {
     expect(wrapper.vm.filesInProgressCount).toBe(0)
     expect(wrapper.find('#close-upload-bar-btn').exists()).toBe(true)
   })
+
+  it('counts successful folders like failed folders without touching filesInProgressCount', async () => {
+    const { wrapper, emit } = getShallowWrapper()
+    const folder = (id: string) =>
+      ({
+        name: id,
+        isFolder: true,
+        type: 'folder',
+        meta: { uploadId: id, isFolder: true, currentFolder: '/', relativeFolder: '' }
+      }) as unknown as OcUppyFile
+    const okFolder = folder('folder-ok')
+    const failedFolder = folder('folder-failed')
+
+    emit('uploadStarted')
+    emit('addedForUpload', [okFolder, failedFolder])
+    emit('uploadSuccess', okFolder)
+    emit('uploadError', { file: failedFolder, error: new HttpError('', undefined, 500) })
+    emit('uploadCompleted', { successful: [okFolder], failed: [failedFolder] })
+    await nextTick()
+
+    expect(wrapper.vm.successful).toEqual(['folder-ok'])
+    expect(wrapper.vm.filesInProgressCount).toBe(0)
+    expect(wrapper.find(selectors.error).text()).toBe('1 of 2 items failed')
+  })
 })
 
 type EmitFn = (topic: string, data?: unknown) => void
