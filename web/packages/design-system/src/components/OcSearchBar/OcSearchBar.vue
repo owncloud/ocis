@@ -26,7 +26,7 @@
         v-if="icon"
         v-oc-tooltip="$gettext('Search')"
         :aria-label="$gettext('Search')"
-        class="oc-position-small oc-position-center-right oc-mt-rm"
+        class="oc-search-icon-button oc-position-small oc-position-center-right oc-mt-rm"
         appearance="raw"
         @click.prevent.stop="$emit('advancedSearch', $event)"
       >
@@ -260,6 +260,11 @@ const loadingAccessibleLabelValue = computed(() => {
 <style lang="scss">
 .oc-search {
   min-width: $form-width-medium;
+
+  &-icon-button {
+    min-height: 24px;
+    min-width: 24px;
+  }
 
   &-button {
     border-bottom-left-radius: 0;
