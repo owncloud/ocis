@@ -523,3 +523,154 @@ Feature: List and create spaces
       | Space Admin |
       | User        |
       | User Light  |
+
+
+  Scenario Outline: accepted folder share is listed as a mountpoint drive with an eTag and the shares jail has an eTag
+    Given user "Brian" has been created with default attributes
+    And user "Alice" has created folder "testfolder"
+    And user "Alice" has sent the following resource share invitation:
+      | resource        | testfolder         |
+      | space           | Personal           |
+      | sharee          | Brian              |
+      | shareType       | user               |
+      | permissionsRole | <permissions-role> |
+    And user "Brian" has a share "testfolder" synced
+    When user "Brian" lists all available spaces via the Graph API
+    Then the HTTP status code should be "200"
+    # the mountpoint drive is named after the shared resource, so it is looked up by the resource name
+    And the JSON response should contain space called "testfolder" owned by "Brian" and match
+      """
+      {
+        "type": "object",
+        "required": [
+          "driveType",
+          "root"
+        ],
+        "properties": {
+          "driveType": {
+            "type": "string",
+            "enum": ["mountpoint"]
+          },
+          "root": {
+            "type": "object",
+            "required": [
+              "eTag"
+            ],
+            "properties": {
+              "eTag": {
+                "type": "string",
+                "enum": ["%space_etag%"]
+              }
+            }
+          }
+        }
+      }
+      """
+    And the JSON response should contain space called "Shares" owned by "Brian" and match
+      """
+      {
+        "type": "object",
+        "required": [
+          "driveType",
+          "root"
+        ],
+        "properties": {
+          "driveType": {
+            "type": "string",
+            "enum": ["virtual"]
+          },
+          "root": {
+            "type": "object",
+            "required": [
+              "eTag"
+            ],
+            "properties": {
+              "eTag": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+      """
+    Examples:
+      | permissions-role |
+      | Viewer           |
+      | Editor           |
+      | Uploader         |
+
+
+  Scenario Outline: accepted file share is listed as a mountpoint drive with an eTag and the shares jail has an eTag
+    Given user "Brian" has been created with default attributes
+    And user "Alice" has uploaded file with content "some content" to "testfile.txt"
+    And user "Alice" has sent the following resource share invitation:
+      | resource        | testfile.txt       |
+      | space           | Personal           |
+      | sharee          | Brian              |
+      | shareType       | user               |
+      | permissionsRole | <permissions-role> |
+    And user "Brian" has a share "testfile.txt" synced
+    When user "Brian" lists all available spaces via the Graph API
+    Then the HTTP status code should be "200"
+    # the mountpoint drive is named after the shared resource, so it is looked up by the resource name
+    And the JSON response should contain space called "testfile.txt" owned by "Brian" and match
+      """
+      {
+        "type": "object",
+        "required": [
+          "driveType",
+          "root"
+        ],
+        "properties": {
+          "driveType": {
+            "type": "string",
+            "enum": ["mountpoint"]
+          },
+          "root": {
+            "type": "object",
+            "required": [
+              "eTag"
+            ],
+            "properties": {
+              "eTag": {
+                "type": "string",
+                "enum": ["%space_etag%"]
+              }
+            }
+          }
+        }
+      }
+      """
+    And the JSON response should contain space called "Shares" owned by "Brian" and match
+      """
+      {
+        "type": "object",
+        "required": [
+          "driveType",
+          "root"
+        ],
+        "properties": {
+          "driveType": {
+            "type": "string",
+            "enum": ["virtual"]
+          },
+          "root": {
+            "type": "object",
+            "required": [
+              "eTag"
+            ],
+            "properties": {
+              "eTag": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+      """
+    Examples:
+      | permissions-role |
+      | Viewer           |
+      | File Editor      |
