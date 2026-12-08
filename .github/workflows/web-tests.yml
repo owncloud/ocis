@@ -11,6 +11,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
+# The web build needs more heap than Node's default limit on smaller runners.
+env:
+  NODE_OPTIONS: --max-old-space-size=4096
+
 jobs:
   detect-web-changes:
     name: detect-web-changes

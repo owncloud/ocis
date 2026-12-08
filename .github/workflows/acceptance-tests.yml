@@ -10,6 +10,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
+# The web build needs more heap than Node's default limit on smaller runners.
+env:
+  NODE_OPTIONS: --max-old-space-size=4096
+
 jobs:
   detect-changes:
     name: detect-changes
@@ -89,8 +93,24 @@ jobs:
           packages: libvips-dev
           cache-key: libvips-dev
 
+      - name: Add swap space
+        run: |
+          # Some runners come without swap, and the parallel pre-checks then
+          # exhaust their memory.
+          if [ -z "$(swapon --show --noheadings)" ]; then
+            sudo fallocate -l 4G /swapfile
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile
+            sudo swapon /swapfile
+          fi
+          free -m
+
       - name: Pre-checks and generate
         run: |
+          # The web build needs most of the runner's memory, so it runs alone
+          # before the parallel tasks.
+          make ci-node-generate
+
           # Phase 1 — I/O + light CPU, no contention between tasks.
           # wa (I/O wait) will spike during npm/pnpm downloads.
           # Expected avg load: ~50-60 % CPU on 2 vCPU.
@@ -99,8 +119,6 @@ jobs:
           (make vendor-bin-codestyle && make vendor-bin-codesniffer && make test-php-style && make check-env-var-annotations) > /tmp/php-style.log   2>&1 & PIDS=($!)
           (npm install -g @gherlint/gherlint@1.1.0 && make test-gherkin-lint)                                                 > /tmp/gherkin.log     2>&1 & PIDS+=($!)
           bash tests/acceptance/check-deleted-suites-in-expected-failure.sh                                                   > /tmp/suites.log      2>&1 & PIDS+=($!)
-          make govulncheck                                                                                                     > /tmp/govulncheck.log 2>&1 & PIDS+=($!)
-          make ci-node-generate                                                                                                > /tmp/node-gen.log    2>&1 & PIDS+=($!)
           make ci-go-generate                                                                                                  > /tmp/go-gen.log      2>&1 & PIDS+=($!)
           make changelog-lint                                                                                                   > /tmp/changelog-lint.log 2>&1 & PIDS+=($!)
 
@@ -122,8 +140,6 @@ jobs:
           echo "=== php-style ==="       && cat /tmp/php-style.log
           echo "=== gherkin ==="          && cat /tmp/gherkin.log
           echo "=== suites ==="           && cat /tmp/suites.log
-          echo "=== govulncheck ==="      && cat /tmp/govulncheck.log
-          echo "=== ci-node-generate ===" && cat /tmp/node-gen.log
           echo "=== ci-go-generate ==="   && cat /tmp/go-gen.log
           echo "=== changelog-lint ===" && cat /tmp/changelog-lint.log
 
@@ -146,9 +162,8 @@ jobs:
           # from the ocis build. Critical path = ocis build (~300 s).
           vmstat 2 > /tmp/vmstat-phase2.log & MONITOR_PID=$!
 
-          make ci-golangci-lint                          > /tmp/golangci-lint.log      2>&1 & PIDS=($!)
           ( ENABLE_VIPS=true make -C ocis build-debug \
-           && mv ocis/bin/ocis-debug ocis/bin/ocis )     > /tmp/ocis-build.log 2>&1 & PIDS+=($!)
+           && mv ocis/bin/ocis-debug ocis/bin/ocis )     > /tmp/ocis-build.log 2>&1 & PIDS=($!)
            make test                                      > /tmp/unit-tests.log         2>&1 & PIDS+=($!)
           # vips-tagged files live only under thumbnails; scoped run, no coverprofile.
           go test -v -tags 'enable_vips' ./services/thumbnails/... > /tmp/unit-tests-vips.log 2>&1 & PIDS+=($!)
@@ -164,7 +179,6 @@ jobs:
                END { printf "=== phase 2 load (2 vCPU): avg busy %d%% peak %d%% | avg runq %.0f peak %d | avg wa %d%%\n",
                      sum_b/n, pk_b, sum_r/n, pk_r, sum_wa/n }' /tmp/vmstat-phase2.log
 
-          echo "=== golangci-lint ==="     && cat /tmp/golangci-lint.log
           echo "=== ocis build ==="        && cat /tmp/ocis-build.log
           echo "=== ociswrapper build ===" && cat /tmp/ociswrapper-build.log
           echo "=== unit tests ==="        && cat /tmp/unit-tests.log
@@ -196,6 +210,30 @@ jobs:
               echo "**:x: Code or build failure** — check the failed step above."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+  go-checks:
+    name: go-checks
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.docs-only != 'true'
+    # Runs apart from build-and-test so it does not compete with the build for
+    # CPU and memory.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Generate
+        run: make ci-go-generate
+
+      - name: Lint
+        run: make ci-golangci-lint
+
+      - name: govulncheck
+        run: make govulncheck
 
   local-api-tests:
     name: ${{ matrix.suite }}
@@ -1274,7 +1312,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   all-acceptance-tests:
-    needs: [detect-changes, local-api-tests, cli-tests, ldap-pool-tests, core-api-tests, litmus, cs3api, wopi-builtin, wopi-cs3, e2e-tests, external-ldap-tests, external-ldap-distributed-tests, nats-jwt-tests, nats-jwt-startup-check]
+    needs: [detect-changes, build-and-test, go-checks, local-api-tests, cli-tests, ldap-pool-tests, core-api-tests, litmus, cs3api, wopi-builtin, wopi-cs3, e2e-tests, external-ldap-tests, external-ldap-distributed-tests, nats-jwt-tests, nats-jwt-startup-check]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always()
@@ -1300,6 +1338,7 @@ jobs:
             echo "|-----|--------|"
             print_row "detect-changes"                  "$DETECT_CHANGES"
             print_row "build-and-test"                  "$BUILD_AND_TEST"
+            print_row "go-checks"                       "$GO_CHECKS"
             print_row "local-api-tests"                 "$LOCAL_API_TESTS"
             print_row "cli-tests"                       "$CLI_TESTS"
             print_row "ldap-pool-tests"                 "$LDAP_POOL_TESTS"
@@ -1314,7 +1353,7 @@ jobs:
             print_row "nats-jwt-tests"                  "$NATS_JWT_TESTS"
             print_row "nats-jwt-startup-check"          "$NATS_JWT_STARTUP_CHECK"
             echo ""
-            if [[ "$BUILD_AND_TEST $LOCAL_API_TESTS $CLI_TESTS $LDAP_POOL_TESTS $CORE_API_TESTS \
+            if [[ "$BUILD_AND_TEST $GO_CHECKS $LOCAL_API_TESTS $CLI_TESTS $LDAP_POOL_TESTS $CORE_API_TESTS \
                   $LITMUS $CS3API $WOPI_BUILTIN $WOPI_CS3 $E2E_TESTS $EXTERNAL_LDAP_TESTS \
                   $EXTERNAL_LDAP_DISTRIBUTED $NATS_JWT_TESTS $NATS_JWT_STARTUP_CHECK" == *failure* ]]; then
               echo "> :information_source: If a job failed due to a network error (apt mirror, TUS upload timeout, composer HTTP 429),"
@@ -1324,6 +1363,7 @@ jobs:
         env:
           DETECT_CHANGES:            ${{ needs.detect-changes.result }}
           BUILD_AND_TEST:            ${{ needs.build-and-test.result }}
+          GO_CHECKS:                 ${{ needs.go-checks.result }}
           LOCAL_API_TESTS:           ${{ needs.local-api-tests.result }}
           CLI_TESTS:                 ${{ needs.cli-tests.result }}
           LDAP_POOL_TESTS:           ${{ needs.ldap-pool-tests.result }}
