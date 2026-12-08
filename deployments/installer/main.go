@@ -225,7 +225,7 @@ func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []strin
 		case "channel":
 			s.Channel = *channel
 		case "data-dir":
-			if inst.Existing && *dataDir != s.DataDir {
+			if next := (Settings{DataDir: *dataDir}); inst.Existing && !sameDataDir(inst.Dir, &s, &next) {
 				log("Note: your files stay in %s - move them by hand (see \"Files and folders\" in the README)", resolveDataDir(inst.Dir, &s))
 			}
 			s.DataDir = *dataDir

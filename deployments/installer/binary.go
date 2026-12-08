@@ -778,7 +778,17 @@ func ensureServiceUser(ctx context.Context, p binaryPaths) error {
 // owner as that folder; a folder the user chose (maybe a whole drive) keeps
 // its owner and mode and only gets search permission (o+x, no listing).
 func makeTraversable(installDir, root string, gid int) error {
-	if isWithin(installDir, root) {
+	// chown and chmod follow symlinks: compare where the folders really are,
+	// so ./data pointing to a drive counts as the user's folder
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return err
+	}
+	realDir, err := filepath.EvalSymlinks(installDir)
+	if err != nil {
+		return err
+	}
+	if isWithin(realDir, realRoot) {
 		if err := os.Chown(root, 0, gid); err != nil {
 			return err
 		}
@@ -943,6 +953,11 @@ func (inst *Installation) removeRuntime(ctx context.Context, prev Settings, log 
 		return nil
 	}
 	if !fileExists(filepath.Join(inst.Dir, "docker-compose.yml")) {
+		return nil
+	}
+	if _, _, err := dockerVersions(ctx); err != nil {
+		// not installed or not running: no container of ours can run either
+		log("Docker is not available (%v) - no containers to remove", err)
 		return nil
 	}
 	log("Removing the containers of the installation with Docker")

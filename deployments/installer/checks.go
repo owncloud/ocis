@@ -281,6 +281,12 @@ func isRemovableMountPath(path string) bool {
 	return false
 }
 
+// sameDataDir reports whether a and b use the same data folder, however
+// it is written ("mydata", "./mydata/", an absolute path).
+func sameDataDir(dir string, a, b *Settings) bool {
+	return filepath.Clean(resolveDataDir(dir, a)) == filepath.Clean(resolveDataDir(dir, b))
+}
+
 func resolveDataDir(dir string, s *Settings) string {
 	if filepath.IsAbs(s.DataDir) {
 		return s.DataDir

@@ -1126,13 +1126,87 @@ func TestBinaryLogLevel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	found := false
 	for _, kv := range binaryEnv(&s, pathsFor(t.TempDir(), &s)) {
-		if kv.K == "OCIS_LOG_LEVEL" && kv.V != "debug" {
-			t.Fatalf("OCIS_LOG_LEVEL=%s", kv.V)
+		if kv.K == "OCIS_LOG_LEVEL" {
+			found = true
+			if kv.V != "debug" {
+				t.Fatalf("OCIS_LOG_LEVEL=%s", kv.V)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("OCIS_LOG_LEVEL not set")
+	}
+	for in, want := range map[string]string{"": "info", " DEBUG ": "debug"} {
+		ls, err := LoadSettings(ParseEnv([]byte("LOG_LEVEL=" + in + "\n")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ls.Domain = "cloud.example.com"
+		ls.Normalize()
+		if ls.LogLevel != want || ls.Validate() != nil {
+			t.Errorf("LOG_LEVEL=%q: got %q, %v", in, ls.LogLevel, ls.Validate())
 		}
 	}
 	s.LogLevel = "loud"
 	if err := s.Validate(); err == nil || !strings.Contains(err.Error(), "LOG_LEVEL") {
 		t.Errorf("invalid level accepted: %v", err)
+	}
+}
+
+// switching away from Docker must work when Docker is installed but not
+// running: no container of ours can run then
+func TestRemoveRuntimeWithoutRunningDocker(t *testing.T) {
+	bin := t.TempDir()
+	fake := "#!/bin/sh\necho 'Cannot connect to the Docker daemon' >&2\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "docker-compose.yml"), []byte("services: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inst := &Installation{Dir: dir, Env: ParseEnv(nil), Existing: true}
+	prev := DefaultSettings()
+	if err := inst.removeRuntime(context.Background(), prev, func(string, ...any) {}); err != nil {
+		t.Fatalf("Docker not running blocks the switch: %v", err)
+	}
+}
+
+// "mydata" and "./mydata/" are the same folder: no "data folder changed"
+func TestSameDataDir(t *testing.T) {
+	dir := "/srv/ocis"
+	a, b, c := Settings{DataDir: "mydata"}, Settings{DataDir: "./mydata/"}, Settings{DataDir: "/srv/ocis/mydata"}
+	if !sameDataDir(dir, &a, &b) || !sameDataDir(dir, &a, &c) {
+		t.Error("same folder reported as changed")
+	}
+	if d := (Settings{DataDir: "./other"}); sameDataDir(dir, &a, &d) {
+		t.Error("another folder reported as the same")
+	}
+}
+
+// ./data pointing to a drive is the user's folder: it must not be chowned,
+// only made traversable
+func TestMakeTraversableFollowsSymlinkToUserFolder(t *testing.T) {
+	inst, drive := t.TempDir(), t.TempDir()
+	if err := os.Chmod(drive, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(inst, "data")
+	if err := os.Symlink(drive, link); err != nil {
+		t.Fatal(err)
+	}
+	// gid -1 would fail a chown for a normal user: only chmod may happen
+	if err := makeTraversable(inst, link, -1); err != nil {
+		t.Fatalf("treated the drive behind the link as part of the installation: %v", err)
+	}
+	st, err := os.Stat(drive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o701 {
+		t.Errorf("drive mode %o, want 701", st.Mode().Perm())
 	}
 }

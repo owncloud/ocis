@@ -92,7 +92,7 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 	if inst.Existing && prev.Keycloak && s.Keycloak && prev.hostPort(prev.HTTPSPort) != s.hostPort(s.HTTPSPort) {
 		notes = append(notes, "Keycloak keeps the old address in its login settings. Update the redirect URIs of the 'web' client in the Keycloak admin console ("+s.KeycloakURL()+"/admin).")
 	}
-	if inst.Existing && prev.DataDir != s.DataDir {
+	if inst.Existing && !sameDataDir(inst.Dir, &prev, &s) {
 		notes = append(notes, "The data folder changed. Existing files stay in "+resolveDataDir(inst.Dir, &prev)+" - move them to the new folder while oCIS is stopped.")
 	}
 	// keep the secrets of an existing installation, generate missing ones

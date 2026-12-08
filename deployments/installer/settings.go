@@ -259,6 +259,15 @@ func (s *Settings) Normalize() {
 	s.SMTPHost = strings.TrimSpace(s.SMTPHost)
 	s.AccountEditLink = strings.TrimSpace(s.AccountEditLink)
 	s.DataDir = strings.TrimSpace(s.DataDir)
+	if s.DataDir == "~" {
+		if home, err := os.UserHomeDir(); err == nil {
+			s.DataDir = home
+		}
+	}
+	s.LogLevel = strings.ToLower(strings.TrimSpace(s.LogLevel))
+	if s.LogLevel == "" {
+		s.LogLevel = "info" // like ${LOG_LEVEL:-info} in docker-compose.yml
+	}
 	if strings.HasPrefix(s.DataDir, "~/") {
 		if home, err := os.UserHomeDir(); err == nil {
 			s.DataDir = filepath.Join(home, s.DataDir[2:])
