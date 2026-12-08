@@ -440,6 +440,12 @@ config({
     z-index: 0;
   }
 
+  .md-editor-preview {
+    // md-editor-v3's default inline-code color (#3594f7) only reaches 2.86:1 on its light
+    // code background, below WCAG AA
+    --md-theme-code-inline-color: var(--oc-color-text-default);
+  }
+
   // Hides the "Crop And Upload" entry: cropping is dropped until users ask for it.
   // md-editor-v3 hardcodes the three image-dropdown entries with identical classes and
   // exposes no prop to hide one (still true in v7), so position is the only handle.
