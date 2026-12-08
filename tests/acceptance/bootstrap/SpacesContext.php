@@ -706,6 +706,7 @@ class SpacesContext implements Context {
 	 * @param string $user
 	 * @param string $query
 	 * @param array $headers
+	 * @param bool $isVault
 	 *
 	 * @return ResponseInterface
 	 *
@@ -716,14 +717,28 @@ class SpacesContext implements Context {
 		string $user,
 		string $query = '',
 		array $headers = [],
+		bool $isVault = false,
 	): ResponseInterface {
+		$username = $user;
+		$password = $this->featureContext->getPasswordForUser($user);
+
+		if (KeycloakHelper::isTestingWithKeycloak()
+			&& !isset($headers['Authorization'])
+		) {
+			$token = $this->featureContext->getOcisUserToken($username)['token']['accessToken'];
+			$headers['Authorization'] = 'Bearer ' . $token;
+			$username = null;
+			$password = null;
+		}
+
 		return GraphHelper::getMySpaces(
 			$this->featureContext->getBaseUrl(),
-			$user,
-			$this->featureContext->getPasswordForUser($user),
+			$username,
+			$password,
 			$query,
 			[],
 			$headers,
+			$isVault,
 		);
 	}
 
@@ -741,6 +756,22 @@ class SpacesContext implements Context {
 	 */
 	public function theUserListsAllHisAvailableSpacesUsingTheGraphApi(string $user, string $query = ''): void {
 		$this->featureContext->setResponse($this->listAllMySpaces($user, $query));
+	}
+
+	/**
+	 * @When /^user "([^"]*)" lists all available spaces in vault via the Graph API$/
+	 * @When /^user "([^"]*)" lists all available spaces in vault via the Graph API with query "([^"]*)"$/
+	 *
+	 * @param string $user
+	 * @param string $query
+	 *
+	 * @return void
+	 *
+	 * @throws GuzzleException
+	 * @throws Exception
+	 */
+	public function theUserListsAllHisAvailableVaultSpacesUsingTheGraphApi(string $user, string $query = ''): void {
+		$this->featureContext->setResponse($this->listAllMySpaces($user, $query, [], true));
 	}
 
 	/**
