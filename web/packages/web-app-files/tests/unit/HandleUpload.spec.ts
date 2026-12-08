@@ -37,9 +37,16 @@ describe('HandleUpload', () => {
   })
   it('removes files from the uppy upload queue', () => {
     const { instance, mocks } = getWrapper()
-    const fileToRemove = mock<OcUppyFile>()
-    instance.removeFilesFromUpload([fileToRemove])
-    expect(mocks.uppy.removeFile).toHaveBeenCalledWith(fileToRemove.id)
+    const filesToRemove = [mock<OcUppyFile>({ id: 'a' }), mock<OcUppyFile>({ id: 'b' })]
+    instance.removeFilesFromUpload(filesToRemove)
+    expect(mocks.uppy.removeFiles).toHaveBeenCalledTimes(1)
+    expect(mocks.uppy.removeFiles).toHaveBeenCalledWith(['a', 'b'])
+    expect(mocks.uppy.removeFile).not.toHaveBeenCalled()
+  })
+  it('does not touch the uppy state when there are no files to remove', () => {
+    const { instance, mocks } = getWrapper()
+    instance.removeFilesFromUpload([])
+    expect(mocks.uppy.removeFiles).not.toHaveBeenCalled()
   })
   it('correctly prepares all files that need to be uploaded', () => {
     const { instance, mocks } = getWrapper()
@@ -410,15 +417,16 @@ describe('HandleUpload', () => {
             filesState = { ...patch.files }
           }
         })
-        mocks.uppy.removeFile.mockImplementation((fileId: string) => {
-          delete filesState[fileId]
+        mocks.uppy.removeFiles.mockImplementation((fileIds: string[]) => {
+          for (const fileId of fileIds) {
+            delete filesState[fileId]
+          }
         })
 
         await instance.handleUpload([skippedFile1, skippedFile2, keptFile])
 
-        expect(mocks.uppy.removeFile).toHaveBeenCalledWith('skipped-1')
-        expect(mocks.uppy.removeFile).toHaveBeenCalledWith('skipped-2')
-        expect(mocks.uppy.removeFile).not.toHaveBeenCalledWith('kept-1')
+        expect(mocks.uppy.removeFiles).toHaveBeenCalledTimes(1)
+        expect(mocks.uppy.removeFiles).toHaveBeenCalledWith(['skipped-1', 'skipped-2'])
         expect(Object.keys(filesState)).toEqual(['kept-1'])
         expect(mocks.opts.uppyService.publish).toHaveBeenCalledWith('addedForUpload', [keptFile])
         expect(mocks.opts.uppyService.uploadFiles).toHaveBeenCalledTimes(1)

@@ -68,6 +68,32 @@ const replaceRootFolderInEndpoint = (
   return endpoint
 }
 
+/**
+ * Same as `replaceRootFolderInEndpoint`, for endpoints that end in `/<file name>` (XHR uploads).
+ * The file name is stripped before searching and added back after, so a file named like its
+ * root folder does not get its own name rewritten instead of the folder segment.
+ */
+const replaceRootFolderInFileEndpoint = (
+  endpoint: string,
+  fileName: string,
+  relativeFolder: string,
+  folder: string,
+  newFolderName: string
+): string => {
+  const suffix = `/${encodeURIComponent(fileName)}`
+  if (!endpoint?.endsWith(suffix)) {
+    return replaceRootFolderInEndpoint(endpoint, relativeFolder, folder, newFolderName)
+  }
+  return (
+    replaceRootFolderInEndpoint(
+      endpoint.slice(0, -suffix.length),
+      relativeFolder,
+      folder,
+      newFolderName
+    ) + suffix
+  )
+}
+
 const replaceFileNameInEndpoint = (
   endpoint: string,
   fileName: string,
@@ -214,7 +240,9 @@ export class UploadResourceConflict extends ConflictDialog {
       .filter((e) => e.strategy === ResolveStrategy.SKIP)
       .map((e) => e.name)
 
-    files = files.filter((e) => !filesToSkip.includes(e.name))
+    // file conflicts only exist for files in the upload root, so a skipped root file must not
+    // filter out files with the same name inside uploaded folders
+    files = files.filter((e) => e.meta.relativeFolder || !filesToSkip.includes(e.name))
     files = files.filter(
       (file) =>
         !foldersToSkip.some(
@@ -248,20 +276,30 @@ export class UploadResourceConflict extends ConflictDialog {
       for (const file of filesInFolder) {
         const newFolderName = resolveFileNameDuplicate(folder, '', this.resourcesStore.resources)
         const relativeFolder = file.meta.relativeFolder
-        file.meta.tusEndpoint = replaceRootFolderInEndpoint(
-          file.meta.tusEndpoint,
-          relativeFolder,
-          folder,
-          newFolderName
-        )
         if (file.xhrUpload?.endpoint) {
+          // XHR endpoints, and the tusEndpoint meta copied from them, end in the file name
+          file.meta.tusEndpoint = replaceRootFolderInFileEndpoint(
+            file.meta.tusEndpoint,
+            file.name,
+            relativeFolder,
+            folder,
+            newFolderName
+          )
           const endpoint =
             typeof file.xhrUpload.endpoint === 'function'
               ? await file.xhrUpload.endpoint(file)
               : file.xhrUpload.endpoint
 
-          file.xhrUpload.endpoint = replaceRootFolderInEndpoint(
+          file.xhrUpload.endpoint = replaceRootFolderInFileEndpoint(
             endpoint,
+            file.name,
+            relativeFolder,
+            folder,
+            newFolderName
+          )
+        } else {
+          file.meta.tusEndpoint = replaceRootFolderInEndpoint(
+            file.meta.tusEndpoint,
             relativeFolder,
             folder,
             newFolderName

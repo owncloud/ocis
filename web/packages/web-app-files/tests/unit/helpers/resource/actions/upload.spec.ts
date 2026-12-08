@@ -67,7 +67,7 @@ describe('upload helper', () => {
       }
     )
     it('should return no files if user chooses skip for all', async () => {
-      const OcUppyFile = mockDeep<OcUppyFile>({ name: 'test' })
+      const OcUppyFile = mockDeep<OcUppyFile>({ name: 'test', meta: { relativeFolder: '' } })
       const conflict = { name: OcUppyFile.name, type: 'file' }
 
       const instance = getResourceConflictInstance()
@@ -212,6 +212,53 @@ describe('upload helper', () => {
       expect(result[1].meta.tusEndpoint).toBe(`${base}/Folder%20(1)%20(1)/sub`)
       expect(result[1].xhrUpload.endpoint).toBe(`${base}/Folder%20(1)%20(1)/sub/b.txt`)
       expect(result[1].tus.endpoint).toBe(`${base}/Folder%20(1)%20(1)/sub`)
+    })
+    it('should keep a nested file with the same name when a root file is skipped', async () => {
+      const rootFile = mockDeep<OcUppyFile>({
+        name: 'notes.txt',
+        meta: { relativeFolder: '', relativePath: '' }
+      })
+      const nestedFile = mockDeep<OcUppyFile>({
+        name: 'notes.txt',
+        meta: { relativeFolder: '/Docs', relativePath: '/Docs/notes.txt' }
+      })
+
+      const instance = getResourceConflictInstance({
+        currentFiles: [mockDeep<Resource>({ name: 'notes.txt' })]
+      })
+      instance.resolveFileExists = vi.fn(() =>
+        Promise.resolve({ strategy: ResolveStrategy.SKIP, doForAllConflicts: false })
+      )
+
+      const result = await instance.displayOverwriteDialog(
+        [rootFile, nestedFile],
+        [{ name: 'notes.txt', type: 'file' }]
+      )
+
+      expect(result).toEqual([nestedFile])
+    })
+    it('should rename the folder segment, not the file name, of an xhr endpoint for KEEP_BOTH', async () => {
+      // the file has the same name as its root folder, so the endpoint ends in ".../A/A"
+      const base = 'https://example.com/dav'
+      const file = mockDeep<OcUppyFile>({
+        name: 'A',
+        meta: { relativeFolder: '/A', relativePath: '/A/A', tusEndpoint: `${base}/A/A` },
+        xhrUpload: { endpoint: `${base}/A/A` }
+      })
+
+      const instance = getResourceConflictInstance({
+        currentFiles: [mockDeep<Resource>({ name: 'A' })]
+      })
+      instance.resolveFileExists = vi.fn(() =>
+        Promise.resolve({ strategy: ResolveStrategy.KEEP_BOTH, doForAllConflicts: false })
+      )
+
+      const result = await instance.displayOverwriteDialog([file], [{ name: 'A', type: 'folder' }])
+
+      expect(result).toHaveLength(1)
+      expect(result[0].meta.relativeFolder).toBe('/A (1)')
+      expect(result[0].meta.tusEndpoint).toBe(`${base}/A%20(1)/A`)
+      expect(result[0].xhrUpload.endpoint).toBe(`${base}/A%20(1)/A`)
     })
     it('should rename the xhr endpoint of a file with special characters for KEEP_BOTH', async () => {
       const file = mockDeep<OcUppyFile>({

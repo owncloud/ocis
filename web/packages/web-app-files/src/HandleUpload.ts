@@ -87,9 +87,11 @@ export class HandleUpload extends BasePlugin<PluginOpts, OcUppyMeta, OcUppyBody>
   }
 
   removeFilesFromUpload(filesToUpload: OcUppyFile[]) {
-    for (const file of filesToUpload) {
-      this.uppy.removeFile(file.id)
+    if (!filesToUpload.length) {
+      return
     }
+    // one call instead of one per file: each removeFile copies the whole uppy state
+    this.uppy.removeFiles(filesToUpload.map(({ id }) => id))
   }
 
   getUploadPluginName() {
