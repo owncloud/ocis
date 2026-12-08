@@ -3,6 +3,7 @@
     :id="`context-menu-trigger-${resourceDomSelector(item)}`"
     v-oc-tooltip="contextMenuLabel"
     :aria-label="contextMenuLabel"
+    class="context-menu-quick-action"
     appearance="raw"
     @click.stop.prevent="
       $emit('quickActionClicked', {
@@ -52,3 +53,10 @@ const ocDropRef = useTemplateRef<ComponentPublicInstance<OcDropType>>(
 const { $gettext } = useGettext()
 const contextMenuLabel = computed(() => $gettext('Show context menu'))
 </script>
+
+<style lang="scss">
+.context-menu-quick-action {
+  min-height: 24px;
+  min-width: 24px;
+}
+</style>

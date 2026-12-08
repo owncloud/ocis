@@ -1170,6 +1170,11 @@ function getSharedWithAvatarItems(resource: Resource) {
     }
   }
 
+  &-edit-name {
+    min-height: 24px;
+    min-width: 24px;
+  }
+
   &-tag {
     max-width: 80px;
   }
