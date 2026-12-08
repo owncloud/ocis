@@ -159,12 +159,7 @@ def main() -> int:
         # binary to build, init, or start. Just confirm it's up and point
         # Playwright straight at it.
         ocis_url = os.environ["TEST_SERVER_URL"]
-        mfa_needed = os.environ.get("MFA_NEEDED", "").lower() == "true"
-        keycloak_needed = (
-            os.environ.get("KEYCLOAK_NEEDED", "").lower() == "true"
-            or mfa_needed
-            or vault_storage_needed
-        )
+        keycloak_needed = os.environ.get("KEYCLOAK_NEEDED", "").lower() == "true"
         if vault_storage_needed:
             wait_for(
                 lambda: subprocess.run(
@@ -189,8 +184,10 @@ def main() -> int:
             "REPORT_TRACING": "false",
             "BROWSER": "chromium",
         }
-        playwright_env["KEYCLOAK"] = "true" if keycloak_needed else "false"
-        playwright_env["MFA"] = "true" if mfa_needed else "false"
+        if keycloak_needed:
+            playwright_env["KEYCLOAK"] = "true"
+        if os.environ.get("MFA_NEEDED", "").lower() == "true":
+            playwright_env["MFA"] = "true"
         if os.environ.get("FEDERATED_NEEDED", "").lower() == "true":
             federated_url = os.environ["FED_SERVER_URL"]
             wait_for(lambda: ocis_healthy(federated_url), 120, "ocis-federated")
