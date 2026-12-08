@@ -140,22 +140,25 @@ installs to `/opt/ocis`, otherwise to `~/ocis`. Use `--dir` for another folder.
 ./ocis-installer --ui
 ```
 
-The setup page opens in your browser automatically. If it does not, for
-example when you are connected to a server over SSH, the terminal shows a link
-like `http://192.168.1.20:8888/?token=…` to open instead. The page only opens
-with that link, because of the token in it. Use `--no-browser` to only print
-the link.
+The setup page opens in your browser automatically. If it does not, the
+terminal shows a link like `http://localhost:8888/?token=…` to open instead.
+The page only opens with that link, because of the token in it. Use
+`--no-browser` to only print the link.
 
-The setup page uses plain HTTP, so it does not show passwords when opened over
-the network. To see them in the browser, open the page on the same computer,
-or through an SSH tunnel from your own computer:
+The setup page only answers on the computer the installer runs on. On a
+server you are connected to over SSH, open it through an SSH tunnel from your
+own computer:
 
 ```bash
 ssh -L 8888:localhost:8888 user@server
 # then open http://localhost:8888/?token=… on your computer
 ```
 
-Otherwise the password is printed in the terminal. Click **Finish** at the end
+To open it from another computer on your network instead, start the installer
+with `--ui-addr :8888`; the terminal then also shows a link like
+`http://192.168.1.20:8888/?token=…`. The page uses plain HTTP, so anyone on
+the network who can read that link could change the setup, and it does not
+show passwords there; they are printed in the terminal. Click **Finish** at the end
 to close the setup page.
 
 ### Features
@@ -605,7 +608,9 @@ There are three ways, from easy to advanced:
    with a comment explaining it, including the office ports and image versions.
 3. **Add other oCIS settings** to `ocis.env`, one per line, and run
    `ocis-installer apply`. Any oCIS environment variable works, e.g.
-   `OCIS_LOG_LEVEL=debug`. The installer never overwrites this file.
+   `PROXY_ENABLE_BASIC_AUTH=true`. The installer never overwrites this file.
+   Settings the installer manages take precedence over `ocis.env`; change
+   those in `.env` instead, e.g. `LOG_LEVEL=debug` for more log output.
 
 Users, groups, spaces and quotas are managed in the oCIS web UI as usual.
 

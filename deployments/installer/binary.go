@@ -97,7 +97,7 @@ func binaryEnv(s *Settings, p binaryPaths) []KV {
 		{"PROXY_HTTP_ADDR", "127.0.0.1:9200"},
 		{"OCIS_CONFIG_DIR", p.config},
 		{"OCIS_BASE_DATA_PATH", p.data},
-		{"OCIS_LOG_LEVEL", "info"},
+		{"OCIS_LOG_LEVEL", s.LogLevel}, // LOG_LEVEL in .env, like with Docker
 		{"IDM_ADMIN_PASSWORD", s.AdminPassword},
 	}
 	if s.SMTPHost != "" {
@@ -747,7 +747,7 @@ func ensureServiceUser(ctx context.Context, p binaryPaths) error {
 	// the data folder may be an existing drive: only take over the folders
 	// oCIS uses. ocis-data can hold millions of files, so it is only walked
 	// when it does not belong to the service user yet.
-	if err := os.Lchown(filepath.Dir(p.config), uid, gid); err != nil {
+	if err := makeTraversable(p.dir, filepath.Dir(p.config), gid); err != nil {
 		return err
 	}
 	walk := []string{p.config, p.certs}
@@ -771,6 +771,27 @@ func ensureServiceUser(ctx context.Context, p binaryPaths) error {
 		}
 		return os.Lchown(path, 0, gid)
 	})
+}
+
+// makeTraversable lets the service user reach ocis-config and ocis-data in
+// root without taking root over. Inside the install folder it gets the same
+// owner as that folder; a folder the user chose (maybe a whole drive) keeps
+// its owner and mode and only gets search permission (o+x, no listing).
+func makeTraversable(installDir, root string, gid int) error {
+	if isWithin(installDir, root) {
+		if err := os.Chown(root, 0, gid); err != nil {
+			return err
+		}
+		return os.Chmod(root, 0o750)
+	}
+	st, err := os.Stat(root)
+	if err != nil {
+		return err
+	}
+	if st.Mode().Perm()&0o001 == 0 {
+		return os.Chmod(root, st.Mode().Perm()|0o001)
+	}
+	return nil
 }
 
 // isWithin reports whether path is dir or inside it.
@@ -902,6 +923,38 @@ func (inst *Installation) applyBinary(ctx context.Context, s *Settings, log Logg
 
 // ---------------------------------------------------------------------
 // stop, start and uninstall for both runtimes
+
+// removeRuntime removes the services of the previous runtime when the
+// installation switches between Docker and running without Docker. Files
+// and data stay.
+func (inst *Installation) removeRuntime(ctx context.Context, prev Settings, log Logger) error {
+	if prev.Runtime == RuntimeBinary {
+		mgr, err := newServiceManager(inst.Dir)
+		if err != nil {
+			return err
+		}
+		log("Removing the background services of the installation without Docker")
+		if err := mgr.remove(ctx); err != nil {
+			return err
+		}
+		if runtime.GOOS == "linux" {
+			removeHostsEntry()
+		}
+		return nil
+	}
+	if !fileExists(filepath.Join(inst.Dir, "docker-compose.yml")) {
+		return nil
+	}
+	log("Removing the containers of the installation with Docker")
+	return compose(ctx, inst.Dir, log, "down", "--remove-orphans")
+}
+
+func runtimeName(r string) string {
+	if r == RuntimeBinary {
+		return "without Docker"
+	}
+	return "with Docker"
+}
 
 // Stop stops oCIS and everything around it.
 func (inst *Installation) Stop(ctx context.Context, log Logger) error {

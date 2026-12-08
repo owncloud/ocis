@@ -747,6 +747,21 @@ func TestDataDirTilde(t *testing.T) {
 	}
 }
 
+// docker compose reads a bare relative path as a named volume
+func TestDataDirRelative(t *testing.T) {
+	for in, want := range map[string]string{
+		"mydata": "./mydata", "my data/files": "./my data/files", "./data": "./data",
+		"../shared": "../shared", "/srv/files": "/srv/files", ".": ".",
+	} {
+		s := DefaultSettings()
+		s.DataDir = in
+		s.Normalize()
+		if s.DataDir != want {
+			t.Errorf("%q became %q, want %q", in, s.DataDir, want)
+		}
+	}
+}
+
 func TestProbeThrough(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -1039,5 +1054,85 @@ func TestPickLocalAddress(t *testing.T) {
 		if got := pickLocalAddress(c.route, c.addrs); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// a failed first installation already wrote .env (inst.Existing is true);
+// the retry must still use the data folder chosen in the form
+func TestWebRetryKeepsDataDir(t *testing.T) {
+	inst := &Installation{Dir: t.TempDir(), Env: ParseEnv(nil), Settings: DefaultSettings()}
+	w := NewWebWizard(inst, inst.Settings, ApplyOptions{}, func(string, ...any) {})
+	inst.Existing = true // what a failed Apply leaves behind
+	f := formFromSettings(&inst.Settings)
+	f.Domain, f.DataDir = "cloud.example.com", "/srv/cloud-files"
+	if s := f.apply(w.getBase()); s.DataDir != "/srv/cloud-files" {
+		t.Fatalf("retry uses data folder %q", s.DataDir)
+	}
+}
+
+func TestReadyEndpoints(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain, s.Keycloak, s.Office, s.HTTPSPort, s.KeycloakPort, s.CollaboraPort = "cloud.example.com", true, OfficeCollabora, 443, 8443, 9980
+	got := fmt.Sprint(readyEndpoints(&s))
+	want := "[{oCIS https://cloud.example.com/status.php 443 false} {Keycloak https://cloud.example.com:8443/realms/oCIS/.well-known/openid-configuration 8443 false} {Collabora https://cloud.example.com:9980/hosting/discovery 9980 false}]"
+	if got != want {
+		t.Errorf("public:\n got %s\nwant %s", got, want)
+	}
+	s.TLS, s.Office = TLSExternal, OfficeOnlyOffice
+	got = fmt.Sprint(readyEndpoints(&s))
+	want = fmt.Sprintf("[{oCIS http://127.0.0.1:%d/status.php %d true} {Keycloak http://127.0.0.1:%d/realms/oCIS/.well-known/openid-configuration %d true} {OnlyOffice http://127.0.0.1:%d/hosting/discovery %d true}]",
+		localOcisPort, localOcisPort, localKeycloakPort, localKeycloakPort, localOnlyOfficePort, localOnlyOfficePort)
+	if got != want {
+		t.Errorf("external:\n got %s\nwant %s", got, want)
+	}
+}
+
+// answering vault yes, then no, must not leave Keycloak behind on a new
+// installation; an existing one keeps the Keycloak its users log in to
+func TestVaultOffRemovesKeycloakOnNewInstall(t *testing.T) {
+	s := DefaultSettings()
+	s.Domain = "cloud.example.com"
+	f := formFromSettings(&s)
+	f.Vault = true
+	s = f.apply(s, false)
+	if !s.Keycloak {
+		t.Fatal("vault without Keycloak")
+	}
+	f.Vault = false
+	if got := f.apply(s, false); got.Keycloak {
+		t.Error("new installation: Keycloak stays after switching the vault off")
+	}
+	if got := f.apply(s, true); !got.Keycloak {
+		t.Error("existing installation: Keycloak was removed")
+	}
+	var out strings.Builder
+	p := NewPrompter(context.Background(), strings.NewReader("n\n"), &out)
+	inst := &Installation{Dir: t.TempDir(), Env: ParseEnv(nil)}
+	ts := s // Vault and Keycloak on, as after a first "yes"
+	v, err := p.YesNo("Vault?", ts.Vault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts.setVault(v, inst.Existing)
+	if ts.Keycloak {
+		t.Error("terminal: Keycloak stays after answering no")
+	}
+}
+
+// LOG_LEVEL in .env sets oCIS's log level without Docker too
+func TestBinaryLogLevel(t *testing.T) {
+	e := ParseEnv([]byte("LOG_LEVEL=debug\n"))
+	s, err := LoadSettings(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kv := range binaryEnv(&s, pathsFor(t.TempDir(), &s)) {
+		if kv.K == "OCIS_LOG_LEVEL" && kv.V != "debug" {
+			t.Fatalf("OCIS_LOG_LEVEL=%s", kv.V)
+		}
+	}
+	s.LogLevel = "loud"
+	if err := s.Validate(); err == nil || !strings.Contains(err.Error(), "LOG_LEVEL") {
+		t.Errorf("invalid level accepted: %v", err)
 	}
 }

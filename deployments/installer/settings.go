@@ -73,6 +73,7 @@ type Settings struct {
 
 	AccountEditLink string
 	DataDir         string
+	LogLevel        string
 
 	AdminPassword          string
 	CollaboraAdminPassword string
@@ -111,6 +112,7 @@ func DefaultSettings() Settings {
 		SMTPPort:       587,
 		SMTPEncryption: "starttls",
 		DataDir:        "./data",
+		LogLevel:       "info",
 		OcisImage:      "owncloud/ocis",
 		OcisTag:        "latest",
 		TraefikTag:     "v3.6.10",
@@ -158,6 +160,7 @@ func (s *Settings) fields() []envField {
 		{key: "SMTP_ENCRYPTION", str: &s.SMTPEncryption, comment: "'starttls', 'ssltls' or 'none'."},
 		{key: "ACCOUNT_EDIT_LINK", str: &s.AccountEditLink, comment: "Optional URL for the 'Edit' button on the account page (automatic with Keycloak)."},
 		{key: "DATA_DIR", str: &s.DataDir, comment: "Where oCIS keeps its configuration and files."},
+		{key: "LOG_LEVEL", str: &s.LogLevel, comment: "How much oCIS logs: 'error', 'warn', 'info' or 'debug'."},
 		{key: "ADMIN_PASSWORD", str: &s.AdminPassword, comment: "Initial password of the 'admin' user. Only used on the very first start;\nchanging it here later has no effect - change it in the web UI instead."},
 		{key: "COLLABORA_ADMIN_PASSWORD", str: &s.CollaboraAdminPassword, comment: "Generated secrets - keep them private."},
 		{key: "ONLYOFFICE_SECRET", str: &s.OnlyOfficeSecret},
@@ -234,6 +237,16 @@ func parseBool(v string) (bool, error) {
 	return false, fmt.Errorf("expected true or false, got %q", v)
 }
 
+// setVault switches the vault on or off. Keycloak comes with the vault; on a
+// new installation it goes with it too. An existing installation keeps a
+// Keycloak it has: its users log in there.
+func (s *Settings) setVault(on, existing bool) {
+	s.Vault = on
+	if on || !existing {
+		s.Keycloak = on
+	}
+}
+
 // Normalize cleans up user input and applies feature dependencies.
 func (s *Settings) Normalize() {
 	d := strings.TrimSpace(strings.ToLower(s.Domain))
@@ -250,6 +263,12 @@ func (s *Settings) Normalize() {
 		if home, err := os.UserHomeDir(); err == nil {
 			s.DataDir = filepath.Join(home, s.DataDir[2:])
 		}
+	}
+	// docker compose reads "mydata/ocis-config" as the name of a volume;
+	// only "./mydata" or an absolute path is a folder
+	if d := s.DataDir; d != "" && !filepath.IsAbs(d) && d != "." && d != ".." &&
+		!strings.HasPrefix(d, "./") && !strings.HasPrefix(d, "../") {
+		s.DataDir = "./" + d
 	}
 	if s.Vault {
 		s.Keycloak = true // vault needs multi-factor login, which needs Keycloak
@@ -372,6 +391,11 @@ func (s *Settings) Validate() error {
 		if u, err := url.Parse(s.AccountEditLink); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			errs = append(errs, errors.New("the account edit link must be a full URL starting with https://"))
 		}
+	}
+	switch s.LogLevel {
+	case "panic", "fatal", "error", "warn", "info", "debug", "trace":
+	default:
+		errs = append(errs, fmt.Errorf("LOG_LEVEL must be 'error', 'warn', 'info' or 'debug', not %q", s.LogLevel))
 	}
 	if s.DataDir == "" {
 		errs = append(errs, errors.New("the data folder is missing"))

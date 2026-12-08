@@ -222,8 +222,10 @@ func BuildStack(s *Settings, project string) *Stack {
 			Image:      "alpine:3",
 			User:       "root",
 			Entrypoint: []string{"/bin/sh", "-c"},
-			// oCIS runs as uid 1000; fix ownership of the host folders once
-			Command:   []string{`for d in /etc/ocis /var/lib/ocis; do m="$$d/.ocis-data-init-done"; [ -f "$$m" ] || { chown -R 1000:1000 "$$d" && touch "$$m"; }; done`},
+			// oCIS runs as uid 1000. Check the owner on every start instead of
+			// a one-time marker: running without Docker in between gives the
+			// folders to the "ocis" service user.
+			Command:   []string{`for d in /etc/ocis /var/lib/ocis; do [ "$$(stat -c %u "$$d")" = 1000 ] || chown -R 1000:1000 "$$d"; done`},
 			Volumes:   ocisVolumes,
 			OneShot:   true,
 			NoNetwork: true,

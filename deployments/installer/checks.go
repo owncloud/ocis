@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -95,11 +94,8 @@ func binaryChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
 	ours := false
 	if data, err := os.ReadFile(filepath.Join(dir, ".env")); err == nil {
 		if v := installedVersion(ParseEnv(data)); v != "" {
-			client, url := localClient(s, s.HTTPSPort), s.URL()+"/status.php"
-			if s.External() {
-				client, url = &http.Client{Timeout: 5 * time.Second}, fmt.Sprintf("http://127.0.0.1:%d/status.php", localOcisPort)
-			}
-			status, err := probe(ctx, client, url)
+			client, url := ocisStatusURL(s)
+			status, _, err := probe(ctx, client, url)
 			ours = err == nil && status == 200
 			// oCIS may be down (that is often why apply runs again) while
 			// our own service still holds the ports

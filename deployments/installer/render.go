@@ -340,9 +340,10 @@ func RenderOnlyOfficeConfig(s *Settings) ([]byte, error) {
 
 const ocisEnvTemplate = `# Extra oCIS settings. This file is yours: the installer never overwrites it.
 # Add any oCIS environment variable here, one per line, for example:
-#   OCIS_LOG_LEVEL=debug
 #   PROXY_ENABLE_BASIC_AUTH=true
-# Settings managed by the installer (in .env) take precedence.
+#   OCIS_DEFAULT_LANGUAGE=de
+# Settings managed by the installer take precedence; change those in .env
+# instead (e.g. LOG_LEVEL=debug for more log output).
 # Run "ocis-installer apply" after a change.
 `
 

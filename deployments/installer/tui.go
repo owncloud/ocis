@@ -414,12 +414,11 @@ is still encrypted.`)
 	if s.Antivirus, err = p.YesNo("Scan uploads for viruses (ClamAV, ~1.5 GB RAM)?", s.Antivirus); err != nil {
 		return err
 	}
-	if s.Vault, err = p.YesNo("Vault: extra-protected storage with multi-factor login (adds Keycloak, ~1 GB RAM)?", s.Vault); err != nil {
+	vault, err := p.YesNo("Vault: extra-protected storage with multi-factor login (adds Keycloak, ~1 GB RAM)?", s.Vault)
+	if err != nil {
 		return err
 	}
-	if s.Vault {
-		s.Keycloak = true
-	}
+	s.setVault(vault, inst.Existing)
 	return askMailAndRest(p, inst, s, basic)
 }
 

@@ -82,6 +82,12 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 		return nil, err
 	}
 	prev := inst.Settings
+	if inst.Existing && prev.Runtime != s.Runtime {
+		// two oCIS on the same data folder would damage it
+		if err := inst.removeRuntime(ctx, prev, log); err != nil {
+			return nil, fmt.Errorf("stopping the previous installation (%s): %w - stop it by hand, then try again", runtimeName(prev.Runtime), err)
+		}
+	}
 	var notes []string
 	if inst.Existing && prev.Keycloak && s.Keycloak && prev.hostPort(prev.HTTPSPort) != s.hostPort(s.HTTPSPort) {
 		notes = append(notes, "Keycloak keeps the old address in its login settings. Update the redirect URIs of the 'web' client in the Keycloak admin console ("+s.KeycloakURL()+"/admin).")
@@ -229,31 +235,29 @@ type endpoint struct {
 }
 
 func readyEndpoints(s *Settings) []endpoint {
-	if s.External() {
-		local := func(name string, port int, path string) endpoint {
-			return endpoint{name, fmt.Sprintf("http://127.0.0.1:%d%s", port, path), port, true}
-		}
-		eps := []endpoint{local("oCIS", localOcisPort, "/status.php")}
-		if s.Keycloak {
-			eps = append(eps, local("Keycloak", localKeycloakPort, "/realms/oCIS/.well-known/openid-configuration"))
-		}
-		switch s.Office {
-		case OfficeCollabora:
-			eps = append(eps, local("Collabora", localCollaboraPort, "/hosting/discovery"))
-		case OfficeOnlyOffice:
-			eps = append(eps, local("OnlyOffice", localOnlyOfficePort, "/hosting/discovery"))
-		}
-		return eps
+	// each service once: its public address and port, and its local port
+	// behind an external web server
+	type service struct {
+		name, url, path string
+		port, local     int
 	}
-	eps := []endpoint{{"oCIS", s.URL() + "/status.php", s.HTTPSPort, false}}
+	svcs := []service{{"oCIS", s.URL(), "/status.php", s.HTTPSPort, localOcisPort}}
 	if s.Keycloak {
-		eps = append(eps, endpoint{"Keycloak", s.KeycloakURL() + "/realms/oCIS/.well-known/openid-configuration", s.KeycloakPort, false})
+		svcs = append(svcs, service{"Keycloak", s.KeycloakURL(), "/realms/oCIS/.well-known/openid-configuration", s.KeycloakPort, localKeycloakPort})
 	}
 	switch s.Office {
 	case OfficeCollabora:
-		eps = append(eps, endpoint{"Collabora", s.CollaboraURL() + "/hosting/discovery", s.CollaboraPort, false})
+		svcs = append(svcs, service{"Collabora", s.CollaboraURL(), "/hosting/discovery", s.CollaboraPort, localCollaboraPort})
 	case OfficeOnlyOffice:
-		eps = append(eps, endpoint{"OnlyOffice", s.OnlyOfficeURL() + "/hosting/discovery", s.OnlyOfficePort, false})
+		svcs = append(svcs, service{"OnlyOffice", s.OnlyOfficeURL(), "/hosting/discovery", s.OnlyOfficePort, localOnlyOfficePort})
+	}
+	eps := make([]endpoint, 0, len(svcs))
+	for _, sv := range svcs {
+		if s.External() {
+			eps = append(eps, endpoint{sv.name, fmt.Sprintf("http://127.0.0.1:%d%s", sv.local, sv.path), sv.local, true})
+		} else {
+			eps = append(eps, endpoint{sv.name, sv.url + sv.path, sv.port, false})
+		}
 	}
 	return eps
 }
@@ -289,7 +293,7 @@ func WaitReady(ctx context.Context, s *Settings, log Logger, timeout time.Durati
 		lastReport := time.Now()
 		var lastErr string
 		for {
-			status, err := probe(ctx, client, ep.url)
+			status, _, err := probe(ctx, client, ep.url)
 			if err == nil && status == http.StatusOK {
 				log("  %s is ready", ep.name)
 				break
@@ -319,18 +323,30 @@ func WaitReady(ctx context.Context, s *Settings, log Logger, timeout time.Durati
 	return nil
 }
 
-func probe(ctx context.Context, client *http.Client, url string) (int, error) {
+// probe GETs url and returns the status and up to 1 MB of the answer. All
+// checks of our own services go through it, so timeouts come from client
+// and the status handling stays in one place.
+func probe(ctx context.Context, client *http.Client, url string) (int, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-	return resp.StatusCode, nil
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return resp.StatusCode, body, err
+}
+
+// ocisStatusURL is how this computer reaches oCIS's status.php: through
+// Traefik, or directly behind an external web server.
+func ocisStatusURL(s *Settings) (*http.Client, string) {
+	if s.External() {
+		return &http.Client{Timeout: 10 * time.Second}, fmt.Sprintf("http://127.0.0.1:%d/status.php", localOcisPort)
+	}
+	return localClient(s, s.HTTPSPort), s.URL() + "/status.php"
 }
 
 // Backup saves oCIS's configuration folder (secrets, keys) to backups/.
@@ -430,19 +446,12 @@ func (inst *Installation) checkExternal(ctx context.Context, s *Settings, res *R
 // probeThrough fetches url and returns why it failed, or "" when the answer
 // is HTTP 200 and contains want (so it really came from the right service).
 func probeThrough(ctx context.Context, client *http.Client, url, want string) string {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return err.Error()
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return err.Error()
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	status, body, err := probe(ctx, client, url)
 	switch {
-	case resp.StatusCode != http.StatusOK:
-		return fmt.Sprintf("HTTP %d", resp.StatusCode)
+	case err != nil:
+		return err.Error()
+	case status != http.StatusOK:
+		return fmt.Sprintf("HTTP %d", status)
 	case !strings.Contains(string(body), want):
 		return "the answer does not come from the expected service - check that nginx forwards to the right local port"
 	}
@@ -518,23 +527,15 @@ func (inst *Installation) resolveVersion(ctx context.Context, s *Settings, prev 
 
 // runningVersion asks the running oCIS for its version ("" if unknown).
 func runningVersion(ctx context.Context, s *Settings) string {
-	client, url := localClient(s, s.HTTPSPort), s.URL()+"/status.php"
-	if s.External() {
-		client, url = &http.Client{Timeout: 10 * time.Second}, fmt.Sprintf("http://127.0.0.1:%d/status.php", localOcisPort)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
+	client, url := ocisStatusURL(s)
+	status, body, err := probe(ctx, client, url)
+	if err != nil || status != http.StatusOK {
 		return ""
 	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
 	var st struct {
 		Version string `json:"productversion"`
 	}
-	if json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&st) != nil {
+	if json.Unmarshal(body, &st) != nil {
 		return ""
 	}
 	return st.Version

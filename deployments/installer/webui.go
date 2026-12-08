@@ -88,10 +88,8 @@ func (f webForm) apply(base Settings, existing bool) Settings {
 		s.TLS = TLSExternal
 	}
 	s.Domain, s.Email, s.Office = f.Domain, f.Email, f.Office
-	s.Search, s.Antivirus, s.Vault = f.Search, f.Antivirus, f.Vault
-	if f.Vault {
-		s.Keycloak = true
-	}
+	s.Search, s.Antivirus = f.Search, f.Antivirus
+	s.setVault(f.Vault, existing)
 	if s.Runtime == RuntimeBinary { // these need Docker; the page hides them
 		s.Office, s.Search, s.Antivirus, s.Vault, s.Keycloak = OfficeNone, false, false, false, false
 	}
@@ -142,15 +140,18 @@ func (j *job) log(format string, args ...any) {
 
 // WebWizard serves the setup page until the user finishes.
 type WebWizard struct {
-	inst    *Installation
-	base    Settings
-	token   string
-	opt     ApplyOptions
-	echo    Logger
-	finish  chan struct{}
-	once    sync.Once
-	mu      sync.Mutex
-	current *job
+	inst *Installation
+	// base and existing describe the last successful installation. Apply
+	// changes inst while it runs, so the handlers never read inst itself.
+	base     Settings
+	existing bool
+	token    string
+	opt      ApplyOptions
+	echo     Logger
+	finish   chan struct{}
+	once     sync.Once
+	mu       sync.Mutex
+	current  *job
 }
 
 // NewWebWizard prepares a setup page for inst.
@@ -159,7 +160,7 @@ func NewWebWizard(inst *Installation, base Settings, opt ApplyOptions, echo Logg
 	if _, err := rand.Read(b); err != nil {
 		panic(err)
 	}
-	return &WebWizard{inst: inst, base: base, token: hex.EncodeToString(b), opt: opt, echo: echo, finish: make(chan struct{})}
+	return &WebWizard{inst: inst, base: base, existing: inst.Existing, token: hex.EncodeToString(b), opt: opt, echo: echo, finish: make(chan struct{})}
 }
 
 const cookieName = "ocis_setup"
@@ -274,20 +275,20 @@ func dockerErr() error {
 	return err
 }
 
-func (w *WebWizard) getBase() Settings {
+func (w *WebWizard) getBase() (Settings, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.base
+	return w.base, w.existing
 }
 
 func (w *WebWizard) handleState(rw http.ResponseWriter, _ *http.Request) {
-	base := w.getBase()
+	base, existing := w.getBase()
 	w.mu.Lock()
 	running := w.current != nil && !w.current.isDone()
 	w.mu.Unlock()
 	writeJSON(rw, http.StatusOK, map[string]any{
 		"running":         running, // a reloaded page shows the progress again
-		"existing":        w.inst.Existing,
+		"existing":        existing,
 		"dir":             w.inst.Dir,
 		"form":            formFromSettings(&base),
 		"hasSmtpPassword": base.SMTPPassword != "",
@@ -304,7 +305,7 @@ func (w *WebWizard) handleCheck(rw http.ResponseWriter, r *http.Request) {
 		writeJSON(rw, http.StatusBadRequest, map[string]any{"error": "invalid request"})
 		return
 	}
-	s := f.apply(w.getBase(), w.inst.Existing)
+	s := f.apply(w.getBase())
 	if err := s.Validate(); err != nil {
 		writeJSON(rw, http.StatusOK, map[string]any{"errors": strings.Split(err.Error(), "\n")})
 		return
@@ -318,7 +319,7 @@ func (w *WebWizard) handleInstall(rw http.ResponseWriter, r *http.Request) {
 		writeJSON(rw, http.StatusBadRequest, map[string]any{"error": "invalid request"})
 		return
 	}
-	s := f.apply(w.getBase(), w.inst.Existing)
+	s := f.apply(w.getBase())
 	if err := s.Validate(); err != nil {
 		writeJSON(rw, http.StatusBadRequest, map[string]any{"errors": strings.Split(err.Error(), "\n")})
 		return
@@ -339,7 +340,9 @@ func (w *WebWizard) handleInstall(rw http.ResponseWriter, r *http.Request) {
 		res, err := w.inst.Apply(context.Background(), s, logBoth, w.opt)
 		if err == nil {
 			w.mu.Lock()
-			w.base = w.inst.Settings
+			// a failed first attempt keeps the choices of the form, such as
+			// the data folder, for the next try
+			w.base, w.existing = w.inst.Settings, true
 			w.mu.Unlock()
 		}
 		j.mu.Lock()
@@ -402,14 +405,19 @@ func (w *WebWizard) Serve(ctx context.Context, addr string, out io.Writer, openB
 	port := ln.Addr().(*net.TCPAddr).Port
 	fmt.Fprintln(out, "\nOpen the setup page in your browser:")
 	host, _, _ := net.SplitHostPort(addr)
-	if host == "" || host == "0.0.0.0" || host == "::" {
+	onNetwork := host == "" || host == "0.0.0.0" || host == "::"
+	if onNetwork {
 		if ip := defaultLocalAddress(); net.ParseIP(ip) != nil {
 			fmt.Fprintf(out, "  http://%s/?token=%s\n", net.JoinHostPort(ip, strconv.Itoa(port)), w.token)
 		}
 	}
 	fmt.Fprintf(out, "  http://localhost:%d/?token=%s   (on this computer, or through an SSH tunnel:\n", port, w.token)
 	fmt.Fprintf(out, "   ssh -L %d:localhost:%d <user>@<this-server>)\n", port, port)
-	fmt.Fprintln(out, "The page uses plain HTTP, so passwords are only shown on a local or tunnelled connection.")
+	if onNetwork {
+		fmt.Fprintln(out, "The page uses plain HTTP, so passwords are only shown on a local or tunnelled connection.")
+	} else {
+		fmt.Fprintf(out, "The page only answers on this computer. To open it from another computer on your network\ninstead of a tunnel, start with --ui-addr :%d (plain HTTP, anyone on the network could read the link).\n", port)
+	}
 	fmt.Fprintln(out, "Press Ctrl+C to stop.")
 	if openBrowser {
 		local := fmt.Sprintf("http://localhost:%d/?token=%s", port, w.token)

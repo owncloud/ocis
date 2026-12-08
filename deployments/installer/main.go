@@ -34,7 +34,8 @@ Usage:
 Install flags:
   --dir DIR          installation folder (default: %s)
   --ui               use the setup page in the browser instead of the terminal
-  --ui-addr ADDR     address of the setup page (default: :8888)
+  --ui-addr ADDR     address of the setup page (default: 127.0.0.1:8888, only this
+                     computer; :8888 opens it to the network over plain HTTP)
   --no-browser       do not open the setup page automatically
   --yes              no questions; use the flags below and the current settings
   --without-docker   run oCIS and Traefik as system services instead of Docker
@@ -183,7 +184,9 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 
 func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []string, in io.Reader, out io.Writer, log Logger) error {
 	ui := fs.Bool("ui", false, "")
-	uiAddr := fs.String("ui-addr", ":8888", "")
+	// only this computer by default: the page uses plain HTTP, and its token
+	// would let anyone on the network who reads it set up this installation
+	uiAddr := fs.String("ui-addr", "127.0.0.1:8888", "")
 	noBrowser := fs.Bool("no-browser", false, "")
 	yes := fs.Bool("yes", false, "")
 	withoutDocker := fs.Bool("without-docker", false, "")
@@ -248,7 +251,7 @@ func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []strin
 		case "antivirus":
 			s.Antivirus = *antivirus
 		case "vault":
-			s.Vault = *vault
+			s.setVault(*vault, inst.Existing)
 		case "proxy":
 			s.Proxy = *proxy
 		case "http-port":
