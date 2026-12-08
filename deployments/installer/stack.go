@@ -447,12 +447,22 @@ func (st *Stack) useExternalWebServer() {
 }
 
 func collaborationService(s *Settings, name, appName, product, appAddr, icon, insecure string, nets []NetRef, office string) *Service {
+	// oCIS calls the service at the address it registers. Listening on
+	// 0.0.0.0 registers the IP of a random network when it has two (Collabora
+	// uses its own), and oCIS then cannot reach it ("app not found"). This
+	// name exists only on the oCIS network, so it resolves to that IP.
+	grpcHost := name + "-grpc"
+	for i := range nets {
+		if nets[i].Key == netOcis {
+			nets[i].Aliases = append(nets[i].Aliases, grpcHost)
+		}
+	}
 	return &Service{
 		Name:    name,
 		Image:   ocisImage,
 		Command: []string{"collaboration", "server"},
 		Env: []KV{
-			{"COLLABORATION_GRPC_ADDR", "0.0.0.0:9301"},
+			{"COLLABORATION_GRPC_ADDR", grpcHost + ":9301"},
 			{"COLLABORATION_HTTP_ADDR", "0.0.0.0:9300"},
 			{"MICRO_REGISTRY", "nats-js-kv"},
 			{"MICRO_REGISTRY_ADDRESS", "ocis:9233"},
