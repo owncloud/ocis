@@ -1625,3 +1625,41 @@ Feature: vault
   Scenario: try to list users with vaultEligible set to false
     When user "Admin" sends HTTP method "GET" to URL "/graph/v1.0/users?$filter=vaultEligible eq false"
     Then the HTTP status code should be "501"
+
+
+  Scenario: vault and drive space listings should be isolated
+    Given keycloak user "Alice" has been set up in oCIS
+    And user "Alice" has created a space "drive-space" with the default quota using the Graph API
+    And user "Alice" has created a space "vault-space" in vault with the default quota using the Graph API
+    When user "Alice" tries to send HTTP method "GET" to URL "/vault/graph/v1beta1/me/drives"
+    Then the HTTP status code should be "200"
+    And the JSON response should contain space called "vault-space" and match
+      """
+      {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": ["vault-space"]
+          }
+        }
+      }
+      """
+    And the json response should not contain a space with name "drive-space"
+    When user "Alice" tries to send HTTP method "GET" to URL "/graph/v1beta1/me/drives"
+    Then the HTTP status code should be "200"
+    And the JSON response should contain space called "drive-space" and match
+      """
+      {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": ["drive-space"]
+          }
+        }
+      }
+      """
+    And the json response should not contain a space with name "vault-space"
