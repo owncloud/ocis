@@ -58,7 +58,8 @@ function readForm() {
     collaboraPort: parseInt(form.collaboraPort.value, 10) || 0,
     onlyofficePort: parseInt(form.onlyofficePort.value, 10) || 0,
     keycloakPort: parseInt(form.keycloakPort.value, 10) || 0,
-    dataDir: form.dataDir.value.trim()
+    dataDir: form.dataDir.value.trim(),
+    adminPassword: state.adminPasswordFixed ? '' : form.adminPassword.value
   }
 }
 
@@ -238,7 +239,11 @@ function showDone(data) {
   a.textContent = r.url
   $('#res-user').textContent = r.adminUser
   const pw = $('#res-password')
-  if (r.adminPassword) {
+  if (r.adminPasswordUnknown) {
+    pw.textContent = 'the one of the earlier installation in this data folder (see the note below).'
+  } else if (r.adminPassword && r.adminPasswordChosen) {
+    pw.textContent = 'the one you chose.'
+  } else if (r.adminPassword) {
     const code = document.createElement('code')
     code.textContent = r.adminPassword
     pw.replaceChildren(code, r.firstInstall
@@ -301,6 +306,7 @@ async function init() {
     $('#dataDirResolved').textContent = p
   }
   form.dataDir.addEventListener('input', showDataDir)
+  $('#admin-password-field').hidden = state.adminPasswordFixed
   if (state.existing) {
     $('#intro').textContent = `Change the settings of your installation in ${state.dir}.`
     form.dataDir.disabled = true

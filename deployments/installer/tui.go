@@ -533,7 +533,39 @@ or enter a full path, for example on another drive: %s
 	if ans != def {
 		s.DataDir = ans
 	}
-	return nil
+	return askAdminPassword(p, inst, s)
+}
+
+// askAdminPassword lets the user choose the admin password of a new
+// installation; Enter generates one.
+func askAdminPassword(p *Prompter, inst *Installation, s *Settings) error {
+	if s.AdminPassword != "" || adminAccountExists(resolveDataDir(inst.Dir, s), s) {
+		return nil // set by --admin-password, or oCIS already has its admin account
+	}
+	fmt.Fprintln(p.out, "\nThe user 'admin' manages your cloud. Choose its password (at least 8 characters),\nor press Enter and the installer generates a secure one and shows it at the end.")
+	for {
+		pw, err := p.Secret("Admin password", false)
+		if err != nil {
+			return err
+		}
+		if pw == "" {
+			return nil
+		}
+		if err := checkAdminPassword(pw); err != nil {
+			fmt.Fprintf(p.out, "  %v\n", err)
+			continue
+		}
+		again, err := p.Secret("Repeat the admin password", false)
+		if err != nil {
+			return err
+		}
+		if again != pw {
+			fmt.Fprintln(p.out, "  The passwords differ - please try again.")
+			continue
+		}
+		s.AdminPassword = pw
+		return nil
+	}
 }
 
 // exampleDataDir is an example path on another drive for this system.
@@ -609,6 +641,10 @@ func PrintResult(w io.Writer, inst *Installation, r *Result) {
 	fmt.Fprintf(w, "  Open:      %s\n", r.URL)
 	fmt.Fprintf(w, "  User:      %s\n", r.AdminUser)
 	switch {
+	case r.AdminPasswordUnknown:
+		fmt.Fprintln(w, "  Password:  the one of the earlier installation (see the note below)")
+	case r.AdminPassword != "" && r.AdminPasswordChosen:
+		fmt.Fprintln(w, "  Password:  the one you chose")
 	case r.AdminPassword != "" && r.FirstInstall:
 		fmt.Fprintf(w, "  Password:  %s\n", r.AdminPassword)
 		fmt.Fprintln(w, "             (write it down - change it after the first login)")

@@ -45,6 +45,9 @@ Install flags:
   --domain NAME      domain name or address of this computer
   --data-dir PATH    folder on this computer for your files (default: data
                      inside the installation folder)
+  --admin-password PW  password of the user 'admin' for a new installation (at
+                     least 8 characters; default: a generated one). Other users
+                     of this computer can see it in the process list.
   --letsencrypt      get a Let's Encrypt certificate (needs a public domain)
   --email ADDR       email for Let's Encrypt
   --web-server       behind your own web server (nginx ...) that handles HTTPS;
@@ -195,6 +198,7 @@ func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []strin
 	domain := fs.String("domain", "", "")
 	channel := fs.String("channel", "", "")
 	dataDir := fs.String("data-dir", "", "")
+	adminPassword := fs.String("admin-password", "", "")
 	le := fs.Bool("letsencrypt", false, "")
 	webServer := fs.Bool("web-server", false, "")
 	webServerSelfSigned := fs.Bool("web-server-self-signed", false, "")
@@ -265,6 +269,15 @@ func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []strin
 			}
 		}
 	})
+	if *adminPassword != "" {
+		if adminAccountExists(resolveDataDir(inst.Dir, &s), &s) {
+			return errors.New("--admin-password: oCIS already has an admin account in this data folder - change its password after logging in")
+		}
+		if err := checkAdminPassword(*adminPassword); err != nil {
+			return fmt.Errorf("--admin-password: %w", err)
+		}
+		s.AdminPassword = *adminPassword
+	}
 	_, _, dockerErr := dockerVersions(ctx)
 	dockerMissing := errors.Is(dockerErr, errNoDocker)
 	runtimeChosen := inst.Existing

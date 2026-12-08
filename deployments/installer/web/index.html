@@ -149,6 +149,11 @@
       <input id="dataDir" name="dataDir" aria-describedby="dataDirHint dataDirPath">
       <p class="hint" id="dataDirHint">A normal folder on this computer, not inside Docker. oCIS keeps your files and its own settings there, and they stay when oCIS is updated or the containers are removed. For another drive, enter a full path, e.g. <code id="dataDirExample"></code>.</p>
       <p class="hint" id="dataDirPath" aria-live="polite">Your files will be stored in: <code id="dataDirResolved"></code></p>
+      <div id="admin-password-field">
+        <label for="adminPassword">Password of the user 'admin' (optional)</label>
+        <input id="adminPassword" name="adminPassword" type="password" autocomplete="new-password" minlength="8" aria-describedby="adminPasswordHint">
+        <p class="hint" id="adminPasswordHint">At least 8 characters. Leave it empty and the installer generates a secure password and shows it at the end.</p>
+      </div>
     </section>
 
     <section class="card" id="step-check">

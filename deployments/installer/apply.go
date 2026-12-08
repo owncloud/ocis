@@ -29,18 +29,22 @@ type ApplyOptions struct {
 
 // Result is what the user needs to know after a successful run.
 type Result struct {
-	NginxConfig   string   `json:"nginxConfig,omitempty"` // behind an external web server
-	Reachable     bool     `json:"reachable"`             // through the external web server
-	NginxChanged  bool     `json:"nginxChanged"`          // must be copied to nginx again
-	URL           string   `json:"url"`
-	AdminUser     string   `json:"adminUser"`
-	AdminPassword string   `json:"adminPassword,omitempty"` // only on first install
-	FirstInstall  bool     `json:"firstInstall"`
-	KeycloakURL   string   `json:"keycloakUrl,omitempty"`
-	KeycloakAdmin string   `json:"keycloakAdminPassword,omitempty"`
-	SelfSigned    bool     `json:"selfSigned"`
-	OfficeURL     string   `json:"officeUrl,omitempty"` // with SelfSigned: also needs the warning accepted once
-	Notes         []string `json:"notes,omitempty"`
+	NginxConfig   string `json:"nginxConfig,omitempty"` // behind an external web server
+	Reachable     bool   `json:"reachable"`             // through the external web server
+	NginxChanged  bool   `json:"nginxChanged"`          // must be copied to nginx again
+	URL           string `json:"url"`
+	AdminUser     string `json:"adminUser"`
+	AdminPassword string `json:"adminPassword,omitempty"` // only on first install
+	// AdminPasswordUnknown: the data folder has an admin account from an
+	// earlier installation, so the password in .env is not the right one
+	AdminPasswordUnknown bool     `json:"adminPasswordUnknown,omitempty"`
+	AdminPasswordChosen  bool     `json:"adminPasswordChosen,omitempty"` // set by the user, not generated
+	FirstInstall         bool     `json:"firstInstall"`
+	KeycloakURL          string   `json:"keycloakUrl,omitempty"`
+	KeycloakAdmin        string   `json:"keycloakAdminPassword,omitempty"`
+	SelfSigned           bool     `json:"selfSigned"`
+	OfficeURL            string   `json:"officeUrl,omitempty"` // with SelfSigned: also needs the warning accepted once
+	Notes                []string `json:"notes,omitempty"`
 }
 
 // Installation is an install directory and its .env file.
@@ -99,6 +103,7 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 			*pair[0] = *pair[1]
 		}
 	}
+	chosen := s.AdminPassword != "" && s.AdminPassword != prev.AdminPassword
 	s.FillSecrets()
 	if opt.Start {
 		if err := inst.resolveVersion(ctx, &s, prev, log, opt.Pull); err != nil {
@@ -140,6 +145,7 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 	// the initial password, also on later runs: it is in .env anyway, and
 	// users who ran the wizard again otherwise do not know where to find it
 	res.AdminPassword = s.AdminPassword
+	res.AdminPasswordChosen = chosen && first
 	switch s.Office {
 	case OfficeCollabora:
 		res.OfficeURL = s.CollaboraURL()
@@ -170,6 +176,12 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 	// the old one running.
 	if err := inst.removeOtherRuntime(ctx, &s, log); err != nil {
 		return res, fmt.Errorf("stopping the installation %s: %w - stop it by hand, then try again", runtimeName(otherRuntime(s.Runtime)), err)
+	}
+	// oCIS uses ADMIN_PASSWORD only when it creates the admin account
+	if !adminPasswordKnown(resolveDataDir(inst.Dir, &s), &s, !first) {
+		res.AdminPassword, res.AdminPasswordUnknown, res.AdminPasswordChosen = "", true, false
+		res.Notes = append(res.Notes, adminPasswordUnknownNote)
+		log("Note: %s", adminPasswordUnknownNote)
 	}
 	if s.Runtime == RuntimeBinary {
 		if err := inst.applyBinary(ctx, &s, log, opt); err != nil {

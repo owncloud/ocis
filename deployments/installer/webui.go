@@ -53,6 +53,7 @@ type webForm struct {
 	OnlyOfficePort     int    `json:"onlyofficePort"`
 	KeycloakPort       int    `json:"keycloakPort"`
 	DataDir            string `json:"dataDir"`
+	AdminPassword      string `json:"adminPassword"` // new installation only; empty: generate one
 }
 
 func formFromSettings(s *Settings) webForm {
@@ -118,6 +119,9 @@ func (f webForm) apply(base Settings, existing bool) Settings {
 	}
 	if !existing && f.DataDir != "" {
 		s.DataDir = f.DataDir
+	}
+	if f.AdminPassword != "" { // checked by checkAdminPassword
+		s.AdminPassword = f.AdminPassword
 	}
 	s.Normalize()
 	return s
@@ -281,21 +285,35 @@ func (w *WebWizard) getBase() (Settings, bool) {
 	return w.base, w.existing
 }
 
+// checkAdminPassword validates a password chosen in the form. It can only
+// be set before oCIS created its admin account.
+func (w *WebWizard) checkAdminPassword(f webForm, s *Settings) error {
+	if f.AdminPassword == "" {
+		return nil
+	}
+	if adminAccountExists(resolveDataDir(w.inst.Dir, s), s) {
+		return errors.New("oCIS already has an admin account in this data folder - change its password after logging in")
+	}
+	return checkAdminPassword(f.AdminPassword)
+}
+
 func (w *WebWizard) handleState(rw http.ResponseWriter, _ *http.Request) {
 	base, existing := w.getBase()
 	w.mu.Lock()
 	running := w.current != nil && !w.current.isDone()
 	w.mu.Unlock()
 	writeJSON(rw, http.StatusOK, map[string]any{
-		"running":         running, // a reloaded page shows the progress again
-		"existing":        existing,
-		"dir":             w.inst.Dir,
-		"form":            formFromSettings(&base),
-		"hasSmtpPassword": base.SMTPPassword != "",
-		"detectedAddress": defaultLocalAddress(),
-		"dockerMissing":   errors.Is(dockerErr(), errNoDocker),
-		"os":              runtime.GOOS,
-		"dataDirResolved": resolveDataDir(w.inst.Dir, &base),
+		"running":  running, // a reloaded page shows the progress again
+		"existing": existing,
+		// the admin password can only be chosen before oCIS created the account
+		"adminPasswordFixed": adminAccountExists(resolveDataDir(w.inst.Dir, &base), &base),
+		"dir":                w.inst.Dir,
+		"form":               formFromSettings(&base),
+		"hasSmtpPassword":    base.SMTPPassword != "",
+		"detectedAddress":    defaultLocalAddress(),
+		"dockerMissing":      errors.Is(dockerErr(), errNoDocker),
+		"os":                 runtime.GOOS,
+		"dataDirResolved":    resolveDataDir(w.inst.Dir, &base),
 	})
 }
 
@@ -306,7 +324,7 @@ func (w *WebWizard) handleCheck(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s := f.apply(w.getBase())
-	if err := s.Validate(); err != nil {
+	if err := errors.Join(s.Validate(), w.checkAdminPassword(f, &s)); err != nil {
 		writeJSON(rw, http.StatusOK, map[string]any{"errors": strings.Split(err.Error(), "\n")})
 		return
 	}
@@ -320,7 +338,7 @@ func (w *WebWizard) handleInstall(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s := f.apply(w.getBase())
-	if err := s.Validate(); err != nil {
+	if err := errors.Join(s.Validate(), w.checkAdminPassword(f, &s)); err != nil {
 		writeJSON(rw, http.StatusBadRequest, map[string]any{"errors": strings.Split(err.Error(), "\n")})
 		return
 	}

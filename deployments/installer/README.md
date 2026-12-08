@@ -120,7 +120,9 @@ The wizard asks:
    office network, or [through your own web server](#behind-your-own-web-server)
    such as nginx
 3. **Features**: see the table below
-4. **Technical details**: which [oCIS version](#ocis-versions) (stable or
+4. **Admin password**: choose the password of the user `admin`, or press Enter
+   and the installer generates a secure one
+5. **Technical details**: which [oCIS version](#ocis-versions) (stable or
    latest), how Traefik is set up, which ports to use, and
    [where your files are stored](#where-your-files-are-stored) on this
    computer
@@ -130,6 +132,13 @@ until everything answers. At the end it prints the address, the user `admin`
 and the generated password. **Write the password down.** Later runs show the
 same initial password again; if you changed it in oCIS, your own password
 applies.
+
+oCIS sets the admin password only when it creates the admin account on its
+first start. If the data folder already has an account from an earlier
+installation (for example after deleting `.env` but keeping `data/`), the
+installer does not show the password from `.env`, because it is not the
+right one: log in with the password of that installation, or
+[reset it](#troubleshooting).
 
 On Linux, run it with `sudo` if your user cannot use Docker. As root it
 installs to `/opt/ocis`, otherwise to `~/ocis`. Use `--dir` for another folder.
@@ -751,7 +760,7 @@ Without Docker: `sudo journalctl -u 'ocis-installer-*' -f` on Linux,
 | "… is on the system disk - the drive does not seem to be mounted" | Mount the drive (e.g. `sudo mount /dev/sdb1 /mnt/bigdisk`) and add it to `/etc/fstab`, then run the installer again. |
 | Office documents do not open in a local network | Open the office address once (e.g. `https://<address>:9980`) and accept the browser warning there too, then reload oCIS. |
 | Office editor does not open | Make sure the office port (9980 or 9981) is reachable. See `docker compose logs collaboration` or `collaboration-oo`. |
-| Lost the admin password | Change it in the web UI as another admin. With Keycloak, reset it in the Keycloak admin console (`https://<address>:8443/admin`, password `KEYCLOAK_ADMIN_PASSWORD` in `.env`). |
+| Lost the admin password | Reset it in the installation folder: `docker compose stop ocis`, then `docker compose run --rm --entrypoint ocis ocis idm resetpassword` (it asks for the new password), then `docker compose start ocis`. Without Docker: `ocis-installer stop`, run `bin/ocis idm resetpassword` with `OCIS_CONFIG_DIR` and `OCIS_BASE_DATA_PATH` set as in `runtime/ocis-managed.env`, then `ocis-installer start`. With Keycloak, reset it in the Keycloak admin console (`https://<address>:8443/admin`, password `KEYCLOAK_ADMIN_PASSWORD` in `.env`). |
 
 ## Limitations
 
