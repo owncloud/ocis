@@ -197,6 +197,12 @@ func NewService(opts ...Option) (Graph, error) { //nolint:maintidx
 	}
 	svc.guestRoleMapping = guestRoleMapping
 
+	schoolRoleMapping, err := parseSchoolRoleMapping(options.Config.API.UserSearchSchoolRoleMapping)
+	if err != nil {
+		return svc, err
+	}
+	svc.schoolRoleMapping = schoolRoleMapping
+
 	roleManager := options.RoleManager
 	if roleManager == nil {
 		storeOptions := []microstore.Option{

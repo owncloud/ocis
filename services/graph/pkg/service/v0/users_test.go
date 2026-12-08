@@ -44,6 +44,7 @@ import (
 	"github.com/owncloud/ocis/v2/services/graph/pkg/config/defaults"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/identity"
 	identitymocks "github.com/owncloud/ocis/v2/services/graph/pkg/identity/mocks"
+	"github.com/owncloud/ocis/v2/services/graph/pkg/identity/schoolinfo"
 	service "github.com/owncloud/ocis/v2/services/graph/pkg/service/v0"
 )
 
@@ -102,6 +103,20 @@ var _ = Describe("Users", func() {
 		cfg.Application.ID = "some-application-ID"
 
 	})
+
+	// newGraphService builds a service.Service from the current cfg/mocks, the same 7-option
+	// call every test in this file otherwise repeated by hand.
+	newGraphService := func() (service.Service, error) {
+		return service.NewService(
+			service.Config(cfg),
+			service.WithGatewaySelector(gatewaySelector),
+			service.EventsPublisher(&eventsPublisher),
+			service.WithIdentityBackend(identityBackend),
+			service.WithRoleService(roleService),
+			service.WithValueService(valueService),
+			service.PermissionService(permissionService),
+		)
+	}
 
 	When("OCM is disabled", func() {
 		BeforeEach(func() {
@@ -503,6 +518,270 @@ var _ = Describe("Users", func() {
 						"einstein",
 						"albert.einstein@example.com",
 					))
+				})
+			})
+
+			Describe("school role and home school attributes", func() {
+				var schoolSvc service.Service
+
+				newSchoolSvc := func(mapping []string) {
+					cfg.API.UserSearchSchoolRoleMapping = mapping
+					var err error
+					schoolSvc, err = newGraphService()
+					Expect(err).ToNot(HaveOccurred())
+				}
+
+				// expectFullPerms stubs the permission check so the caller is treated as an
+				// admin, i.e. sees the full, unfiltered attribute set.
+				expectFullPerms := func() {
+					permissionService.On("GetPermissionByID", mock.Anything, mock.Anything).Return(&settings.GetPermissionByIDResponse{
+						Permission: &settingsmsg.Permission{Constraint: settingsmsg.Permission_CONSTRAINT_ALL},
+					}, nil)
+				}
+
+				// fillCollector returns a mock.Call.Run callback that stands in for the identity
+				// backend: it finds the schoolinfo.Collector the service put on the search's
+				// context and fills it, the way the LDAP backend fills it while it converts
+				// search results. It does nothing if no collector is found, which happens when
+				// the request never asked for schoolRole or homeSchool.
+				fillCollector := func(info map[string]schoolinfo.SchoolInfo) func(mock.Arguments) {
+					return func(args mock.Arguments) {
+						ctx, ok := args.Get(0).(context.Context)
+						if !ok {
+							return
+						}
+						collector, ok := schoolinfo.FromContext(ctx)
+						if !ok {
+							return
+						}
+						for id, i := range info {
+							collector.Put(id, i)
+						}
+					}
+				}
+
+				// searchAttributes runs r through schoolSvc.GetUsers and decodes the response,
+				// returning the HTTP status and the Attributes of every result user, in order.
+				searchAttributes := func(r *http.Request) (int, [][]string) {
+					schoolSvc.GetUsers(rr, r)
+					data, err := io.ReadAll(rr.Body)
+					Expect(err).ToNot(HaveOccurred())
+					var res userList
+					Expect(json.Unmarshal(data, &res)).To(Succeed())
+					attrs := make([][]string, len(res.Value))
+					for i, v := range res.Value {
+						attrs[i] = v.Attributes
+					}
+					return rr.Code, attrs
+				}
+
+				It("emits schoolRole and homeSchool translated and in configured order", func() {
+					expectFullPerms()
+					cfg.API.UserSearchDisplayedAttributes = []string{"onPremisesSamAccountName", "schoolRole", "homeSchool"}
+					newSchoolSvc([]string{"lehrer:teacher"})
+
+					user := libregraph.NewUser("Max Muster", "max.muster")
+					user.SetId("user1")
+					users := []*libregraph.User{user}
+					identityBackend.On("GetUsers", mock.Anything, mock.Anything, mock.Anything).
+						Run(fillCollector(map[string]schoolinfo.SchoolInfo{
+							"user1": {UserClass: []string{"lehrer"}, HomeSchool: "1234"},
+						})).
+						Return(users, nil)
+					valueService.On("GetValueByUniqueIdentifiers", mock.Anything, mock.Anything, mock.Anything).
+						Return(nil, errors.New("no language value found"))
+
+					r := httptest.NewRequest(http.MethodGet, "/graph/v1.0/users?$search=muster", nil)
+					code, attrs := searchAttributes(r)
+
+					Expect(code).To(Equal(http.StatusOK))
+					Expect(attrs).To(Equal([][]string{{"max.muster", "Teacher", "1234"}}))
+				})
+
+				It("omits schoolRole and homeSchool, with no placeholder, when the role is unmapped and no home school resolves", func() {
+					expectFullPerms()
+					cfg.API.UserSearchDisplayedAttributes = []string{"onPremisesSamAccountName", "schoolRole", "homeSchool"}
+					newSchoolSvc([]string{"lehrer:teacher"})
+
+					user := libregraph.NewUser("No Role", "noRole")
+					user.SetId("user2")
+					users := []*libregraph.User{user}
+					identityBackend.On("GetUsers", mock.Anything, mock.Anything, mock.Anything).
+						Run(fillCollector(map[string]schoolinfo.SchoolInfo{
+							"user2": {UserClass: []string{"hausmeister"}, HomeSchool: ""},
+						})).
+						Return(users, nil)
+					valueService.On("GetValueByUniqueIdentifiers", mock.Anything, mock.Anything, mock.Anything).
+						Return(nil, errors.New("no language value found"))
+
+					r := httptest.NewRequest(http.MethodGet, "/graph/v1.0/users?$search=noRole", nil)
+					code, attrs := searchAttributes(r)
+
+					Expect(code).To(Equal(http.StatusOK))
+					Expect(attrs).To(Equal([][]string{{"noRole"}}))
+				})
+
+				It("puts no collector on the context, and so the response is unchanged, when neither schoolRole nor homeSchool is configured", func() {
+					expectFullPerms()
+					cfg.API.UserSearchDisplayedAttributes = []string{"onPremisesSamAccountName"}
+					newSchoolSvc([]string{"lehrer:teacher"})
+
+					user := libregraph.NewUser("Plain", "plain")
+					user.SetId("user3")
+					users := []*libregraph.User{user}
+					sawCollector := false
+					identityBackend.On("GetUsers", mock.Anything, mock.Anything, mock.Anything).
+						Run(func(args mock.Arguments) {
+							ctx, ok := args.Get(0).(context.Context)
+							Expect(ok).To(BeTrue())
+							_, sawCollector = schoolinfo.FromContext(ctx)
+						}).
+						Return(users, nil)
+
+					r := httptest.NewRequest(http.MethodGet, "/graph/v1.0/users?$search=plain", nil)
+					code, attrs := searchAttributes(r)
+
+					Expect(code).To(Equal(http.StatusOK))
+					Expect(sawCollector).To(BeFalse())
+					Expect(attrs).To(Equal([][]string{{"plain"}}))
+				})
+
+				It("emits the same new attributes for non-admin callers", func() {
+					permissionService.On("GetPermissionByID", mock.Anything, mock.Anything).Return(&settings.GetPermissionByIDResponse{}, nil)
+					cfg.API.UserSearchDisplayedAttributes = []string{"onPremisesSamAccountName", "schoolRole", "homeSchool"}
+					newSchoolSvc([]string{"lehrer:teacher"})
+
+					user := libregraph.NewUser("Non Admin Target", "max.muster")
+					user.SetId("user5")
+					users := []*libregraph.User{user}
+					identityBackend.On("GetUsers", mock.Anything, mock.Anything, mock.Anything).
+						Run(fillCollector(map[string]schoolinfo.SchoolInfo{
+							"user5": {UserClass: []string{"lehrer"}, HomeSchool: "1234"},
+						})).
+						Return(users, nil)
+					valueService.On("GetValueByUniqueIdentifiers", mock.Anything, mock.Anything, mock.Anything).
+						Return(nil, errors.New("no language value found"))
+
+					r := httptest.NewRequest(http.MethodGet, "/graph/v1.0/users?$search=muster", nil)
+					code, attrs := searchAttributes(r)
+
+					Expect(code).To(Equal(http.StatusOK))
+					Expect(attrs).To(Equal([][]string{{"max.muster", "Teacher", "1234"}}))
+				})
+
+				It("resolves the caller's locale once per request and translates the role label (English-only assertion)", func() {
+					expectFullPerms()
+					cfg.API.UserSearchDisplayedAttributes = []string{"onPremisesSamAccountName", "schoolRole"}
+					newSchoolSvc([]string{"schueler:student"})
+
+					user := libregraph.NewUser("Locale Student", "a.student")
+					user.SetId("user6")
+					users := []*libregraph.User{user}
+					identityBackend.On("GetUsers", mock.Anything, mock.Anything, mock.Anything).
+						Run(fillCollector(map[string]schoolinfo.SchoolInfo{
+							"user6": {UserClass: []string{"schueler"}},
+						})).
+						Return(users, nil)
+					// the caller's preferred locale is "de"; the German wording itself is a
+					// Transifex follow-up not part of this change, so only the English fallback
+					// is asserted here.
+					valueService.On("GetValueByUniqueIdentifiers", mock.Anything, mock.Anything, mock.Anything).
+						Return(&settings.GetValueResponse{
+							Value: &settingsmsg.ValueWithIdentifier{
+								Value: &settingsmsg.Value{
+									Value: &settingsmsg.Value_ListValue{
+										ListValue: &settingsmsg.ListValue{
+											Values: []*settingsmsg.ListOptionValue{
+												{Option: &settingsmsg.ListOptionValue_StringValue{StringValue: "de"}},
+											},
+										},
+									},
+								},
+							},
+						}, nil)
+
+					r := httptest.NewRequest(http.MethodGet, "/graph/v1.0/users?$search=student", nil)
+					r = r.WithContext(revactx.ContextSetUser(r.Context(), currentUser))
+					code, attrs := searchAttributes(r)
+
+					Expect(code).To(Equal(http.StatusOK))
+					Expect(attrs).To(Equal([][]string{{"a.student", "Student"}}))
+				})
+
+				It("resolves the caller's locale exactly once for several result users, not once per user", func() {
+					expectFullPerms()
+					cfg.API.UserSearchDisplayedAttributes = []string{"onPremisesSamAccountName", "schoolRole", "homeSchool"}
+					newSchoolSvc([]string{"lehrer:teacher", "schueler:student"})
+
+					teacher := libregraph.NewUser("Teacher", "teacher.one")
+					teacher.SetId("user7")
+					student := libregraph.NewUser("Student", "student.one")
+					student.SetId("user8")
+					users := []*libregraph.User{teacher, student}
+					identityBackend.On("GetUsers", mock.Anything, mock.Anything, mock.Anything).
+						Run(fillCollector(map[string]schoolinfo.SchoolInfo{
+							"user7": {UserClass: []string{"lehrer"}, HomeSchool: "1234"},
+							"user8": {UserClass: []string{"schueler"}, HomeSchool: "1235"},
+						})).
+						Return(users, nil)
+					valueService.On("GetValueByUniqueIdentifiers", mock.Anything, mock.Anything, mock.Anything).
+						Return(nil, errors.New("no language value found"))
+
+					r := httptest.NewRequest(http.MethodGet, "/graph/v1.0/users?$search=one", nil)
+					code, attrs := searchAttributes(r)
+
+					Expect(code).To(Equal(http.StatusOK))
+					Expect(attrs).To(ConsistOf(
+						[]string{"teacher.one", "Teacher", "1234"},
+						[]string{"student.one", "Student", "1235"},
+					))
+					valueService.AssertNumberOfCalls(GinkgoT(), "GetValueByUniqueIdentifiers", 1)
+				})
+
+				It("keeps the collector through the vaultEligible $filter route and still shows the computed attributes", func() {
+					expectFullPerms()
+					cfg.API.UserSearchDisplayedAttributes = []string{"onPremisesSamAccountName", "schoolRole", "homeSchool"}
+					newSchoolSvc([]string{"lehrer:teacher"})
+
+					const vaultGrantingRole = "vault-granting-role-ID"
+
+					user := libregraph.NewUser("Vault Teacher", "vault.teacher")
+					user.SetId("user9")
+					users := []*libregraph.User{user}
+					identityBackend.On("GetUsers", mock.Anything, mock.Anything).
+						Run(fillCollector(map[string]schoolinfo.SchoolInfo{
+							"user9": {UserClass: []string{"lehrer"}, HomeSchool: "1234"},
+						})).
+						Return(users, nil)
+					roleService.On("ListRoles", mock.Anything, mock.Anything, mock.Anything).Return(&settings.ListBundlesResponse{
+						Bundles: []*settingsmsg.Bundle{
+							{
+								Id:   vaultGrantingRole,
+								Type: settingsmsg.Bundle_TYPE_ROLE,
+								Settings: []*settingsmsg.Setting{
+									{
+										Name:  permission.VaultMode,
+										Value: &settingsmsg.Setting_PermissionValue{PermissionValue: &settingsmsg.Permission{}},
+									},
+								},
+							},
+						},
+					}, nil)
+					roleService.On("ListRoleAssignments", mock.Anything, mock.MatchedBy(func(in *settings.ListRoleAssignmentsRequest) bool {
+						return in.GetAccountUuid() == "user9"
+					}), mock.Anything).Return(&settings.ListRoleAssignmentsResponse{Assignments: []*settingsmsg.UserRoleAssignment{
+						{Id: "assignment-vault", AccountUuid: "user9", RoleId: vaultGrantingRole},
+					}}, nil)
+					valueService.On("GetValueByUniqueIdentifiers", mock.Anything, mock.Anything, mock.Anything).
+						Return(nil, errors.New("no language value found"))
+
+					r := httptest.NewRequest(http.MethodGet,
+						"/graph/v1.0/users?"+"$filter="+url.QueryEscape("vaultEligible eq true"), nil)
+					r = r.WithContext(revactx.SetMFA(r.Context()))
+					code, attrs := searchAttributes(r)
+
+					Expect(code).To(Equal(http.StatusOK))
+					Expect(attrs).To(Equal([][]string{{"vault.teacher", "Teacher", "1234"}}))
 				})
 			})
 
@@ -1034,6 +1313,26 @@ var _ = Describe("Users", func() {
 					)
 					Expect(err).To(HaveOccurred())
 				})
+			})
+		})
+
+		Describe("the school role mapping", func() {
+			It("refuses to start with an invalid mapping", func() {
+				cfg.API.UserSearchSchoolRoleMapping = []string{"lehrer"}
+				_, err := newGraphService()
+				Expect(err).To(HaveOccurred())
+			})
+
+			It("refuses to start with a role that is neither teacher nor student", func() {
+				cfg.API.UserSearchSchoolRoleMapping = []string{"lehrer:admin"}
+				_, err := newGraphService()
+				Expect(err).To(HaveOccurred())
+			})
+
+			It("starts with a valid mapping", func() {
+				cfg.API.UserSearchSchoolRoleMapping = []string{"lehrer:teacher", "schueler:student"}
+				_, err := newGraphService()
+				Expect(err).ToNot(HaveOccurred())
 			})
 		})
 
