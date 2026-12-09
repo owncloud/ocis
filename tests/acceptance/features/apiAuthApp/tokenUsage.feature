@@ -194,3 +194,50 @@ Feature: create auth-app token
         }
       }
       """
+
+  @env-config
+  Scenario: user lists their drives using auth-app token with a non-default OIDC claim and OIDC role assignment
+    Given the config "PROXY_ENABLE_APP_AUTH" has been set to "true" for "proxy" service
+    And the config "PROXY_USER_OIDC_CLAIM" has been set to "sub" for "proxy" service
+    And the config "PROXY_ROLE_ASSIGNMENT_DRIVER" has been set to "oidc" for "proxy" service
+    And user "Alice" has created auth-app token with expiration time "1h" using the auth-app API
+    When user "Alice" lists all available spaces via the Graph API
+    Then the HTTP status code should be "200"
+    And the JSON response should contain space called "Alice Hansen" and match
+      """
+      {
+        "type": "object",
+        "required": [
+          "driveType",
+          "driveAlias",
+          "name",
+          "id",
+          "quota",
+          "root",
+          "webUrl"
+        ],
+        "properties": {
+          "name": { "const": "Alice Hansen" },
+          "driveType": { "const": "personal" },
+          "driveAlias": { "const": "personal/alice" },
+          "id": { "pattern": "%space_id_pattern%" },
+          "quota": {
+             "type": "object",
+             "required": ["state"],
+             "properties": {
+                "state": { "const": "normal" }
+             }
+          },
+          "root": {
+            "type": "object",
+            "required": ["webDavUrl"],
+            "properties": {
+                "webDavUrl": { "const": "%base_url%/dav/spaces/%space_id%" }
+             }
+          },
+          "webUrl": {
+            "const": "%base_url%/f/%space_id%"
+          }
+        }
+      }
+      """
