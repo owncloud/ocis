@@ -12,7 +12,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: EMAIL\n"
-"POT-Creation-Date: 2026-11-24 02:16+0000\n"
+"POT-Creation-Date: 2026-12-08 02:17+0000\n"
 "PO-Revision-Date: 2026-01-02 10:52+0000\n"
 "Last-Translator: Daniel Nylander <po@danielnylander.se>, 2026\n"
 "Language-Team: Swedish (https://app.transifex.com/owncloud-org/teams/6149/sv/)\n"
@@ -85,7 +85,7 @@ msgstr "Utrymme delat"
 
 #: pkg/service/templates.go:19
 msgid "The upload of {resource} could not be finalized. Please try again."
-msgstr ""
+msgstr "Det gick inte att slutföra uppladdningen av {resource}. Försök igen."
 
 #: pkg/service/templates.go:18
 msgid "Upload failed"
