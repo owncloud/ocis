@@ -16,11 +16,6 @@ import (
 	"github.com/pkg/errors"
 )
 
-// defaultDiscoveryTimeout bounds a single /hosting/discovery request, so a
-// WOPI app that accepts the connection but never replies cannot block startup
-// (or a retry attempt) forever.
-const defaultDiscoveryTimeout = 10 * time.Second
-
 // GetAppURLs gets the edit and view urls for different file types from the
 // target WOPI app (onlyoffice, collabora, etc) via their "/hosting/discovery"
 // endpoint.
@@ -28,7 +23,9 @@ func GetAppURLs(cfg *config.Config, logger log.Logger) (map[string]map[string]st
 	wopiAppUrl := cfg.App.Addr + "/hosting/discovery"
 
 	httpClient := http.Client{
-		Timeout: defaultDiscoveryTimeout,
+		// Bound a single request so a WOPI app that accepts the connection
+		// but never replies cannot block startup forever.
+		Timeout: 10 * time.Second,
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{
 				MinVersion:         tls.VersionTLS12,
@@ -78,14 +75,10 @@ func GetAppURLs(cfg *config.Config, logger log.Logger) (map[string]map[string]st
 	return appURLs, nil
 }
 
-// GetAppURLsWithRetry calls GetAppURLs until it succeeds or the retry budget
-// from the configuration (App.DiscoveryRetryMaxElapsed) is exhausted. A WOPI
-// app may still be booting — answering with connection errors, 404 or 502 —
-// when the collaboration service starts, so a single failed attempt must not
-// be fatal. Retries use exponential backoff between
-// App.DiscoveryRetryBaseDelay and App.DiscoveryRetryMaxDelay (0 means the
-// library default), and stop when the context is cancelled. A
-// DiscoveryRetryMaxElapsed of 0 disables retrying: GetAppURLs is called once.
+// GetAppURLsWithRetry retries GetAppURLs with exponential backoff until it
+// succeeds or DiscoveryRetryMaxElapsed is exhausted, so a WOPI app that is
+// still booting (connection errors, 404, 502) does not fail startup.
+// A DiscoveryRetryMaxElapsed of 0 disables retrying (single attempt).
 func GetAppURLsWithRetry(ctx context.Context, cfg *config.Config, logger log.Logger) (map[string]map[string]string, error) {
 	operation := func() (map[string]map[string]string, error) {
 		return GetAppURLs(cfg, logger)

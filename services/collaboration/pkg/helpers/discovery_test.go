@@ -70,6 +70,16 @@ var _ = Describe("Discovery", func() {
 	})
 
 	Describe("GetAppURLs", func() {
+		const emptyDiscovery = `<?xml version="1.0" encoding="utf-8"?>
+<wopi-discovery>
+  <net-zone name="external-http">
+    <app name="Word">
+      <action name="embedview" ext="pdf" urlsrc="https://test.server.prv/hosting/wopi/word/view"/>
+    </app>
+  </net-zone>
+</wopi-discovery>
+`
+
 		It("Good discovery URL", func() {
 			cfg := &config.Config{
 				App: config.App{
@@ -125,90 +135,6 @@ var _ = Describe("Discovery", func() {
 			Expect(err).To(HaveOccurred())
 			Expect(appUrls).To(BeNil())
 		})
-	})
-
-	Describe("GetAppURLsWithRetry", func() {
-		const goodDiscovery = `<?xml version="1.0" encoding="utf-8"?>
-<wopi-discovery>
-  <net-zone name="external-http">
-    <app name="Word">
-      <action name="view" ext="pdf" urlsrc="https://test.server.prv/hosting/wopi/word/view"/>
-    </app>
-  </net-zone>
-</wopi-discovery>
-`
-		const emptyDiscovery = `<?xml version="1.0" encoding="utf-8"?>
-<wopi-discovery>
-  <net-zone name="external-http">
-    <app name="Word">
-      <action name="embedview" ext="pdf" urlsrc="https://test.server.prv/hosting/wopi/word/view"/>
-    </app>
-  </net-zone>
-</wopi-discovery>
-`
-
-		retryCfg := func(addr string) *config.Config {
-			return &config.Config{App: config.App{
-				Addr:                     addr,
-				Insecure:                 true,
-				DiscoveryRetryMaxElapsed: 5 * time.Second,
-				DiscoveryRetryBaseDelay:  time.Millisecond,
-				DiscoveryRetryMaxDelay:   2 * time.Millisecond,
-			}}
-		}
-
-		It("retries on non-200 responses until the WOPI app is ready", func() {
-			var attempts atomic.Int32
-			flaky := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				if attempts.Add(1) < 3 {
-					w.WriteHeader(http.StatusBadGateway)
-					return
-				}
-				_, _ = w.Write([]byte(goodDiscovery))
-			}))
-			defer flaky.Close()
-
-			appUrls, err := helpers.GetAppURLsWithRetry(context.Background(), retryCfg(flaky.URL), log.NopLogger())
-
-			Expect(err).ToNot(HaveOccurred())
-			Expect(appUrls).To(HaveKeyWithValue("view", HaveKeyWithValue(".pdf", "https://test.server.prv/hosting/wopi/word/view")))
-			Expect(attempts.Load()).To(Equal(int32(3)))
-		})
-
-		It("gives up after the retry budget is exhausted", func() {
-			var attempts atomic.Int32
-			down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				attempts.Add(1)
-				w.WriteHeader(http.StatusBadGateway)
-			}))
-			defer down.Close()
-
-			cfg := retryCfg(down.URL)
-			cfg.App.DiscoveryRetryMaxElapsed = 300 * time.Millisecond
-
-			appUrls, err := helpers.GetAppURLsWithRetry(context.Background(), cfg, log.NopLogger())
-
-			Expect(err).To(HaveOccurred())
-			Expect(appUrls).To(BeNil())
-			Expect(attempts.Load()).To(BeNumerically(">", 1))
-		})
-
-		It("stops retrying when the context is cancelled", func() {
-			var attempts atomic.Int32
-			down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				attempts.Add(1)
-				w.WriteHeader(http.StatusBadGateway)
-			}))
-			defer down.Close()
-
-			ctx, cancel := context.WithCancel(context.Background())
-			cancel()
-
-			_, err := helpers.GetAppURLsWithRetry(ctx, retryCfg(down.URL), log.NopLogger())
-
-			Expect(errors.Is(err, context.Canceled)).To(BeTrue())
-			Expect(attempts.Load()).To(Equal(int32(1)))
-		})
 
 		It("returns an error instead of panicking when the wopi-discovery element is missing", func() {
 			noRoot := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -237,6 +163,83 @@ var _ = Describe("Discovery", func() {
 			Expect(err.Error()).To(ContainSubstring("no usable app URLs"))
 			Expect(appUrls).To(BeNil())
 		})
+	})
+
+	Describe("GetAppURLsWithRetry", func() {
+		const goodDiscovery = `<?xml version="1.0" encoding="utf-8"?>
+<wopi-discovery>
+  <net-zone name="external-http">
+    <app name="Word">
+      <action name="view" ext="pdf" urlsrc="https://test.server.prv/hosting/wopi/word/view"/>
+    </app>
+  </net-zone>
+</wopi-discovery>
+`
+
+		retryCfg := func(addr string) *config.Config {
+			return &config.Config{App: config.App{
+				Addr:                     addr,
+				Insecure:                 true,
+				DiscoveryRetryMaxElapsed: 5 * time.Second,
+				DiscoveryRetryBaseDelay:  time.Millisecond,
+				DiscoveryRetryMaxDelay:   2 * time.Millisecond,
+			}}
+		}
+
+		// newDownServer returns a server that always fails with 502, counting attempts.
+		newDownServer := func(attempts *atomic.Int32) *httptest.Server {
+			return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				attempts.Add(1)
+				w.WriteHeader(http.StatusBadGateway)
+			}))
+		}
+
+		It("retries on non-200 responses until the WOPI app is ready", func() {
+			var attempts atomic.Int32
+			flaky := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if attempts.Add(1) < 3 {
+					w.WriteHeader(http.StatusBadGateway)
+					return
+				}
+				_, _ = w.Write([]byte(goodDiscovery))
+			}))
+			defer flaky.Close()
+
+			appUrls, err := helpers.GetAppURLsWithRetry(context.Background(), retryCfg(flaky.URL), log.NopLogger())
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(appUrls).To(HaveKeyWithValue("view", HaveKeyWithValue(".pdf", "https://test.server.prv/hosting/wopi/word/view")))
+			Expect(attempts.Load()).To(Equal(int32(3)))
+		})
+
+		It("gives up after the retry budget is exhausted", func() {
+			var attempts atomic.Int32
+			down := newDownServer(&attempts)
+			defer down.Close()
+
+			cfg := retryCfg(down.URL)
+			cfg.App.DiscoveryRetryMaxElapsed = 300 * time.Millisecond
+
+			appUrls, err := helpers.GetAppURLsWithRetry(context.Background(), cfg, log.NopLogger())
+
+			Expect(err).To(HaveOccurred())
+			Expect(appUrls).To(BeNil())
+			Expect(attempts.Load()).To(BeNumerically(">", 1))
+		})
+
+		It("stops retrying when the context is cancelled", func() {
+			var attempts atomic.Int32
+			down := newDownServer(&attempts)
+			defer down.Close()
+
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+
+			_, err := helpers.GetAppURLsWithRetry(ctx, retryCfg(down.URL), log.NopLogger())
+
+			Expect(errors.Is(err, context.Canceled)).To(BeTrue())
+			Expect(attempts.Load()).To(Equal(int32(1)))
+		})
 
 		It("retries on connection errors until the WOPI app starts listening", func() {
 			// Reserve a free port, then close it so connections are refused.
@@ -259,12 +262,12 @@ var _ = Describe("Discovery", func() {
 			time.Sleep(20 * time.Millisecond)
 			ln, err = net.Listen("tcp", addr)
 			Expect(err).ToNot(HaveOccurred())
-			srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			stub := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				_, _ = w.Write([]byte(goodDiscovery))
 			}))
-			srv.Listener = ln
-			srv.Start()
-			defer srv.Close()
+			stub.Listener = ln
+			stub.Start()
+			defer stub.Close()
 
 			var res result
 			Eventually(resultCh, 5*time.Second).Should(Receive(&res))
@@ -313,10 +316,7 @@ var _ = Describe("Discovery", func() {
 
 		It("does not retry when the retry budget is disabled", func() {
 			var attempts atomic.Int32
-			down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				attempts.Add(1)
-				w.WriteHeader(http.StatusBadGateway)
-			}))
+			down := newDownServer(&attempts)
 			defer down.Close()
 
 			cfg := retryCfg(down.URL)
