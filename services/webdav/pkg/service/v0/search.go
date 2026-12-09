@@ -58,18 +58,25 @@ func (g Webdav) Search(w http.ResponseWriter, r *http.Request) {
 
 	rsp, err := g.searchClient.Search(ctx, req)
 	if err != nil {
-		e := merrors.Parse(err.Error())
-		switch e.Code {
-		case http.StatusBadRequest:
-			renderError(w, r, errBadRequest(e.Detail))
-		default:
-			renderError(w, r, errInternalError("could not get search results"))
-		}
+		renderError(w, r, searchErrorResponse(err))
 		logger.Error().Err(err).Msg("could not get search results")
 		return
 	}
 
 	g.sendSearchResponse(rsp, w, r)
+}
+
+// searchErrorResponse maps an error from the search service to the WebDAV error to send
+func searchErrorResponse(err error) *errResponse {
+	e := merrors.Parse(err.Error())
+	switch e.Code {
+	case http.StatusBadRequest:
+		return errBadRequest(e.Detail)
+	case http.StatusForbidden:
+		return errPermissionDenied(e.Detail)
+	default:
+		return errInternalError("could not get search results")
+	}
 }
 
 func (g Webdav) sendSearchResponse(rsp *searchsvc.SearchResponse, w http.ResponseWriter, r *http.Request) {

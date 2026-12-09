@@ -1,6 +1,6 @@
 <template>
   <div class="oc-application-icon oc-flex-inline oc-flex-middle oc-flex-center" :style="iconStyle">
-    <oc-icon :name="icon" :color="iconColor" size="medium" />
+    <oc-icon :name="icon" size="medium" />
   </div>
 </template>
 
@@ -11,7 +11,8 @@ import {
   hexToRgb,
   rgbToHex,
   setDesiredContrastRatio,
-  calculateShadeColor
+  calculateShadeColor,
+  getContrastRatio
 } from '../../helpers'
 import { computed, unref } from 'vue'
 import OcIcon from '../OcIcon/OcIcon.vue'
@@ -50,9 +51,18 @@ defineOptions({
 
 const { icon, colorPrimary = '', colorSecondary = '' } = defineProps<Props>()
 
-const iconColor = computed(() => {
-  return 'rgba(255,255,255,0.7)'
-})
+// The tile background is the app's own color and the same in every theme, so the icon color
+// has to follow the tile, not the theme. Use whichever of white and black reads best on the
+// worse of the two gradient stops.
+const getIconFill = (backgroundHexes: string[]): string | null => {
+  const backgrounds = backgroundHexes.map(hexToRgb)
+  if (backgrounds.some((rgb) => !rgb)) {
+    return null
+  }
+  const worstContrast = (candidate: string) =>
+    Math.min(...backgrounds.map((rgb) => getContrastRatio(rgb, hexToRgb(candidate))))
+  return worstContrast('#ffffff') >= worstContrast('#000000') ? '#ffffff' : '#000000'
+}
 const getGradient = (primary: string, secondary: string): string => {
   return `linear-gradient(90deg, ${primary} 0%, ${secondary} 100%)`
 }
@@ -82,9 +92,11 @@ const iconStyle = computed(() => {
 
   const darkBorderHex = calculateShadeColor(hexToRgb(primaryHex), -25)
   const lightBorderHex = calculateShadeColor(hexToRgb(primaryHex), 45)
+  const iconFill = getIconFill([primaryHex, secondaryHex])
   return {
     background: getGradient(primaryHex, secondaryHex),
-    boxShadow: `inset ${lightBorderHex} 0px 0px 1px 0px,${darkBorderHex} 0px 0px 1px 0px`
+    boxShadow: `inset ${lightBorderHex} 0px 0px 1px 0px,${darkBorderHex} 0px 0px 1px 0px`,
+    ...(iconFill && { '--oc-application-icon-fill': iconFill })
   }
 })
 </script>
@@ -102,7 +114,7 @@ const iconStyle = computed(() => {
     width: 18px !important;
 
     svg {
-      fill: var(--oc-color-swatch-primary-contrast) !important;
+      fill: var(--oc-application-icon-fill, var(--oc-color-swatch-primary-contrast)) !important;
       height: 18px !important;
       max-height: 18px !important;
       max-width: 18px !important;

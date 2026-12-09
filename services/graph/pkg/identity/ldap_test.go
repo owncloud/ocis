@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +14,8 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/config"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/identity/mocks"
+	"github.com/owncloud/ocis/v2/services/graph/pkg/identity/schoolinfo"
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
@@ -216,10 +219,10 @@ func TestCreateUserModelFromLDAP(t *testing.T) {
 	logger := log.NewLogger(log.Level("debug"))
 
 	b, _ := NewLDAPBackend(l, lconfig, &logger, "", "")
-	if user := b.createUserModelFromLDAP(nil); user != nil {
+	if user := b.createUserModelFromLDAP(context.Background(), nil); user != nil {
 		t.Errorf("createUserModelFromLDAP should return on nil Entry")
 	}
-	user := b.createUserModelFromLDAP(userEntry)
+	user := b.createUserModelFromLDAP(context.Background(), userEntry)
 	if user == nil {
 		t.Error("Converting a valid LDAP Entry should succeed")
 	} else {
@@ -288,6 +291,185 @@ func TestGetUserClass(t *testing.T) {
 
 		_, _, err = b.GetUserClass(context.Background(), "teacher-id")
 		assert.ErrorIs(t, err, ErrNotFound)
+	})
+}
+
+// TestSchoolInfoCollection covers how the LDAP backend requests and records school role/home
+// school data for a schoolinfo.Collector found on the request context, instead of through a
+// separate lookup: the role attribute is only added to a user search's attribute list when a
+// collector is present, and only then does the backend record role and home school for the
+// entries it converts, for both the normal search and GetPreciseUser.
+func TestSchoolInfoCollection(t *testing.T) {
+	cfg := lconfig
+	cfg.UserSchoolRoleAttribute = "userClass"
+	cfg.UserMemberAttribute = "ocMemberOfSchool"
+	cfg.InstanceMapperEnabled = true
+	cfg.InstanceMapperBaseDN = "ou=instances,dc=test"
+	cfg.InstanceMapperNameAttribute = "instanceName"
+	cfg.InstanceMapperIDAttribute = "instanceID"
+	cfg.InstanceURLTemplate = "https://{{.Instancename}}"
+	cfg.CrossInstanceReferenceTemplate = "{{.Username}}@{{.Instancename}}"
+
+	t.Run("a collector makes the normal search request the role attribute and record role and home school", func(t *testing.T) {
+		lm := &mocks.Client{}
+		b, err := NewLDAPBackend(lm, cfg, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		wantAttrs := append(append([]string{}, b.getUserAttrTypesForSearch(context.Background())...), "userClass")
+
+		entry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"entryuuid":        {"id1"},
+			"uid":              {"teacher"},
+			"userClass":        {"teacher"},
+			"ocMemberOfSchool": {"school-b-id"},
+		})
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN != "ou=instances,dc=test" && assert.ObjectsAreEqual(wantAttrs, sr.Attributes)
+		})).Return(&ldap.SearchResult{Entries: []*ldap.Entry{entry}}, nil).Once()
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test"
+		})).Return(&ldap.SearchResult{Entries: []*ldap.Entry{
+			ldap.NewEntry("cn=school-b", map[string][]string{"instanceName": {"school2"}}),
+		}}, nil)
+
+		odataReq, err := godata.ParseRequest(context.Background(), "", url.Values{})
+		assert.NoError(t, err)
+
+		ctx := schoolinfo.NewContext(context.Background(), true)
+		users, err := b.GetUsers(ctx, odataReq)
+		assert.NoError(t, err)
+		assert.Len(t, users, 1)
+
+		collector, ok := schoolinfo.FromContext(ctx)
+		assert.True(t, ok)
+		info, ok := collector.Get("id1")
+		assert.True(t, ok)
+		assert.Equal(t, schoolinfo.SchoolInfo{UserClass: []string{"teacher"}, HomeSchool: "school2"}, info)
+		lm.AssertExpectations(t)
+	})
+
+	t.Run("a collector makes GetPreciseUser request the role attribute and record the role", func(t *testing.T) {
+		lm := &mocks.Client{}
+		b, err := NewLDAPBackend(lm, cfg, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		wantAttrs := append(append([]string{}, b.getUserAttrTypesForSearch(context.Background())...), "userClass")
+
+		entry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"entryuuid": {"id1"},
+			"uid":       {"teacher"},
+			"userClass": {"teacher"},
+		})
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return assert.ObjectsAreEqual(wantAttrs, sr.Attributes)
+		})).Return(&ldap.SearchResult{Entries: []*ldap.Entry{entry}}, nil).Once()
+
+		// instancename "" skips the instance mapper lookup, keeping this test focused on the
+		// role attribute.
+		ctx := schoolinfo.NewContext(context.Background(), true)
+		user, err := b.GetPreciseUser(ctx, "teacher-id", "", nil)
+		assert.NoError(t, err)
+		assert.NotNil(t, user)
+
+		collector, ok := schoolinfo.FromContext(ctx)
+		assert.True(t, ok)
+		info, ok := collector.Get("id1")
+		assert.True(t, ok)
+		assert.Equal(t, []string{"teacher"}, info.UserClass)
+		lm.AssertExpectations(t)
+	})
+
+	t.Run("without a collector, the attribute list is unchanged and nothing is recorded", func(t *testing.T) {
+		lm := &mocks.Client{}
+		b, err := NewLDAPBackend(lm, cfg, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		// This is the literal search attribute list for this test's config (lconfig plus
+		// UserSchoolRoleAttribute, UserMemberAttribute and the instance mapper settings set
+		// above), matching master's getUserAttrTypesForSearch order. It must not include the
+		// role attribute ("userClass"), since there is no collector in the request context.
+		baseAttrs := []string{
+			"displayname",
+			"entryUUID",
+			"mail",
+			"uid",
+			"sn",
+			"givenname",
+			"userEnabledAttribute",
+			"userTypeAttribute",
+			"oCExternalIdentity",
+			"oCLastSignInTimestamp",
+			"externalID",
+			"ocMemberOfSchool",
+			"",
+		}
+
+		entry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"entryuuid":        {"id1"},
+			"uid":              {"teacher"},
+			"userClass":        {"teacher"},
+			"ocMemberOfSchool": {"school-b-id"},
+		})
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN != "ou=instances,dc=test" && assert.ObjectsAreEqual(baseAttrs, sr.Attributes)
+		})).Return(&ldap.SearchResult{Entries: []*ldap.Entry{entry}}, nil).Once()
+		// createUserModelFromLDAP still resolves the cross-instance reference regardless of a
+		// collector; that lookup is unrelated to school info.
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test"
+		})).Return(&ldap.SearchResult{}, nil)
+
+		odataReq, err := godata.ParseRequest(context.Background(), "", url.Values{})
+		assert.NoError(t, err)
+
+		users, err := b.GetUsers(context.Background(), odataReq)
+		assert.NoError(t, err)
+		assert.Len(t, users, 1)
+		lm.AssertExpectations(t)
+	})
+
+	t.Run("an empty role attribute is never requested, even with a collector", func(t *testing.T) {
+		// Same config as the other subtests, except the role attribute is unset, so that the
+		// recording path still runs (home school resolution) while the role attribute must
+		// never be requested or recorded.
+		cfg := cfg
+		cfg.UserSchoolRoleAttribute = ""
+
+		lm := &mocks.Client{}
+		b, err := NewLDAPBackend(lm, cfg, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		baseAttrs := b.getUserAttrTypesForSearch(context.Background())
+
+		entry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"entryuuid":        {"id1"},
+			"uid":              {"teacher"},
+			"ocMemberOfSchool": {"school-b-id"},
+		})
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN != "ou=instances,dc=test" && assert.ObjectsAreEqual(baseAttrs, sr.Attributes)
+		})).Return(&ldap.SearchResult{Entries: []*ldap.Entry{entry}}, nil).Once()
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test"
+		})).Return(&ldap.SearchResult{Entries: []*ldap.Entry{
+			ldap.NewEntry("cn=school-b", map[string][]string{"instanceName": {"school2"}}),
+		}}, nil)
+
+		odataReq, err := godata.ParseRequest(context.Background(), "", url.Values{})
+		assert.NoError(t, err)
+
+		ctx := schoolinfo.NewContext(context.Background(), true)
+		users, err := b.GetUsers(ctx, odataReq)
+		assert.NoError(t, err)
+		assert.Len(t, users, 1)
+
+		collector, ok := schoolinfo.FromContext(ctx)
+		assert.True(t, ok)
+		info, ok := collector.Get("id1")
+		assert.True(t, ok)
+		assert.Empty(t, info.UserClass)
+		assert.Equal(t, "school2", info.HomeSchool)
+		lm.AssertExpectations(t)
 	})
 }
 
@@ -1533,4 +1715,135 @@ func TestUsersEnabledState(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestResolveMemberInstanceNameLogLevel(t *testing.T) {
+	// homeSchool (recording school info into a collector) logs an unresolvable member value at
+	// Debug, while createUserModelFromLDAP's own cross-instance reference handling keeps logging
+	// it at Warn.
+	cfg := lconfig
+	cfg.UserMemberAttribute = "ocMemberOfSchool"
+	cfg.InstanceMapperEnabled = true
+	cfg.InstanceMapperBaseDN = "ou=instances,dc=test"
+	cfg.InstanceMapperNameAttribute = "instanceName"
+	cfg.InstanceMapperIDAttribute = "instanceID"
+	cfg.InstanceURLTemplate = "https://{{.Instancename}}"
+	cfg.CrossInstanceReferenceTemplate = "{{.Username}}@{{.Instancename}}"
+
+	t.Run("recording school info logs an unresolvable member at debug", func(t *testing.T) {
+		buf := &bytes.Buffer{}
+		capturedLogger := log.Logger{Logger: zerolog.New(buf)}
+
+		lm := &mocks.Client{}
+		entry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"entryuuid":        {"id1"},
+			"uid":              {"teacher"},
+			"userClass":        {"teacher"},
+			"ocMemberOfSchool": {"unresolvable-id"},
+		})
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN != "ou=instances,dc=test"
+		})).Return(&ldap.SearchResult{Entries: []*ldap.Entry{entry}}, nil)
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test"
+		})).Return(&ldap.SearchResult{}, nil)
+
+		b, err := NewLDAPBackend(lm, cfg, &capturedLogger, "instance1", "")
+		assert.NoError(t, err)
+
+		odataReq, err := godata.ParseRequest(context.Background(), "", url.Values{})
+		assert.NoError(t, err)
+
+		ctx := schoolinfo.NewContext(context.Background(), true)
+		_, err = b.GetUsers(ctx, odataReq)
+		assert.NoError(t, err)
+		// homeSchool's own resolution of the unresolvable member logs at Debug. The entry's
+		// cross-instance reference (built by createUserModelFromLDAP for every user regardless of
+		// a collector, exercised by the next subtest) separately logs the same unresolvable value
+		// at Warn; that is pre-existing, unrelated behaviour, not asserted away here.
+		assert.Contains(t, buf.String(), `"level":"debug","error":"itemNotFound: not found","dn":"uid=teacher","message":"Error getting instance name"`)
+	})
+
+	t.Run("createUserModelFromLDAP still logs an unresolvable member at warn", func(t *testing.T) {
+		buf := &bytes.Buffer{}
+		capturedLogger := log.Logger{Logger: zerolog.New(buf)}
+
+		lm := &mocks.Client{}
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test"
+		})).Return(&ldap.SearchResult{}, nil)
+
+		b, err := NewLDAPBackend(lm, cfg, &capturedLogger, "instance1", "")
+		assert.NoError(t, err)
+
+		entry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"entryuuid":        {"id1"},
+			"uid":              {"teacher"},
+			"ocMemberOfSchool": {"unresolvable-id"},
+		})
+
+		user := b.createUserModelFromLDAP(context.Background(), entry)
+		assert.NotNil(t, user)
+		assert.Contains(t, buf.String(), `"level":"warn"`)
+	})
+}
+
+func TestHomeSchool(t *testing.T) {
+	cfg := lconfig
+	cfg.UserMemberAttribute = "ocMemberOfSchool"
+	cfg.InstanceMapperEnabled = true
+	cfg.InstanceMapperBaseDN = "ou=instances,dc=test"
+	cfg.InstanceMapperNameAttribute = "instanceName"
+	cfg.InstanceMapperIDAttribute = "instanceID"
+	cfg.InstanceURLTemplate = "https://{{.Instancename}}"
+	cfg.CrossInstanceReferenceTemplate = "{{.Username}}@{{.Instancename}}"
+
+	newMockedLDAPClient := func() *mocks.Client {
+		lm := &mocks.Client{}
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test" && sr.Filter == "(instanceID=member-a)"
+		})).Return(&ldap.SearchResult{
+			Entries: []*ldap.Entry{
+				ldap.NewEntry("cn=instance-a,ou=instances,dc=test", map[string][]string{"instanceName": {"school2"}}),
+			},
+		}, nil)
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test" && sr.Filter == "(instanceID=member-b)"
+		})).Return(&ldap.SearchResult{
+			Entries: []*ldap.Entry{
+				ldap.NewEntry("cn=instance-b,ou=instances,dc=test", map[string][]string{"instanceName": {"school1"}}),
+			},
+		}, nil)
+		lm.On("Search", mock.MatchedBy(func(sr *ldap.SearchRequest) bool {
+			return sr.BaseDN == "ou=instances,dc=test" && sr.Filter == "(instanceID=unresolvable-id)"
+		})).Return(&ldap.SearchResult{}, nil)
+		return lm
+	}
+
+	t.Run("two resolvable members, smallest wins regardless of order", func(t *testing.T) {
+		lm := newMockedLDAPClient()
+		b, err := NewLDAPBackend(lm, cfg, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		entry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"ocMemberOfSchool": {"member-a", "member-b"},
+		})
+		assert.Equal(t, "school1", b.homeSchool(entry))
+
+		entryReversed := ldap.NewEntry("uid=teacher", map[string][]string{
+			"ocMemberOfSchool": {"member-b", "member-a"},
+		})
+		assert.Equal(t, "school1", b.homeSchool(entryReversed))
+	})
+
+	t.Run("one unresolvable and one resolvable member, the resolvable one wins", func(t *testing.T) {
+		lm := newMockedLDAPClient()
+		b, err := NewLDAPBackend(lm, cfg, &logger, "instance1", "")
+		assert.NoError(t, err)
+
+		entry := ldap.NewEntry("uid=teacher", map[string][]string{
+			"ocMemberOfSchool": {"unresolvable-id", "member-b"},
+		})
+		assert.Equal(t, "school1", b.homeSchool(entry))
+	})
 }

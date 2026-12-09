@@ -350,6 +350,23 @@ Note that `OCIS_CLAIM_MANAGED_SPACES_MAPPING` can be omitted if roles in the cla
 
 In a production deployment, you want to have basic authentication (`PROXY_ENABLE_BASIC_AUTH`) disabled which is the default state. You also want to setup a firewall to only allow requests to the proxy service or the reverse proxy if you have one. Requests to the other services should be blocked by the firewall.
 
+### Access Token Audience
+
+An IDP issues access tokens to all of its clients. To only accept tokens that were issued to the clients used to access Infinite Scale, set `PROXY_OIDC_ACCESS_TOKEN_VERIFY_AUD` to their client IDs as a comma-separated list. A token is accepted when one of these IDs is in its `aud` claim or equals its `azp` claim. The check needs `PROXY_OIDC_ACCESS_TOKEN_VERIFY_METHOD=jwt`, which is the default.
+
+-   **Built-in IDP:** when the variable is not set, the IDs of the clients that are registered at the built-in IDP by default are used: the web, desktop, Android and iOS clients. If you registered other clients at the built-in IDP or changed its clients, set the variable to the IDs of all clients in use. The default IDs are:
+    ```
+    web
+    xdXOt13JKxym1B1QcEncf2XDkLAexMBFwiT9j6EfhhHFJhs2KM9jbjTmf8JBXE69
+    e4rAsNUSIUs0lF4nbv9FmCeUkTlV9GdgTLDH1b5uie7syb90SzEVrbN7HIpmWJeD
+    mxd5OQDk6es5LzOzRvidJNfXLUZS2oN3oUFeXPP8LpPrhx3UroJFduGEYIBOxkY1
+    ```
+    If ownCloud Web uses another client ID than `web`, set with `WEB_OIDC_CLIENT_ID` or `OCIS_OIDC_CLIENT_ID`, register that client at the built-in IDP and add its ID to the variable as well, or the proxy rejects the tokens of ownCloud Web and it can't be used. The proxy logs an error at startup when the client ID of ownCloud Web is missing from the list.
+-   **External IDP**, for example Keycloak: set the variable to the IDs of the clients you configured for Infinite Scale. When it is not set, tokens issued to any client of that IDP are accepted, including the ones of other applications that use the same IDP, and the proxy logs a warning at startup.
+-   Setting the variable to `*` disables the check.
+
+The list has to contain every client in use. Tokens of a client that is missing are rejected, so that client can no longer sign in.
+
 ### Content Security Policy
 
 For Infinite Scale, external resources like an IDP (e.g. Keycloak) or when using web office documents or web apps, require defining a CSP. If not defined, the referenced services will not work.

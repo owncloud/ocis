@@ -137,7 +137,9 @@ const onOptionSelected = (option: LocationOption) => {
 <style lang="scss">
 .oc-location-search {
   z-index: 9999;
-  margin-right: 34px !important;
+  // clear the search icon button to the right of the chip: its 15px position margin plus its
+  // 24px minimum width. Any less and the chip covers the button's left edge
+  margin-right: 39px !important;
   float: right;
 
   .oc-drop {

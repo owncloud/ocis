@@ -20,6 +20,7 @@ import { config } from '../../../../config'
 import { File, Space } from '../../../types'
 import { substitute } from '../../../utils/substitute'
 import { fileAction, application, searchScope } from '../../../../environment/constants'
+import { clearAllPopups } from '../link/actions'
 
 const topbarFilenameSelector = '#app-top-bar-resource .oc-resource-name'
 const fileAppBar = '#files-app-bar'
@@ -86,6 +87,7 @@ const sideBarActionButton =
   '//div[contains(@class, "files-side-bar")]//*[contains(@data-testid, "action-handler")]//span[text()="%s"]'
 const notificationMessageDialog = '.oc-notification-message-title'
 const notificationMessage = '.oc-notification-message'
+const notificationUndoButton = '.oc-notification-message-action-button'
 const permanentDeleteButton = '.oc-files-actions-delete-permanent-trigger'
 const restoreResourceButton = '.oc-files-actions-restore-trigger'
 const globalSearchInput = '.oc-search-input'
@@ -1631,6 +1633,49 @@ export const deleteResource = async (args: deleteResourceArgs): Promise<void> =>
       break
     }
   }
+}
+
+export interface undoDeleteArgs {
+  page: Page
+  resource: string
+  via: typeof fileAction.toast | typeof fileAction.keyboard
+}
+
+export const undoDelete = async (args: undoDeleteArgs): Promise<void> => {
+  const { page, resource, via } = args
+
+  const deleteToast = page
+    .locator(notificationMessageDialog)
+    .filter({ hasText: `"${resource}" was moved to trash bin` })
+  await expect(deleteToast).toBeVisible()
+
+  const undoButton = page.locator(notificationUndoButton)
+  await expect(undoButton).toBeVisible()
+
+  await objects.a11y.Accessibility.assertNoSevereA11yViolations(
+    page,
+    ['notificationContainer'],
+    'delete notification toast with undo button'
+  )
+
+  await Promise.all([
+    page.waitForResponse(
+      (resp) => resp.request().method() === 'MOVE' && [201, 204].includes(resp.status())
+    ),
+    via === fileAction.toast ? undoButton.click() : page.keyboard.press('ControlOrMeta+z')
+  ])
+
+  const restoreToast = page
+    .locator(notificationMessageDialog)
+    .filter({ hasText: `${resource} was restored successfully` })
+  await expect(restoreToast).toBeVisible()
+
+  await clearAllPopups(page)
+
+  await waitForResources({
+    page,
+    names: [resource]
+  })
 }
 
 export interface downloadResourceVersionArgs {

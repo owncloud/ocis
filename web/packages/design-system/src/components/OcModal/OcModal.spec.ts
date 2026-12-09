@@ -153,4 +153,62 @@ describe('OcModal', () => {
     ).toEqual('outline')
     expect(wrapper.html()).toMatchSnapshot()
   })
+  describe('return focus', () => {
+    const mountModal = () =>
+      shallowMount(Modal, {
+        props: defaultProps,
+        global: {
+          components: { FocusTrap },
+          renderStubDefaultSlot: true,
+          plugins: [...defaultPlugins()]
+        },
+        attachTo: document.body
+      })
+    const addButton = () => document.body.appendChild(document.createElement('button'))
+    const focusInFrom = (wrapper: ReturnType<typeof mountModal>, from: Element) => {
+      wrapper
+        .find('.oc-modal')
+        .element.dispatchEvent(new FocusEvent('focusin', { bubbles: true, relatedTarget: from }))
+    }
+
+    afterEach(() => {
+      document.body.innerHTML = ''
+    })
+
+    it('returns focus to the element focused right before the modal when the opener is gone', () => {
+      // a dropdown menu item opens the modal, then the menu closes and focuses its trigger
+      const trigger = addButton()
+      const menuItem = addButton()
+      menuItem.focus()
+      const wrapper = mountModal()
+      menuItem.remove()
+      trigger.focus()
+      focusInFrom(wrapper, trigger)
+
+      wrapper.unmount()
+
+      expect(document.activeElement).toBe(trigger)
+    })
+    it('returns focus to the element focused when the modal opened', () => {
+      const opener = addButton()
+      opener.focus()
+      const wrapper = mountModal()
+      opener.blur()
+
+      wrapper.unmount()
+
+      expect(document.activeElement).toBe(opener)
+    })
+    it('ignores focus moving within the modal', () => {
+      const opener = addButton()
+      opener.focus()
+      const wrapper = mountModal()
+      focusInFrom(wrapper, wrapper.find('.oc-modal-title').element)
+      opener.blur()
+
+      wrapper.unmount()
+
+      expect(document.activeElement).toBe(opener)
+    })
+  })
 })

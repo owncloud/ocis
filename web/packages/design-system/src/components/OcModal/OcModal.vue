@@ -1,7 +1,12 @@
 <template>
   <div class="oc-modal-background">
     <!-- eslint-disable vuejs-accessibility/no-static-element-interactions -->
-    <focus-trap :active="true" :initial-focus="initialFocusRef" :tabbable-options="tabbableOptions">
+    <focus-trap
+      :active="true"
+      :initial-focus="initialFocusRef"
+      :return-focus-on-deactivate="false"
+      :tabbable-options="tabbableOptions"
+    >
       <div
         :id="elementId"
         ref="ocModal"
@@ -11,6 +16,7 @@
         aria-modal="true"
         aria-labelledby="oc-modal-title"
         @keydown.esc="cancelModalAction"
+        @focusin="onFocusIn"
       >
         <div class="oc-modal-title">
           <oc-icon v-if="iconName !== ''" :name="iconName" :variation="variation" />
@@ -83,7 +89,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, watch, computed, unref } from 'vue'
+import { ref, watch, computed, unref, onMounted, onUnmounted } from 'vue'
 import OcButton from '../OcButton/OcButton.vue'
 import OcIcon from '../OcIcon/OcIcon.vue'
 import OcTextInput from '../OcTextInput/OcTextInput.vue'
@@ -285,6 +291,30 @@ watch(
   },
   { immediate: true }
 )
+// Focus is returned by hand instead of by the focus trap. A dropdown menu item opens the
+// modal before the menu closes and moves focus back to its trigger, so the element the trap
+// saw on activation is gone by the time the modal closes and focus would drop to <body>.
+// Prefer the element that had focus right before focus entered the modal, and fall back to
+// the one focused when the modal opened. (focus-trap-vue doesn't pass `setReturnFocus` on.)
+let openerElement: HTMLElement | null = null
+const returnFocusTarget = ref<HTMLElement | null>(null)
+const onFocusIn = (event: FocusEvent) => {
+  const from = event.relatedTarget
+  if (unref(returnFocusTarget) || !(from instanceof HTMLElement)) {
+    return
+  }
+  if (!unref(ocModal)?.contains(from)) {
+    returnFocusTarget.value = from
+  }
+}
+onMounted(() => {
+  openerElement = document.activeElement instanceof HTMLElement ? document.activeElement : null
+})
+onUnmounted(() => {
+  const target = [unref(returnFocusTarget), openerElement].find((el) => el?.isConnected)
+  target?.focus()
+})
+
 const initialFocusRef = computed<FocusTargetOrFalse>(() => {
   if (focusTrapInitial || focusTrapInitial === false) {
     return focusTrapInitial as FocusTargetOrFalse

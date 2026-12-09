@@ -73,3 +73,20 @@ func TestGetInstanceNameCachesNotFound(t *testing.T) {
 
 	lm.AssertNumberOfCalls(t, "Search", 1)
 }
+
+func TestGetInstanceEscapesSearchValue(t *testing.T) {
+	lm := &mocks.Client{}
+	b, err := getMockedBackend(lm, instanceMapperConfig, &logger)
+	assert.Nil(t, err)
+
+	var gotFilter string
+	lm.On("Search", mock.Anything).
+		Run(func(args mock.Arguments) {
+			gotFilter = args.Get(0).(*ldap.SearchRequest).Filter
+		}).
+		Return(&ldap.SearchResult{Entries: []*ldap.Entry{}}, nil)
+
+	_, err = b.getInstanceName("x)(objectClass=*")
+	assert.ErrorIs(t, err, ErrNotFound)
+	assert.Equal(t, `(instanceID=x\29\28objectClass=\2a)`, gotFilter)
+}

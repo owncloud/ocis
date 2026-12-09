@@ -11,6 +11,7 @@ import (
 	searchsvc "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/search/v0"
 	"github.com/owncloud/ocis/v2/services/webdav/pkg/config"
 	"github.com/owncloud/reva/v2/pkg/utils"
+	merrors "go-micro.dev/v4/errors"
 )
 
 // a file found in a project space
@@ -109,5 +110,29 @@ func TestSendSearchResponseUsesThePublicURL(t *testing.T) {
 	expected := "<oc:privatelink>" + expectedPrivateLink + "</oc:privatelink>"
 	if body := w.Body.String(); !strings.Contains(body, expected) {
 		t.Errorf("expected the response to contain %q, got %s", expected, body)
+	}
+}
+
+func TestSearchErrorResponse(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantMsg    string
+	}{
+		{"bad request", merrors.BadRequest("search", "empty query provided"), http.StatusBadRequest, "empty query provided"},
+		{"forbidden", merrors.Forbidden("search", "vault search requires multi-factor authentication"), http.StatusForbidden, "vault search requires multi-factor authentication"},
+		{"anything else", merrors.InternalServerError("search", "boom"), http.StatusInternalServerError, "could not get search results"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := searchErrorResponse(tt.err)
+			if got.HTTPStatusCode != tt.wantStatus {
+				t.Errorf("status = %d, want %d", got.HTTPStatusCode, tt.wantStatus)
+			}
+			if got.Message != tt.wantMsg {
+				t.Errorf("message = %q, want %q", got.Message, tt.wantMsg)
+			}
+		})
 	}
 }

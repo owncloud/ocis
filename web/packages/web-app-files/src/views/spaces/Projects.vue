@@ -500,6 +500,11 @@ function openSidebarSharePanel(space: SpaceResource) {
   border-radius: 3px;
 }
 
+.spaces-list-show-members-button {
+  min-height: 24px;
+  min-width: 24px;
+}
+
 .state-trashed {
   .tile-preview,
   .tile-default-image > svg {

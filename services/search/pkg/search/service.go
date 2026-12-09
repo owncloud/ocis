@@ -129,7 +129,11 @@ func (s *Service) Search(ctx context.Context, req *searchsvc.SearchRequest) (*se
 
 	// Extract vault mode and scope from query if set
 	query, isVaultRequested := ParseVaultMode(req.Query)
-	hasMFA := revactx.HasMFA(ctx)
+	if isVaultRequested && !revactx.HasMFA(ctx) {
+		// Refuse instead of falling back to a regular search: the client asked for vault
+		// results and must not receive drive results in their place
+		return nil, errtypes.PermissionDenied("vault search requires multi-factor authentication")
+	}
 
 	query, scope := ParseScope(query)
 	if query == "" {
@@ -188,7 +192,7 @@ func (s *Service) Search(ctx context.Context, req *searchsvc.SearchRequest) (*se
 		s.logger.Error().Err(err).Msg("failed to list the user's storage spaces")
 		return nil, err
 	}
-	if isVaultRequested && hasMFA {
+	if isVaultRequested {
 		// When the "storage_id" is set the ListStorageSpaces request omits "+grant"
 		// spaces, so we have to make an additional request to get the vault space in vault mode
 		lssReq.Opaque = utils.AppendPlainToOpaque(lssReq.Opaque, "storage_id", utils.VaultStorageProviderID)
@@ -216,10 +220,10 @@ func (s *Service) Search(ctx context.Context, req *searchsvc.SearchRequest) (*se
 				storageID = space.Root.GetStorageId()
 			}
 			isVaultSpace := storageID == utils.VaultStorageProviderID
-			if (isVaultRequested && hasMFA) && !isVaultSpace {
+			if isVaultRequested && !isVaultSpace {
 				continue // vault mode: skip non-vault spaces
 			}
-			if !(isVaultRequested && hasMFA) && isVaultSpace {
+			if !isVaultRequested && isVaultSpace {
 				continue // regular mode: skip vault spaces
 			}
 		}
