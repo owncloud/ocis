@@ -48,7 +48,7 @@ func getThemeDefaults() KV {
 				},
 				unifiedrole.UnifiedRoleFileEditorListGrantsWithVersionsID: KV{
 					"label":    unifiedrole.GetUnifiedRoleLabel(unifiedrole.UnifiedRoleFileEditorListGrantsWithVersionsID),
-					"iconName": "pencil",
+					"iconName": "pencil-plus",
 				},
 				unifiedrole.UnifiedRoleEditorID: KV{
 					"label":    unifiedrole.GetUnifiedRoleLabel(unifiedrole.UnifiedRoleEditorID),
@@ -60,7 +60,7 @@ func getThemeDefaults() KV {
 				},
 				unifiedrole.UnifiedRoleEditorListGrantsWithVersionsID: KV{
 					"label":    unifiedrole.GetUnifiedRoleLabel(unifiedrole.UnifiedRoleEditorListGrantsWithVersionsID),
-					"iconName": "pencil",
+					"iconName": "pencil-plus",
 				},
 				unifiedrole.UnifiedRoleSpaceEditorID: KV{
 					"label":    unifiedrole.GetUnifiedRoleLabel(unifiedrole.UnifiedRoleSpaceEditorID),
@@ -72,6 +72,10 @@ func getThemeDefaults() KV {
 				},
 				unifiedrole.UnifiedRoleSpaceEditorWithoutTrashbinID: KV{
 					"label":    unifiedrole.GetUnifiedRoleLabel(unifiedrole.UnifiedRoleSpaceEditorWithoutTrashbinID),
+					"iconName": "pencil-plus",
+				},
+				unifiedrole.UnifiedRoleSpaceEditorWithoutVersionsWithoutTrashbinID: KV{
+					"label":    unifiedrole.GetUnifiedRoleLabel(unifiedrole.UnifiedRoleSpaceEditorWithoutVersionsWithoutTrashbinID),
 					"iconName": "pencil",
 				},
 				unifiedrole.UnifiedRoleManagerID: KV{

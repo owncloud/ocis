@@ -86,6 +86,10 @@ self.onmessage = async (e: MessageEvent) => {
     xReqId: e?.response?.headers?.get('x-request-id')
   })
 
+  // `resource.name` is the name of the copy already, the original name is the end of its path
+  const getOriginalName = (resource: Resource) =>
+    (resource.path && basename(resource.path)) || resource.name
+
   /**
    * Only one error per resource reaches the message. Running out of storage is the one failure the
    * message explains, so it wins over the first error.
@@ -232,8 +236,7 @@ self.onmessage = async (e: MessageEvent) => {
       content,
       data.targetSpace,
       data.path,
-      // `resource.name` is the name of the copy already, the original name is the end of its path
-      basename(data.resource.path) || data.resource.name,
+      getOriginalName(data.resource),
       progress
     )
     return progress
@@ -289,7 +292,12 @@ self.onmessage = async (e: MessageEvent) => {
       successful.push(resource)
     } catch (e) {
       console.error(e)
-      failed.push({ resourceName: resource.name, ...getErrorData(e) })
+      failed.push({
+        resourceName: resource.name,
+        originalName: getOriginalName(resource),
+        isFolder: resource.isFolder,
+        ...getErrorData(e)
+      })
     }
   }
 

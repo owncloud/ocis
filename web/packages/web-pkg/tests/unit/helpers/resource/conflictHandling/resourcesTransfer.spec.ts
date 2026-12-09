@@ -475,23 +475,111 @@ describe('resourcesTransfer', () => {
       expect(lines[101]).toBe('…and 5 more items')
     })
 
-    it('leaves the details to the request ids when only some of the resources are incomplete', () => {
+    it.each([TransferType.DUPLICATE, TransferType.COPY])(
+      'lists the resources that were not copied at all by their original names when several failed',
+      (transferType) => {
+        const showErrorMessage = vi.spyOn(useMessages(), 'showErrorMessage')
+        const quotaErrorWithId = (xReqId: string) =>
+          createHttpError({ message: 'Insufficient Storage', statusCode: 507, xReqId })
+
+        buildTransfer(projectSpace()).showResultMessage(
+          [
+            { resourceName: 'b (1).txt', originalName: 'b.txt', error: quotaErrorWithId('req-1') },
+            { resourceName: 'a (1).txt', originalName: 'a.txt', error: quotaErrorWithId('req-2') },
+            {
+              resourceName: 'folder (1)',
+              originalName: 'folder',
+              isFolder: true,
+              error: quotaErrorWithId('req-3')
+            }
+          ],
+          [],
+          transferType
+        )
+
+        expect(showErrorMessage).toHaveBeenCalledWith(
+          expect.objectContaining({
+            errorLogContent: [
+              'Not copied:',
+              'a.txt',
+              'b.txt',
+              'folder/',
+              '',
+              'X-Request-Id: req-1',
+              'X-Request-Id: req-2',
+              'X-Request-Id: req-3'
+            ].join('\r\n')
+          })
+        )
+      }
+    )
+
+    it('names a resource that was not copied by its name at the target when the original name is unknown', () => {
+      const showErrorMessage = vi.spyOn(useMessages(), 'showErrorMessage')
+
+      buildTransfer(projectSpace()).showResultMessage(
+        [
+          { resourceName: 'a', error: noAnswerError() },
+          { resourceName: 'b', error: noAnswerError() }
+        ],
+        [],
+        TransferType.COPY
+      )
+
+      expect(showErrorMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ errorLogContent: ['Not copied:', 'a', 'b'].join('\r\n') })
+      )
+    })
+
+    it('lists what was not copied of the incomplete folders and the resources that failed', () => {
       const showErrorMessage = vi.spyOn(useMessages(), 'showErrorMessage')
 
       buildTransfer(projectSpace()).showResultMessage(
         [
           { resourceName: 'a', incomplete: incompleteCopy(), error: noAnswerError() },
-          { resourceName: 'b', error: quotaError() }
+          { resourceName: 'b (1)', originalName: 'b', error: quotaError() }
         ],
         [],
         TransferType.DUPLICATE
       )
 
       const [[message]] = showErrorMessage.mock.calls
-      expect(message.errorLogContent).toBeUndefined()
+      expect(message.errorLogContent).toBe(
+        ['Not copied:', 'a/b.txt', 'b', '', 'X-Request-Id: 1'].join('\r\n')
+      )
       expect(message.desc).toBe(
         'The file cannot be duplicated because there is not enough storage left in "Group Space".'
       )
+    })
+
+    it('leaves the details to the request ids when the title names the one resource that failed', () => {
+      const showErrorMessage = vi.spyOn(useMessages(), 'showErrorMessage')
+
+      buildTransfer(projectSpace()).showResultMessage(
+        [{ resourceName: 'a (1).txt', originalName: 'a.txt', error: quotaError() }],
+        [],
+        TransferType.DUPLICATE
+      )
+
+      const [[message]] = showErrorMessage.mock.calls
+      expect(message.title).toBe('Failed to duplicate "a (1).txt"')
+      expect(message.errorLogContent).toBeUndefined()
+    })
+
+    it('leaves the details of a failed move to the request ids', () => {
+      const showErrorMessage = vi.spyOn(useMessages(), 'showErrorMessage')
+
+      buildTransfer(projectSpace()).showResultMessage(
+        [
+          { resourceName: 'a', originalName: 'a', error: quotaError() },
+          { resourceName: 'b', originalName: 'b', error: quotaError() }
+        ],
+        [],
+        TransferType.MOVE
+      )
+
+      const [[message]] = showErrorMessage.mock.calls
+      expect(message.errorLogContent).toBeUndefined()
     })
 
     it.each([

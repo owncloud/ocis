@@ -15,6 +15,8 @@ export type PasteWorkerReturnData = {
   successful: Resource[]
   failed: {
     resourceName: string
+    originalName?: string
+    isFolder?: boolean
     // a folder copy that created the folder but missed some of its content
     incomplete?: IncompleteCopy
     message: string
@@ -54,9 +56,17 @@ export const usePasteWorker = () => {
       const { successful, failed } = JSON.parse(e.data) as PasteWorkerReturnData
 
       // construct http error based on the parsed error data
-      const failedWithErrors = failed.map(({ resourceName, incomplete, ...errorData }) => {
-        return { resourceName, incomplete, error: createHttpError(errorData) }
-      })
+      const failedWithErrors = failed.map(
+        ({ resourceName, originalName, isFolder, incomplete, ...errorData }) => {
+          return {
+            resourceName,
+            originalName,
+            isFolder,
+            incomplete,
+            error: createHttpError(errorData)
+          }
+        }
+      )
 
       callback({ successful, failed: failedWithErrors })
     }

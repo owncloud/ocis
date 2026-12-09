@@ -3,6 +3,8 @@ import defaultTheme from '../../../themes/owncloud/theme.json'
 import merge from 'lodash-es/merge'
 import { ThemingConfig, WebThemeConfig } from '@ownclouders/web-pkg'
 import { mock } from 'vitest-mock-extended'
+import { existsSync } from 'fs'
+import { resolve } from 'path'
 
 vi.mock('@ownclouders/web-pkg', async (importOriginal) => {
   const actual = await importOriginal<any>()
@@ -16,6 +18,8 @@ vi.mock('@ownclouders/web-pkg', async (importOriginal) => {
 })
 
 vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+const shareRoles = defaultTheme.common.shareRoles as Record<string, { iconName: string }>
 
 const defaultOwnCloudTheme = {
   defaults: {
@@ -34,6 +38,28 @@ describe('theme loading and error reporting', () => {
   it('the default web theme should be valid', () => {
     const { success } = WebThemeConfig.safeParse(defaultOwnCloudTheme)
     expect(success).toBeTruthy()
+  })
+
+  it('maps the "can edit with versions" roles to the pencil-plus icon and "can edit" to the plain pencil', () => {
+    const editWithVersionsRoleIds = [
+      '8f4701d9-c68f-4109-a482-88e22ee32805',
+      '0911d62b-1e3f-4778-8b1b-903b7e4e8476',
+      'b173329d-cf2e-42f0-a595-ee410645d840'
+    ]
+
+    editWithVersionsRoleIds.forEach((roleId) => {
+      expect(shareRoles[roleId].iconName).toBe('pencil-plus')
+    })
+
+    expect(shareRoles['a5f73816-4d4b-452d-8973-3b61c3d0bed4'].iconName).toBe('pencil')
+  })
+
+  it('has a matching fill icon asset for every share role icon in the default theme', () => {
+    const iconsDir = resolve(__dirname, '../../../../design-system/src/assets/icons')
+
+    Object.values(shareRoles).forEach(({ iconName }) => {
+      expect(existsSync(resolve(iconsDir, `${iconName}-fill.svg`))).toBe(true)
+    })
   })
 
   it('every theme carries a tag colour list of the same length', () => {
