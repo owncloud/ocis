@@ -8,7 +8,8 @@ nginx, for which it writes a ready-to-use configuration. Users choose between
 the stable channel (newest tested release, updates stay on the same major
 version) and latest (the daily development build, with Docker), and where on
 the computer their files are stored. It checks the computer before starting
-and prints the address and the generated admin password.
+and prints the address and the admin password, which users can choose or
+leave to the installer to generate.
 
 Optional features: office editing with Collabora Online or OnlyOffice,
 full-text search, antivirus, the vault with multi-factor login through

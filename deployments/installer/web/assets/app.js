@@ -320,6 +320,13 @@ async function init() {
   form.addEventListener('input', invalidateCheck)
   $('#btn-check').addEventListener('click', runCheck)
   document.querySelectorAll('a.more').forEach((a) => a.addEventListener('click', () => {
+    // a link inside a label does not select its option, and the help is
+    // hidden until that option is selected
+    const input = a.closest('label')?.querySelector('input')
+    if (input && !input.checked) {
+      input.checked = true
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    }
     const d = document.querySelector(a.getAttribute('href'))
     if (d) d.open = true
   }))

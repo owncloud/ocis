@@ -423,23 +423,32 @@ func (w *WebWizard) Serve(ctx context.Context, addr string, out io.Writer, openB
 	port := ln.Addr().(*net.TCPAddr).Port
 	fmt.Fprintln(out, "\nOpen the setup page in your browser:")
 	host, _, _ := net.SplitHostPort(addr)
-	onNetwork := host == "" || host == "0.0.0.0" || host == "::"
-	if onNetwork {
-		if ip := defaultLocalAddress(); net.ParseIP(ip) != nil {
-			fmt.Fprintf(out, "  http://%s/?token=%s\n", net.JoinHostPort(ip, strconv.Itoa(port)), w.token)
+	ip := net.ParseIP(host)
+	onNetwork := host == "" || (ip != nil && ip.IsUnspecified())
+	loopback := host == "localhost" || (ip != nil && ip.IsLoopback())
+	open := fmt.Sprintf("http://localhost:%d/?token=%s", port, w.token)
+	switch {
+	case onNetwork:
+		if lip := defaultLocalAddress(); net.ParseIP(lip) != nil {
+			fmt.Fprintf(out, "  http://%s/?token=%s\n", net.JoinHostPort(lip, strconv.Itoa(port)), w.token)
 		}
+	case !loopback:
+		// only that address answers, localhost does not
+		open = fmt.Sprintf("http://%s/?token=%s", net.JoinHostPort(host, strconv.Itoa(port)), w.token)
+		fmt.Fprintf(out, "  %s\n", open)
 	}
-	fmt.Fprintf(out, "  http://localhost:%d/?token=%s   (on this computer, or through an SSH tunnel:\n", port, w.token)
-	fmt.Fprintf(out, "   ssh -L %d:localhost:%d <user>@<this-server>)\n", port, port)
-	if onNetwork {
+	if onNetwork || loopback {
+		fmt.Fprintf(out, "  http://localhost:%d/?token=%s   (on this computer, or through an SSH tunnel:\n", port, w.token)
+		fmt.Fprintf(out, "   ssh -L %d:localhost:%d <user>@<this-server>)\n", port, port)
+	}
+	if !loopback {
 		fmt.Fprintln(out, "The page uses plain HTTP, so passwords are only shown on a local or tunnelled connection.")
 	} else {
 		fmt.Fprintf(out, "The page only answers on this computer. To open it from another computer on your network\ninstead of a tunnel, start with --ui-addr :%d (plain HTTP, anyone on the network could read the link).\n", port)
 	}
 	fmt.Fprintln(out, "Press Ctrl+C to stop.")
 	if openBrowser {
-		local := fmt.Sprintf("http://localhost:%d/?token=%s", port, w.token)
-		if err := launchBrowser(local); err == nil {
+		if err := launchBrowser(open); err == nil {
 			fmt.Fprintln(out, "Opening the setup page in your browser...")
 		}
 	}

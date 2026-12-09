@@ -86,11 +86,15 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 		return nil, err
 	}
 	prev := inst.Settings
+	// "first" means oCIS never started successfully, so a failed first
+	// attempt still shows the generated password on the next run
+	done, _ := inst.Env.Get(setupCompleteKey)
+	first := done != "true"
 	var notes []string
-	if inst.Existing && prev.Keycloak && s.Keycloak && prev.hostPort(prev.HTTPSPort) != s.hostPort(s.HTTPSPort) {
+	if !first && prev.Keycloak && s.Keycloak && prev.hostPort(prev.HTTPSPort) != s.hostPort(s.HTTPSPort) {
 		notes = append(notes, "Keycloak keeps the old address in its login settings. Update the redirect URIs of the 'web' client in the Keycloak admin console ("+s.KeycloakURL()+"/admin).")
 	}
-	if inst.Existing && !sameDataDir(inst.Dir, &prev, &s) {
+	if !first && !sameDataDir(inst.Dir, &prev, &s) {
 		notes = append(notes, "The data folder changed. Existing files stay in "+resolveDataDir(inst.Dir, &prev)+" - move them to the new folder while oCIS is stopped.")
 	}
 	// keep the secrets of an existing installation, generate missing ones
@@ -113,10 +117,6 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 			detectWebServerCert(ctx, &s, log)
 		}
 	}
-	// "first" means oCIS never started successfully, so a failed first
-	// attempt still shows the generated password on the next run
-	done, _ := inst.Env.Get(setupCompleteKey)
-	first := done != "true"
 
 	if err := os.MkdirAll(inst.Dir, 0o700); err != nil {
 		return nil, err
@@ -124,6 +124,18 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 	if s.Runtime != RuntimeBinary || runtime.GOOS != "linux" {
 		_ = os.Chmod(inst.Dir, 0o700) // .env and the realm contain secrets
 	} // else the running oCIS service user needs to enter it (root:ocis 0750)
+	// check before writing anything: a failed check must leave the running
+	// installation and its .env as they are
+	if opt.Start {
+		log("Checking this computer")
+		checks := RunChecks(ctx, inst.Dir, &s)
+		for _, c := range checks {
+			log("  [%s] %s: %s", c.Status, c.Name, c.Message)
+		}
+		if HasFailures(checks) && !opt.SkipChecks {
+			return nil, errors.New("some checks failed - fix the problems above and run the installer again")
+		}
+	}
 	log("Writing configuration to %s", inst.Dir)
 	before, err := os.ReadFile(filepath.Join(inst.Dir, nginxFile))
 	inst.nginxBefore, inst.hadNginx = before, err == nil
@@ -163,14 +175,6 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 		return res, nil
 	}
 
-	log("Checking this computer")
-	checks := RunChecks(ctx, inst.Dir, &s)
-	for _, c := range checks {
-		log("  [%s] %s: %s", c.Status, c.Name, c.Message)
-	}
-	if HasFailures(checks) && !opt.SkipChecks {
-		return res, errors.New("some checks failed - fix the problems above and run the installer again")
-	}
 	// Two oCIS on the same data folder would damage it. Only now, when the
 	// new runtime is about to start, so failed checks or --no-start leave
 	// the old one running.
@@ -483,9 +487,9 @@ func installedVersion(e *EnvFile) string {
 // GitHub only when needed: on the first installation, on update, when the
 // channel changed, or when no exact version is set yet.
 func (inst *Installation) resolveVersion(ctx context.Context, s *Settings, prev Settings, log Logger, update bool) error {
-	current := s.OcisTag
+	current, stale := s.OcisTag, prev.OcisTag
 	if s.Runtime == RuntimeBinary {
-		current = s.OcisVersion
+		current, stale = s.OcisVersion, prev.OcisVersion
 	}
 	if s.Runtime == RuntimeDocker && s.OcisImage != stableImage && s.OcisImage != rollingImage {
 		return nil // a custom image is managed by hand
@@ -503,7 +507,19 @@ func (inst *Installation) resolveVersion(ctx context.Context, s *Settings, prev 
 		s.OcisImage, current = stableImage, ""
 	}
 	cv, exact := parseVersion(current)
-	if iv, ok := parseVersion(installed); exact && ok && cv.less(iv) {
+	iv, ok := parseVersion(installed)
+	if inst.Existing && prev.Runtime != s.Runtime && current == stale && exact && ok && cv.less(iv) {
+		// this runtime's version is from before the other runtime was
+		// updated: continue with the version that runs now
+		log("oCIS version: %s (as installed)", installed)
+		current, cv = installed, iv
+		if s.Runtime == RuntimeBinary {
+			s.OcisVersion = current
+		} else {
+			s.OcisTag = current
+		}
+	}
+	if exact && ok && cv.less(iv) {
 		return fmt.Errorf("oCIS %s is older than the installed %s - oCIS cannot go back to an older version", current, installed)
 	}
 	if !update && exact && inst.Existing && prev.Channel == s.Channel {

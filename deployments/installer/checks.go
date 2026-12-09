@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"net"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -120,15 +123,14 @@ func binaryChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
 		res = append(res, CheckResult{Name: "System", Status: CheckOK, Message: fmt.Sprintf("oCIS and Traefik for %s/%s will be downloaded from GitHub", runtime.GOOS, runtime.GOARCH)})
 	}
 	// our own Traefik holds the ports when the installation is running
-	ours := false
-	if data, err := os.ReadFile(filepath.Join(dir, ".env")); err == nil {
+	// oCIS may be down (that is often why apply runs again) while our own
+	// service still holds the ports; or Docker does, while switching
+	ours := servicesRunning(ctx, dir, s) || containersRunning(ctx, dir, s)
+	if data, err := os.ReadFile(filepath.Join(dir, ".env")); err == nil && !ours {
 		if v := installedVersion(ParseEnv(data)); v != "" {
 			client, url := ocisStatusURL(s)
 			status, _, err := probe(ctx, client, url)
 			ours = err == nil && status == 200
-			// oCIS may be down (that is often why apply runs again) while
-			// our own service still holds the ports
-			ours = ours || servicesRunning(ctx, dir, s) || containersRunning(ctx, dir, s) // or Docker, while switching
 		}
 	}
 	res = append(res, commonChecks(ctx, dir, s, ours)...)
@@ -142,6 +144,68 @@ func binaryChecks(ctx context.Context, dir string, s *Settings) []CheckResult {
 	return res
 }
 
+// heldPorts lists the ports of the installation in dir as it is now. The
+// checks run before the new settings are written, so .env is still the one
+// the running installation uses.
+func heldPorts(dir string) map[int]bool {
+	held := map[int]bool{}
+	data, err := os.ReadFile(filepath.Join(dir, ".env"))
+	if err != nil {
+		return held
+	}
+	prev, err := LoadSettings(ParseEnv(data))
+	if err != nil {
+		return held
+	}
+	for _, p := range append(prev.publishedPorts(), prev.localPorts()...) {
+		held[p.port] = true
+	}
+	return held
+}
+
+// checkProjectName finds another installation whose folder has the same
+// name: the containers, services and agents are named after the folder, so
+// the two would replace each other's.
+func checkProjectName(ctx context.Context, dir string) *CheckResult {
+	name := ProjectName(dir)
+	fail := func(where string) *CheckResult {
+		return &CheckResult{Name: "Installation name", Status: CheckFail, Message: fmt.Sprintf(
+			"another installation%s also uses the name '%s' (from the folder name) - install into a folder with another name, for example --dir %s2", where, name, dir)}
+	}
+	if _, _, err := dockerVersions(ctx); err == nil {
+		if out, err := dockerOutput(ctx, "", "compose", "ls", "--all", "--format", "json"); err == nil {
+			var projects []struct{ Name, ConfigFiles string }
+			if json.Unmarshal([]byte(out), &projects) == nil {
+				own := filepath.Join(dir, "docker-compose.yml")
+				for _, p := range projects {
+					if p.Name == name && !strings.Contains(p.ConfigFiles, own) {
+						return fail(" in " + filepath.Dir(strings.SplitN(p.ConfigFiles, ",", 2)[0]))
+					}
+				}
+			}
+		}
+	}
+	var file string
+	switch m := mustServiceManager(dir).(type) {
+	case *systemdManager:
+		file = filepath.Join("/etc/systemd/system", m.unit("ocis"))
+	case *launchdManager:
+		file = m.plist("ocis")
+	}
+	if data, err := os.ReadFile(file); err == nil && file != "" {
+		text := string(data)
+		if !strings.Contains(text, "("+unitValue(dir)+")") && !strings.Contains(text, html.EscapeString(dir)+"/") {
+			return fail("")
+		}
+	}
+	return nil
+}
+
+func mustServiceManager(dir string) serviceManager {
+	m, _ := newServiceManager(dir)
+	return m
+}
+
 // commonChecks are the checks for both runtimes.
 func commonChecks(ctx context.Context, dir string, s *Settings, portsOurs bool) []CheckResult {
 	var res []CheckResult
@@ -153,12 +217,13 @@ func commonChecks(ctx context.Context, dir string, s *Settings, portsOurs bool) 
 	if s.External() {
 		ports, listenHost = s.localPorts(), "127.0.0.1"
 	}
+	held := heldPorts(dir)
 	for _, p := range ports {
 		name := fmt.Sprintf("Port %d", p.port)
 		if s.External() {
 			name = fmt.Sprintf("Local port %d (%s)", p.port, p.name)
 		}
-		if portsOurs {
+		if portsOurs && held[p.port] {
 			add(name, CheckOK, "used by this installation")
 			continue
 		}
@@ -189,6 +254,9 @@ func commonChecks(ctx context.Context, dir string, s *Settings, portsOurs bool) 
 	}
 
 	res = append(res, checkDataDir(ctx, dir, s))
+	if c := checkProjectName(ctx, dir); c != nil {
+		res = append(res, *c)
+	}
 
 	ram := featureRAM(s)
 	if total := totalMemoryGB(); total > 0 && total < ram {
@@ -207,11 +275,14 @@ func checkDNS(ctx context.Context, domain string) CheckResult {
 	if err != nil || len(ips) == 0 {
 		return CheckResult{Name: name, Status: CheckFail, Message: "does not point to any server yet. Add a DNS 'A' record for it with your server's public IP address at your domain provider, then try again (changes can take a while to spread)"}
 	}
+	if allLoopback(ips) && hasOwnHostsEntry(domain) {
+		return CheckResult{Name: name, Status: CheckWarn, Message: "points to 127.0.0.1 through the installer's entry in /etc/hosts, so the public DNS record cannot be checked from here - make sure it still points to this server"}
+	}
 	local := localIPs()
 	var found []string
 	for _, ip := range ips {
 		found = append(found, ip.IP.String())
-		if local[ip.IP.String()] {
+		if local[ip.IP.String()] && !ip.IP.IsLoopback() {
 			return CheckResult{Name: name, Status: CheckOK, Message: "points to this server (" + ip.IP.String() + ")"}
 		}
 	}
@@ -221,6 +292,28 @@ func checkDNS(ctx context.Context, domain string) CheckResult {
 		}
 	}
 	return CheckResult{Name: name, Status: CheckWarn, Message: fmt.Sprintf("points to %s. If that is your router's public IP, make sure ports 80 and 443 are forwarded to this computer", strings.Join(found, ", "))}
+}
+
+func allLoopback(ips []net.IPAddr) bool {
+	for _, ip := range ips {
+		if !ip.IP.IsLoopback() {
+			return false
+		}
+	}
+	return len(ips) > 0
+}
+
+func hasOwnHostsEntry(domain string) bool {
+	data, err := os.ReadFile(hostsPath)
+	if err != nil {
+		return false
+	}
+	for _, l := range strings.Split(string(data), "\n") {
+		if strings.Contains(l, hostsMarker) && slices.Contains(strings.Fields(strings.SplitN(l, "#", 2)[0]), domain) {
+			return true
+		}
+	}
+	return false
 }
 
 func localIPs() map[string]bool {

@@ -181,6 +181,17 @@ func TerminalWizard(ctx context.Context, p *Prompter, inst *Installation, s *Set
 		}
 		ask = false
 		printSummary(w, inst, s)
+		if dockerMissing && s.Runtime == RuntimeDocker && runtime.GOOS == "linux" {
+			// the menu promised it: offer the install before the checks fail on it
+			if err := ensureDocker(ctx, p, false); err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				fmt.Fprintf(w, "\n%v\n", err)
+			} else if _, _, err := dockerVersions(ctx); !errors.Is(err, errNoDocker) {
+				dockerMissing = false
+			}
+		}
 		fmt.Fprintln(w, "\nChecking this computer...")
 		checks := RunChecks(ctx, inst.Dir, s)
 		for _, c := range checks {

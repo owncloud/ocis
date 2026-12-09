@@ -19,6 +19,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -197,6 +198,8 @@ type serviceManager interface {
 	restart(ctx context.Context) error
 	remove(ctx context.Context) error
 	status(ctx context.Context, out io.Writer) error
+	stopped(ctx context.Context) error             // stop, and stay stopped after a reboot
+	resumed(ctx context.Context) error             // undo stopped
 	running(ctx context.Context, name string) bool // "ocis" or "traefik"
 	installed() bool                               // any service of this installation
 	logsHint() string
@@ -296,16 +299,25 @@ func (m *systemdManager) start(ctx context.Context) error { return m.systemctl(c
 
 func (m *systemdManager) stop(ctx context.Context) error { return m.systemctl(ctx, "stop") }
 
+// stopped keeps the services off after a reboot too, like stopped containers.
+func (m *systemdManager) stopped(ctx context.Context) error {
+	return m.systemctl(ctx, "disable", "--now")
+}
+
+func (m *systemdManager) resumed(ctx context.Context) error {
+	return m.systemctl(ctx, "enable", "--now")
+}
+
 func (m *systemdManager) restart(ctx context.Context) error { return m.systemctl(ctx, "restart") }
 
 // systemctl runs verb on our units; without units (never started) there is
 // nothing to do, and systemctl would fail with "too few arguments".
-func (m *systemdManager) systemctl(ctx context.Context, verb string) error {
+func (m *systemdManager) systemctl(ctx context.Context, verb ...string) error {
 	units := m.units()
 	if len(units) == 0 {
 		return nil
 	}
-	return runCmd(ctx, "systemctl", append([]string{verb}, units...)...)
+	return runCmd(ctx, "systemctl", append(verb, units...)...)
 }
 
 func (m *systemdManager) remove(ctx context.Context) error {
@@ -415,6 +427,7 @@ func (m *launchdManager) loaded(ctx context.Context, name string) bool {
 
 func (m *launchdManager) start(ctx context.Context) error {
 	for _, n := range m.names() {
+		_ = runCmd(ctx, "launchctl", "enable", m.domain()+"/"+m.label(n)) // undo stop
 		if m.loaded(ctx, n) {
 			continue
 		}
@@ -447,6 +460,21 @@ func (m *launchdManager) stop(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// stopped keeps the agents off at the next login too (RunAtLoad).
+func (m *launchdManager) stopped(ctx context.Context) error {
+	if err := m.stop(ctx); err != nil {
+		return err
+	}
+	for _, n := range m.names() {
+		_ = runCmd(ctx, "launchctl", "disable", m.domain()+"/"+m.label(n))
+	}
+	return nil
+}
+
+func (m *launchdManager) resumed(ctx context.Context) error {
+	return m.start(ctx)
 }
 
 func (m *launchdManager) restart(ctx context.Context) error {
@@ -842,6 +870,9 @@ func isWithin(dir, path string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
+// hostsPath is a variable for the tests.
+var hostsPath = "/etc/hosts"
+
 // ensureHostsEntry makes the cloud's name point to this computer, so oCIS
 // reaches itself through Traefik. This avoids routers that cannot connect a
 // server to its own public address, and names like ocis.localhost that the
@@ -850,7 +881,7 @@ func ensureHostsEntry(domain string, log Logger) error {
 	if net.ParseIP(domain) != nil {
 		return nil
 	}
-	data, err := os.ReadFile("/etc/hosts")
+	data, err := os.ReadFile(hostsPath)
 	if err != nil {
 		return err
 	}
@@ -868,11 +899,11 @@ func ensureHostsEntry(domain string, log Logger) error {
 		text += "\n"
 	}
 	text += fmt.Sprintf("127.0.0.1 %s %s\n", domain, hostsMarker)
-	return os.WriteFile("/etc/hosts", []byte(text), 0o644)
+	return os.WriteFile(hostsPath, []byte(text), 0o644)
 }
 
 func removeHostsEntry() {
-	data, err := os.ReadFile("/etc/hosts")
+	data, err := os.ReadFile(hostsPath)
 	if err != nil {
 		return
 	}
@@ -882,7 +913,7 @@ func removeHostsEntry() {
 			kept = append(kept, l)
 		}
 	}
-	_ = os.WriteFile("/etc/hosts", []byte(strings.Join(kept, "\n")), 0o644)
+	_ = os.WriteFile(hostsPath, []byte(strings.Join(kept, "\n")), 0o644)
 }
 
 // ---------------------------------------------------------------------
@@ -969,6 +1000,36 @@ func (inst *Installation) applyBinary(ctx context.Context, s *Settings, log Logg
 // ---------------------------------------------------------------------
 // stop, start and uninstall for both runtimes
 
+// dockerPresent reports whether this folder has Docker containers.
+func (inst *Installation) dockerPresent(ctx context.Context) bool {
+	if !fileExists(filepath.Join(inst.Dir, "docker-compose.yml")) {
+		return false
+	}
+	if _, _, err := dockerVersions(ctx); err != nil {
+		return false // not installed or not running: no container of ours can run either
+	}
+	out, err := dockerOutput(ctx, inst.Dir, "compose", "ps", "--all", "--quiet")
+	return err != nil || strings.TrimSpace(out) != ""
+}
+
+// binaryPresent reports whether this folder has services without Docker.
+func (inst *Installation) binaryPresent() bool {
+	mgr, err := newServiceManager(inst.Dir)
+	return err == nil && mgr.installed()
+}
+
+// presentRuntimes lists the runtimes with containers or services in this
+// folder, starting with the configured one. After a switch that has not
+// started yet, .env names the new runtime while the old one still runs.
+func (inst *Installation) presentRuntimes(ctx context.Context) []string {
+	rts := []string{inst.Settings.Runtime}
+	other := otherRuntime(inst.Settings.Runtime)
+	if (other == RuntimeDocker && inst.dockerPresent(ctx)) || (other == RuntimeBinary && inst.binaryPresent()) {
+		rts = append(rts, other)
+	}
+	return rts
+}
+
 // removeOtherRuntime removes what the other runtime has installed in this
 // folder (Docker containers, or the services without Docker), so it does not
 // run next to the one that starts now. It looks at what is installed, not at
@@ -976,11 +1037,25 @@ func (inst *Installation) applyBinary(ctx context.Context, s *Settings, log Logg
 // the new runtime. Files and data stay.
 func (inst *Installation) removeOtherRuntime(ctx context.Context, s *Settings, log Logger) error {
 	if s.Runtime == RuntimeDocker {
-		mgr, err := newServiceManager(inst.Dir)
-		if err != nil || !mgr.installed() {
-			return nil // no services without Docker on this platform, or none installed
+		if !inst.binaryPresent() {
+			return nil
 		}
 		log("Removing the background services of the installation without Docker")
+		return inst.removeRuntime(ctx, RuntimeBinary, log, false)
+	}
+	if !inst.dockerPresent(ctx) {
+		return nil
+	}
+	log("Removing the containers of the installation with Docker")
+	return inst.removeRuntime(ctx, RuntimeDocker, log, false)
+}
+
+func (inst *Installation) removeRuntime(ctx context.Context, r string, log Logger, deleteData bool) error {
+	if r == RuntimeBinary {
+		mgr, err := newServiceManager(inst.Dir)
+		if err != nil {
+			return err
+		}
 		if err := mgr.remove(ctx); err != nil {
 			return err
 		}
@@ -989,17 +1064,11 @@ func (inst *Installation) removeOtherRuntime(ctx context.Context, s *Settings, l
 		}
 		return nil
 	}
-	if !fileExists(filepath.Join(inst.Dir, "docker-compose.yml")) {
-		return nil
+	args := []string{"down", "--remove-orphans"}
+	if deleteData {
+		args = append(args, "--volumes")
 	}
-	if _, _, err := dockerVersions(ctx); err != nil {
-		return nil // not installed or not running: no container of ours can run either
-	}
-	if out, err := dockerOutput(ctx, inst.Dir, "compose", "ps", "--all", "--quiet"); err == nil && strings.TrimSpace(out) == "" {
-		return nil // no containers
-	}
-	log("Removing the containers of the installation with Docker")
-	return compose(ctx, inst.Dir, log, "down", "--remove-orphans")
+	return compose(ctx, inst.Dir, log, args...)
 }
 
 func otherRuntime(r string) string {
@@ -1016,18 +1085,27 @@ func runtimeName(r string) string {
 	return "with Docker"
 }
 
-// Stop stops oCIS and everything around it.
+// Stop stops oCIS and everything around it, with every runtime that has
+// something in this folder. It stays stopped after a reboot.
 func (inst *Installation) Stop(ctx context.Context, log Logger) error {
-	if inst.Settings.Runtime == RuntimeBinary {
-		mgr, err := newServiceManager(inst.Dir)
-		if err != nil {
+	for _, r := range inst.presentRuntimes(ctx) {
+		if r == RuntimeBinary {
+			mgr, err := newServiceManager(inst.Dir)
+			if err != nil {
+				return err
+			}
+			log("Stopping oCIS")
+			if err := mgr.stopped(ctx); err != nil {
+				return err
+			}
+			continue
+		}
+		log("Stopping the containers")
+		if err := compose(ctx, inst.Dir, log, "stop"); err != nil {
 			return err
 		}
-		log("Stopping oCIS")
-		return mgr.stop(ctx)
 	}
-	log("Stopping the containers")
-	return compose(ctx, inst.Dir, log, "stop")
+	return nil
 }
 
 // Start starts a stopped installation again.
@@ -1039,7 +1117,7 @@ func (inst *Installation) Start(ctx context.Context, log Logger) error {
 			return err
 		}
 		log("Starting oCIS")
-		if err := mgr.start(ctx); err != nil {
+		if err := mgr.resumed(ctx); err != nil {
 			return err
 		}
 	} else {
@@ -1051,27 +1129,17 @@ func (inst *Installation) Start(ctx context.Context, log Logger) error {
 	return WaitReady(ctx, &s, log, 10*time.Minute)
 }
 
-// Uninstall removes the services or containers; files only with deleteData.
+// Uninstall removes the services or containers of every runtime that has
+// something in this folder; files only with deleteData.
 func (inst *Installation) Uninstall(ctx context.Context, log Logger, deleteData bool) error {
-	if inst.Settings.Runtime == RuntimeBinary {
-		mgr, err := newServiceManager(inst.Dir)
-		if err != nil {
-			return err
+	rts := inst.presentRuntimes(ctx)
+	for _, r := range rts {
+		if r == RuntimeBinary {
+			log("Removing the background services")
+		} else {
+			log("Removing the containers")
 		}
-		log("Removing the background services")
-		if err := mgr.remove(ctx); err != nil {
-			return err
-		}
-		if runtime.GOOS == "linux" {
-			removeHostsEntry()
-		}
-	} else {
-		args := []string{"down", "--remove-orphans"}
-		if deleteData {
-			args = append(args, "--volumes")
-		}
-		log("Removing the containers")
-		if err := compose(ctx, inst.Dir, log, args...); err != nil {
+		if err := inst.removeRuntime(ctx, r, log, deleteData); err != nil {
 			return err
 		}
 	}
@@ -1084,7 +1152,7 @@ func (inst *Installation) Uninstall(ctx context.Context, log Logger, deleteData 
 		// a folder the user chose, maybe a whole drive: not ours to delete
 		log("Not deleted: your files in %s are outside the installation folder. Delete them by hand if you no longer need them.", data)
 	}
-	if err := os.RemoveAll(inst.Dir); err != nil && inst.Settings.Runtime == RuntimeDocker {
+	if err := os.RemoveAll(inst.Dir); err != nil && slices.Contains(rts, RuntimeDocker) {
 		// files written by the containers may belong to another user
 		out, derr := dockerOutput(ctx, "", "run", "--rm", "-v", inst.Dir+":/target", "alpine:3", "sh", "-c", "rm -rf /target/* /target/.[!.]*")
 		if derr != nil {
