@@ -459,6 +459,33 @@ describe('upload events', () => {
     expect(wrapper.vm.filesInProgressCount).toBe(0)
     expect(wrapper.find(selectors.error).text()).toBe('1 of 2 items failed')
   })
+
+  it('returns the count to zero after retrying a failed folder', async () => {
+    const { wrapper, emit, mocks } = getShallowWrapper()
+    const folder = {
+      name: 'RetryFolder',
+      isFolder: true,
+      type: 'folder',
+      meta: { uploadId: 'folder-retry', isFolder: true, currentFolder: '/', relativeFolder: '' }
+    } as unknown as OcUppyFile
+
+    emit('uploadStarted')
+    emit('addedForUpload', [folder])
+    emit('uploadError', { file: folder, error: new HttpError('', undefined, 500) })
+    emit('uploadCompleted', { successful: [], failed: [folder] })
+    await nextTick()
+
+    wrapper.vm.retryUploads()
+    expect(mocks.$uppyService.retryAllUploads).toHaveBeenCalled()
+    expect(wrapper.vm.filesInProgressCount).toBe(0)
+
+    emit('uploadSuccess', folder)
+    emit('uploadCompleted', { successful: [folder], failed: [] })
+    await nextTick()
+
+    expect(wrapper.vm.filesInProgressCount).toBe(0)
+    expect(wrapper.find('#close-upload-bar-btn').exists()).toBe(true)
+  })
 })
 
 type EmitFn = (topic: string, data?: unknown) => void

@@ -537,7 +537,10 @@ const toggleInfo = () => {
 }
 
 const retryUploads = () => {
-  filesInProgressCount.value += Object.keys(unref(errors)).length
+  // folders never decrement filesInProgressCount, so only count failed files here
+  filesInProgressCount.value += Object.keys(unref(errors)).filter(
+    (id) => !unref(uploads)[id]?.meta.isFolder
+  ).length
   runningUploads.value += 1
 
   for (const fileID of Object.keys(unref(errors))) {
