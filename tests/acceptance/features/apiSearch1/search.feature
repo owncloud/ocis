@@ -354,7 +354,6 @@ Feature: Search
       | new              |
       | spaces           |
 
-
   @env-config @issue-13621
   Scenario Outline: search results contain private link
     Given the config "OCIS_URL" has been set to "https://localhost:9200" for "settings" service
