@@ -474,6 +474,37 @@ func TestBrandedNoExternalResources(t *testing.T) {
 	}
 }
 
+// TestBrandedLayoutRobustness pins two choices checked against a live Mailpit
+// render at desktop and phone width. The card must be fluid (width:100%) with
+// max-width as the cap: a fixed width:600px does not shrink on phones and cuts
+// the mail off at the right edge. overflow-wrap is supported by few clients,
+// so the older word-wrap alias must accompany it. Outlook desktop ignores
+// max-width and may stretch the card; that is accepted and listed in the docs.
+func TestBrandedLayoutRobustness(t *testing.T) {
+	body := string(readBranded(t, "templates/html/email.html.tmpl"))
+
+	t.Run("card is fluid with a max-width cap", func(t *testing.T) {
+		if !strings.Contains(body, `width="600"`) || !strings.Contains(body, "width:100%;max-width:600px") {
+			t.Error(`card table needs width="600" and style width:100%;max-width:600px`)
+		}
+		if regexp.MustCompile(`(^|[^-])width:600px`).MatchString(body) {
+			t.Error("a fixed width:600px overflows on phones")
+		}
+	})
+
+	t.Run("every text cell breaks long words with the widely supported alias", func(t *testing.T) {
+		for _, field := range []string{"{{ .Greeting }}", "{{ .MessageBody }}", "{{ .CallToAction }}"} {
+			cell := regexp.MustCompile(`<td[^>]*>` + regexp.QuoteMeta(field)).FindString(body)
+			if cell == "" {
+				t.Fatalf("no cell found for %s", field)
+			}
+			if !strings.Contains(cell, "word-wrap:break-word") || !strings.Contains(cell, "overflow-wrap:anywhere") {
+				t.Errorf("cell for %s lacks word-wrap:break-word and overflow-wrap:anywhere", field)
+			}
+		}
+	})
+}
+
 func TestBrandedNothingHidden(t *testing.T) {
 	body := string(readBranded(t, "templates/html/email.html.tmpl"))
 	if m := hiddenTricks.FindString(body); m != "" {
