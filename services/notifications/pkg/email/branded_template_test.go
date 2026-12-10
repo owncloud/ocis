@@ -474,12 +474,20 @@ func TestBrandedNoExternalResources(t *testing.T) {
 	}
 }
 
-// TestBrandedLayoutRobustness pins two choices checked against a live Mailpit
-// render at desktop and phone width. The card must be fluid (width:100%) with
-// max-width as the cap: a fixed width:600px does not shrink on phones and cuts
-// the mail off at the right edge. overflow-wrap is supported by few clients,
-// so the older word-wrap alias must accompany it. Outlook desktop ignores
-// max-width and may stretch the card; that is accepted and listed in the docs.
+// TestBrandedLayoutRobustness pins layout choices that were checked against a
+// live Mailpit render at desktop and phone width and against Mailpit's
+// caniemail based HTML check.
+//
+//   - The card is fluid (width:100%) with max-width as the cap: a fixed
+//     width:600px does not shrink on phones and cuts the mail off.
+//   - Long unbroken names must wrap. word-wrap and word-break are inherited,
+//     so they are declared once on the card table; overflow-wrap is left out
+//     because only a small minority of clients support it and the pair above
+//     wraps identically. Fewer declarations of weakly supported properties
+//     also score better in Mailpit's check (95% instead of 90%).
+//
+// Outlook desktop ignores max-width and may stretch the card; that is accepted
+// and listed in the docs.
 func TestBrandedLayoutRobustness(t *testing.T) {
 	body := string(readBranded(t, "templates/html/email.html.tmpl"))
 
@@ -492,15 +500,19 @@ func TestBrandedLayoutRobustness(t *testing.T) {
 		}
 	})
 
-	t.Run("every text cell breaks long words with the widely supported alias", func(t *testing.T) {
-		for _, field := range []string{"{{ .Greeting }}", "{{ .MessageBody }}", "{{ .CallToAction }}"} {
-			cell := regexp.MustCompile(`<td[^>]*>` + regexp.QuoteMeta(field)).FindString(body)
-			if cell == "" {
-				t.Fatalf("no cell found for %s", field)
-			}
-			if !strings.Contains(cell, "word-wrap:break-word") || !strings.Contains(cell, "overflow-wrap:anywhere") {
-				t.Errorf("cell for %s lacks word-wrap:break-word and overflow-wrap:anywhere", field)
-			}
+	t.Run("long words wrap through one inherited declaration on the card table", func(t *testing.T) {
+		card := regexp.MustCompile(`<table[^>]*width="600"[^>]*>`).FindString(body)
+		if card == "" {
+			t.Fatal("card table not found")
+		}
+		if !strings.Contains(card, "word-wrap:break-word") || !strings.Contains(card, "word-break:break-word") {
+			t.Errorf("card table lacks word-wrap:break-word and word-break:break-word: %s", card)
+		}
+		if n := strings.Count(body, "word-break"); n != 1 {
+			t.Errorf("word-break is declared %d times, want once on the card table (it is inherited)", n)
+		}
+		if strings.Contains(body, "overflow-wrap") {
+			t.Error("overflow-wrap is weakly supported and redundant next to word-wrap and word-break")
 		}
 	})
 }
