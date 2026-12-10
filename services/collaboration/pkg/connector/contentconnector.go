@@ -149,15 +149,15 @@ func (c *ContentConnector) GetFile(ctx context.Context, w http.ResponseWriter) e
 		rhttp.Insecure(c.cfg.CS3Api.DataGateway.Insecure),
 	)
 
-	// Prepare the request to download the file
 	// public link downloads have the token in the download endpoint
-	httpReq, err := newHttpRequest(ctx, wopiContext, http.MethodGet, downloadEndpoint, downloadToken, bytes.NewReader([]byte("")))
-	if err != nil {
-		logger.Error().Err(err).Msg("GetFile: Could not create the request to the endpoint")
-		return err
-	}
-
-	httpResp, err := httpClient.Do(httpReq)
+	httpResp, err := retryHTTPWhileTooEarly(ctx, logger, "GetFile", func() (*http.Response, error) {
+		httpReq, err := newHttpRequest(ctx, wopiContext, http.MethodGet, downloadEndpoint, downloadToken, bytes.NewReader([]byte("")))
+		if err != nil {
+			logger.Error().Err(err).Msg("GetFile: Could not create the request to the endpoint")
+			return nil, err
+		}
+		return httpClient.Do(httpReq)
+	})
 	if err != nil {
 		logger.Error().Err(err).Msg("GetFile: Get request to the download endpoint failed")
 		return err
@@ -165,6 +165,10 @@ func (c *ContentConnector) GetFile(ctx context.Context, w http.ResponseWriter) e
 
 	defer httpResp.Body.Close()
 
+	if httpResp.StatusCode == http.StatusTooEarly {
+		logger.Error().Msg("GetFile: the file is still being processed")
+		return NewConnectorError(http.StatusTooEarly, "GetFile: the file is still being processed")
+	}
 	if httpResp.StatusCode != http.StatusOK {
 		logger.Error().
 			Int("HttpCode", httpResp.StatusCode).
