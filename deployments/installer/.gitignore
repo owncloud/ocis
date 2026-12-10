@@ -1,0 +1,4 @@
+# built installer binaries
+/ocis-installer
+/ocis-installer-*
+/dist/
