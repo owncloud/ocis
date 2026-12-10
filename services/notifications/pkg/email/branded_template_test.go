@@ -760,13 +760,24 @@ func TestBrandedComposeOverlay(t *testing.T) {
 		if len(oc.Environment) != 1 {
 			t.Errorf("want exactly one environment variable, got %v", oc.Environment)
 		}
-		if got := oc.Environment["NOTIFICATIONS_EMAIL_TEMPLATE_PATH"]; got != "/etc/ocis/notifications" {
+		if got := oc.Environment["NOTIFICATIONS_EMAIL_TEMPLATE_PATH"]; got != "/etc/ocis-notifications" {
 			t.Errorf("NOTIFICATIONS_EMAIL_TEMPLATE_PATH = %q", got)
 		}
 	})
 
+	t.Run("does not nest the mount inside the /etc/ocis config bind mount", func(t *testing.T) {
+		// Docker can fail to create nested mountpoints inside a freshly created
+		// host directory (see ocis-data-init in ocis.yml), so mount elsewhere.
+		for _, v := range oc.Volumes {
+			target := strings.Split(v, ":")[1]
+			if target == "/etc/ocis" || strings.HasPrefix(target, "/etc/ocis/") {
+				t.Errorf("mount target %q is nested inside /etc/ocis", target)
+			}
+		}
+	})
+
 	t.Run("mounts the template folder read-only", func(t *testing.T) {
-		want := "./config/ocis/notifications:/etc/ocis/notifications:ro"
+		want := "./config/ocis/notifications:/etc/ocis-notifications:ro"
 		if len(oc.Volumes) != 1 || oc.Volumes[0] != want {
 			t.Errorf("volumes = %v, want [%s]", oc.Volumes, want)
 		}

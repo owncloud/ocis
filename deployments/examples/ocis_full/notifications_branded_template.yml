@@ -1,6 +1,6 @@
 services:
   ocis:
     environment:
-      NOTIFICATIONS_EMAIL_TEMPLATE_PATH: /etc/ocis/notifications
+      NOTIFICATIONS_EMAIL_TEMPLATE_PATH: /etc/ocis-notifications
     volumes:
-      - ./config/ocis/notifications:/etc/ocis/notifications:ro
+      - ./config/ocis/notifications:/etc/ocis-notifications:ro

@@ -50,7 +50,7 @@ Consider that embedding images via a CID resource may not be fully supported in 
 
 The [ocis_full example](https://github.com/owncloud/ocis/tree/master/deployments/examples/ocis_full/config/ocis/notifications) ships a custom template set in the ownCloud brand: palette, font stack, inline logo and the tagline "ownCloud - a Kiteworks Company. Open Source. Original. Yours." in the footer. It is an opt-in example, the embedded default templates are unchanged.
 
-To try it with the Mailpit mail catcher of the example, uncomment `MAIL_SERVER=:mailserver.yml` and `BRANDED_EMAIL=:notifications_branded_template.yml` in the `.env` file and restart. The overlay mounts the folder read-only at `/etc/ocis/notifications` and sets `NOTIFICATIONS_EMAIL_TEMPLATE_PATH` to it. For other deployments, copy the folder and point `NOTIFICATIONS_EMAIL_TEMPLATE_PATH` at it.
+To try it with the Mailpit mail catcher of the example, uncomment `MAIL_SERVER=:mailserver.yml` and `BRANDED_EMAIL=:notifications_branded_template.yml` in the `.env` file and restart. The overlay mounts the folder read-only at `/etc/ocis-notifications` and sets `NOTIFICATIONS_EMAIL_TEMPLATE_PATH` to it. For other deployments, copy the folder and point `NOTIFICATIONS_EMAIL_TEMPLATE_PATH` at it.
 
 Design rules of the example:
 
