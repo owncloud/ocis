@@ -23,7 +23,10 @@ BINARY_REF = {
 }
 EULA      = "End-User-License-Agreement-for-ownCloud-Infinite-Scale.pdf"
 LICENSES  = "third-party-licenses.tar.gz"
-PROD_TAGS = ("5.0", "7", "8")
+PROD_TAGS = ("5.0", "7", "8", "9")
+# Repository to audit: the one the workflow runs in, so releases cut in the
+# private repository are found there. Override with --repo.
+REPO      = os.environ.get("GITHUB_REPOSITORY", "owncloud/ocis")
 
 passed = failed = 0
 
@@ -122,7 +125,7 @@ def check_github_release(version):
     if not token:
         fail("GH_TOKEN / GITHUB_TOKEN not set"); return
     try:
-        r = gh_api(f"/repos/owncloud/ocis/releases/tags/v{version}", token)
+        r = gh_api(f"/repos/{REPO}/releases/tags/v{version}", token)
     except urllib.error.HTTPError as e:
         fail(f"release v{version} not found: {e}"); return
 
@@ -157,7 +160,7 @@ def check_docker(version):
 
 
 def resolve_run_id(branch, token):
-    r = gh_api(f"/repos/owncloud/ocis/actions/workflows/release.yml/runs?branch={branch}&per_page=1", token)
+    r = gh_api(f"/repos/{REPO}/actions/workflows/release.yml/runs?branch={branch}&per_page=1", token)
     runs = r.get("workflow_runs", [])
     if not runs:
         sys.exit(f"no runs found for branch '{branch}'")
@@ -171,7 +174,7 @@ def check_run_artifacts(run_id):
     if not token:
         fail("GH_TOKEN / GITHUB_TOKEN not set"); return
     try:
-        r = gh_api(f"/repos/owncloud/ocis/actions/runs/{run_id}/artifacts", token)
+        r = gh_api(f"/repos/{REPO}/actions/runs/{run_id}/artifacts", token)
     except urllib.error.HTTPError as e:
         fail(f"run {run_id}: {e}"); return
 
@@ -199,6 +202,7 @@ def check_git(version):
 
 
 def main():
+    global REPO
     p = argparse.ArgumentParser()
     p.add_argument("--version",        required=False)
     p.add_argument("--run",            metavar="RUN_ID")
@@ -207,7 +211,10 @@ def main():
     p.add_argument("--github-release", action="store_true")
     p.add_argument("--docker",         action="store_true")
     p.add_argument("--git",            action="store_true")
+    p.add_argument("--repo",           metavar="OWNER/NAME", default=REPO)
     args = p.parse_args()
+
+    REPO = args.repo
 
     if not args.run and not args.branch and not args.version:
         p.error("--version is required unless --run or --branch is used")

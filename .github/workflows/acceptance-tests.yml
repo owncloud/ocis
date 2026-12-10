@@ -10,6 +10,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
+# The web build needs more heap than Node's default limit on smaller runners.
+env:
+  NODE_OPTIONS: --max-old-space-size=4096
+
 jobs:
   build-and-test:
     name: build-and-test
@@ -34,8 +38,24 @@ jobs:
           extensions: curl, xml, mbstring, zip, ldap, gd
           tools: composer
 
+      - name: Add swap space
+        run: |
+          # Some runners come without swap, and the parallel pre-checks then
+          # exhaust their memory.
+          if [ -z "$(swapon --show --noheadings)" ]; then
+            sudo fallocate -l 4G /swapfile
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile
+            sudo swapon /swapfile
+          fi
+          free -m
+
       - name: Pre-checks and generate
         run: |
+          # The web build needs most of the runner's memory, so it runs alone
+          # before the parallel tasks.
+          make ci-node-generate
+
           # Phase 1 — I/O + light CPU, no contention between tasks.
           # wa (I/O wait) will spike during npm/pnpm downloads.
           # Expected avg load: ~50-60 % CPU on 2 vCPU.
@@ -44,8 +64,6 @@ jobs:
           (make vendor-bin-codestyle && make vendor-bin-codesniffer && make test-php-style && make check-env-var-annotations) > /tmp/php-style.log   2>&1 & PIDS=($!)
           (npm install -g @gherlint/gherlint@1.1.0 && make test-gherkin-lint)                                                 > /tmp/gherkin.log     2>&1 & PIDS+=($!)
           bash tests/acceptance/check-deleted-suites-in-expected-failure.sh                                                   > /tmp/suites.log      2>&1 & PIDS+=($!)
-          make govulncheck                                                                                                     > /tmp/govulncheck.log 2>&1 & PIDS+=($!)
-          make ci-node-generate                                                                                                > /tmp/node-gen.log    2>&1 & PIDS+=($!)
           make ci-go-generate                                                                                                  > /tmp/go-gen.log      2>&1 & PIDS+=($!)
           make changelog-lint                                                                                                   > /tmp/changelog-lint.log 2>&1 & PIDS+=($!)
 
@@ -67,8 +85,6 @@ jobs:
           echo "=== php-style ==="       && cat /tmp/php-style.log
           echo "=== gherkin ==="          && cat /tmp/gherkin.log
           echo "=== suites ==="           && cat /tmp/suites.log
-          echo "=== govulncheck ==="      && cat /tmp/govulncheck.log
-          echo "=== ci-node-generate ===" && cat /tmp/node-gen.log
           echo "=== ci-go-generate ==="   && cat /tmp/go-gen.log
           echo "=== changelog-lint ===" && cat /tmp/changelog-lint.log
 
@@ -91,8 +107,7 @@ jobs:
           # from the ocis build. Critical path = ocis build (~300 s).
           vmstat 2 > /tmp/vmstat-phase2.log & MONITOR_PID=$!
 
-          make ci-golangci-lint > /tmp/golangci-lint.log 2>&1 & PIDS=($!)
-          make -C ocis build    > /tmp/ocis-build.log    2>&1 & PIDS+=($!)
+          make -C ocis build    > /tmp/ocis-build.log    2>&1 & PIDS=($!)
           make test             > /tmp/unit-tests.log    2>&1 & PIDS+=($!)
 
           FAILED=0
@@ -105,11 +120,32 @@ jobs:
                END { printf "=== phase 2 load (2 vCPU): avg busy %d%% peak %d%% | avg runq %.0f peak %d | avg wa %d%%\n",
                      sum_b/n, pk_b, sum_r/n, pk_r, sum_wa/n }' /tmp/vmstat-phase2.log
 
-          echo "=== golangci-lint ==="&& cat /tmp/golangci-lint.log
           echo "=== ocis build ==="   && cat /tmp/ocis-build.log
           echo "=== unit tests ==="   && cat /tmp/unit-tests.log
 
           exit $FAILED
+
+  go-checks:
+    name: go-checks
+    # Runs apart from build-and-test so it does not compete with the build for
+    # CPU and memory.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Generate
+        run: make ci-go-generate
+
+      - name: Lint
+        run: make ci-golangci-lint
+
+      - name: govulncheck
+        run: make govulncheck
 
   local-api-tests:
     name: ${{ matrix.suite }}
@@ -243,6 +279,16 @@ jobs:
               exit(1);
             }
           '
+
+      - name: Free disk space
+        if: matrix.suite == 'apiCollaboration'
+        run: |
+          # This job builds oCIS and then pulls the Collabora and OnlyOffice
+          # images, which fills the runner's disk. Remove preinstalled
+          # toolchains that this job does not use.
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
 
       - name: Run ${{ matrix.suite }}
         run: BEHAT_SUITES=${{ matrix.suite }} python3 tests/acceptance/run-github.py
@@ -761,7 +807,7 @@ jobs:
           NATS_JWT_DIR: ${{ runner.temp }}/nats-jwt
 
   all-acceptance-tests:
-    needs: [local-api-tests, cli-tests, ldap-pool-tests, core-api-tests, litmus, cs3api, wopi-builtin, wopi-cs3, e2e-tests, external-ldap-tests, external-ldap-distributed-tests, nats-jwt-tests, nats-jwt-startup-check]
+    needs: [build-and-test, go-checks, local-api-tests, cli-tests, ldap-pool-tests, core-api-tests, litmus, cs3api, wopi-builtin, wopi-cs3, e2e-tests, external-ldap-tests, external-ldap-distributed-tests, nats-jwt-tests, nats-jwt-startup-check]
     runs-on: ubuntu-latest
     if: always()
     steps:
