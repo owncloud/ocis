@@ -857,7 +857,8 @@ defineExpose({
   infoExpanded,
   uploads,
   uploadsCancelled,
-  getRemainingTime
+  getRemainingTime,
+  retryUploads
 })
 </script>
 
