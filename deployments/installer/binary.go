@@ -802,12 +802,17 @@ func ensureServiceUser(ctx context.Context, p binaryPaths) error {
 		walk = append(walk, p.data)
 	}
 	for _, d := range walk {
+		// the folder itself last: its owner tells later runs whether the walk
+		// finished, so an interrupted run is repeated instead of skipped
 		if err := filepath.WalkDir(d, func(path string, _ fs.DirEntry, err error) error {
-			if err != nil {
+			if err != nil || path == d {
 				return err
 			}
 			return os.Lchown(path, uid, gid)
 		}); err != nil {
+			return err
+		}
+		if err := os.Lchown(d, uid, gid); err != nil {
 			return err
 		}
 	}
@@ -877,7 +882,7 @@ var hostsPath = "/etc/hosts"
 // reaches itself through Traefik. This avoids routers that cannot connect a
 // server to its own public address, and names like ocis.localhost that the
 // static oCIS binary cannot resolve.
-func ensureHostsEntry(domain string, log Logger) error {
+func ensureHostsEntry(domain, project string, log Logger) error {
 	if net.ParseIP(domain) != nil {
 		return nil
 	}
@@ -898,18 +903,27 @@ func ensureHostsEntry(domain string, log Logger) error {
 	if !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}
-	text += fmt.Sprintf("127.0.0.1 %s %s\n", domain, hostsMarker)
+	text += fmt.Sprintf("127.0.0.1 %s %s\n", domain, hostsMarkerFor(project))
 	return os.WriteFile(hostsPath, []byte(text), 0o644)
 }
 
-func removeHostsEntry() {
+// hostsMarkerFor marks the /etc/hosts line of one installation, so removing
+// it leaves the entries of other installations alone.
+func hostsMarkerFor(project string) string { return hostsMarker + " (" + project + ")" }
+
+func removeHostsEntry(project, domain string) {
 	data, err := os.ReadFile(hostsPath)
 	if err != nil {
 		return
 	}
 	var kept []string
 	for _, l := range strings.Split(string(data), "\n") {
-		if !strings.Contains(l, hostsMarker) {
+		own := strings.Contains(l, hostsMarkerFor(project))
+		// lines from installer versions without a name in the marker: only
+		// the one for this installation's domain
+		legacy := strings.HasSuffix(strings.TrimSpace(l), hostsMarker) &&
+			slices.Contains(strings.Fields(strings.SplitN(l, "#", 2)[0]), domain)
+		if !own && !legacy {
 			kept = append(kept, l)
 		}
 	}
@@ -977,7 +991,7 @@ func (inst *Installation) applyBinary(ctx context.Context, s *Settings, log Logg
 		if err := ensureServiceUser(ctx, p); err != nil {
 			return err
 		}
-		if err := ensureHostsEntry(s.Domain, log); err != nil {
+		if err := ensureHostsEntry(s.Domain, ProjectName(inst.Dir), log); err != nil {
 			return err
 		}
 	}
@@ -1060,7 +1074,7 @@ func (inst *Installation) removeRuntime(ctx context.Context, r string, log Logge
 			return err
 		}
 		if runtime.GOOS == "linux" {
-			removeHostsEntry()
+			removeHostsEntry(ProjectName(inst.Dir), inst.Settings.Domain)
 		}
 		return nil
 	}

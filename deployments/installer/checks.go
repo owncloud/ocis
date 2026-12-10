@@ -178,7 +178,7 @@ func checkProjectName(ctx context.Context, dir string) *CheckResult {
 			if json.Unmarshal([]byte(out), &projects) == nil {
 				own := filepath.Join(dir, "docker-compose.yml")
 				for _, p := range projects {
-					if p.Name == name && !strings.Contains(p.ConfigFiles, own) {
+					if p.Name == name && !composeUsesFile(p.ConfigFiles, own) {
 						return fail(" in " + filepath.Dir(strings.SplitN(p.ConfigFiles, ",", 2)[0]))
 					}
 				}
@@ -194,11 +194,35 @@ func checkProjectName(ctx context.Context, dir string) *CheckResult {
 	}
 	if data, err := os.ReadFile(file); err == nil && file != "" {
 		text := string(data)
-		if !strings.Contains(text, "("+unitValue(dir)+")") && !strings.Contains(text, html.EscapeString(dir)+"/") {
+		// exact matches only: /srv/x/ocis must not count as /x/ocis
+		if !strings.Contains(text, "("+unitValue(dir)+")\n") &&
+			!strings.Contains(text, "<key>WorkingDirectory</key><string>"+html.EscapeString(dir)+"</string>") {
 			return fail("")
 		}
 	}
 	return nil
+}
+
+// composeUsesFile reports whether the comma-separated list of compose files
+// of a project contains exactly file (symlinks resolved, e.g. macOS /tmp).
+func composeUsesFile(configFiles, file string) bool {
+	want := resolvedPath(file)
+	for _, f := range strings.Split(configFiles, ",") {
+		if f = strings.TrimSpace(f); f != "" && resolvedPath(f) == want {
+			return true
+		}
+	}
+	return false
+}
+
+func resolvedPath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	if r, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
+		return filepath.Join(r, filepath.Base(p))
+	}
+	return filepath.Clean(p)
 }
 
 func mustServiceManager(dir string) serviceManager {

@@ -376,6 +376,7 @@ func askAll(p *Prompter, inst *Installation, s *Settings, dockerMissing bool) er
 		fmt.Fprintln(w, "The installer checks your web server's HTTPS certificate itself - you do not need to know\nwhat kind it is. If you have none yet, the nginx steps at the end show how to get one.")
 	} else if access == 0 {
 		s.TLS = TLSLetsEncrypt
+		s.HTTPPort = 80 // Let's Encrypt only checks port 80; an earlier local setup may have moved it
 		def := s.Domain
 		if cur := (&Settings{Domain: def}); cur.IsIP() || !strings.Contains(def, ".") || strings.HasSuffix(def, ".localhost") {
 			def = ""

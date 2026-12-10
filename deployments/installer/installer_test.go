@@ -1316,3 +1316,70 @@ func TestLaunchdState(t *testing.T) {
 		t.Errorf("no state: got %q", got)
 	}
 }
+
+// review: a folder whose path ends with another installation's path must
+// not count as the same installation
+func TestComposeUsesFileComparesWholePaths(t *testing.T) {
+	own := "/x/ocis/docker-compose.yml"
+	for files, want := range map[string]bool{
+		"/srv/x/ocis/docker-compose.yml":                        false,
+		"/x/ocis/docker-compose.yml":                            true,
+		"/other/docker-compose.yml,/x/ocis/docker-compose.yml":  true,
+		"/x/ocis/docker-compose.yml.bak":                        false,
+		"/srv/x/ocis/docker-compose.yml, /y/docker-compose.yml": false,
+	} {
+		if got := composeUsesFile(files, own); got != want {
+			t.Errorf("%q: got %v, want %v", files, got, want)
+		}
+	}
+}
+
+func TestProjectNameCheckLaunchdExactDir(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("launchd only")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	other := filepath.Join(t.TempDir(), "srv", "x", "ocis") // ends with /x/ocis
+	s := DefaultSettings()
+	s.Domain, s.Runtime = "localhost", RuntimeBinary
+	p := pathsFor(other, &s)
+	m := &launchdManager{project: ProjectName(other), logs: p.logs}
+	if err := m.install(context.Background(), binaryServices(&s, p), nil, p); err != nil {
+		t.Fatal(err)
+	}
+	suffix := filepath.Join(strings.TrimSuffix(other, filepath.Join("srv", "x", "ocis")), "x", "ocis")
+	if r := checkProjectName(context.Background(), suffix); r == nil {
+		t.Errorf("%s was taken for the installation in %s", suffix, other)
+	}
+	if r := checkProjectName(context.Background(), other); r != nil {
+		t.Errorf("own installation reported as another: %s", r.Message)
+	}
+}
+
+func TestHostsEntriesPerInstallation(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "hosts")
+	old := hostsPath
+	hostsPath = f
+	defer func() { hostsPath = old }()
+	os.WriteFile(f, []byte("127.0.0.1 localhost\n127.0.0.1 legacy.example # added by ocis-installer\n127.0.0.1 keep-legacy.example # added by ocis-installer\n"), 0o644)
+	quiet := func(string, ...any) {}
+	if err := ensureHostsEntry("a.example", "one", quiet); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureHostsEntry("b.example", "two", quiet); err != nil {
+		t.Fatal(err)
+	}
+	removeHostsEntry("one", "a.example")
+	removeHostsEntry("legacy", "legacy.example") // an old entry without a name
+	b, _ := os.ReadFile(f)
+	got := string(b)
+	for want, present := range map[string]bool{
+		"localhost": true, "b.example": true, "keep-legacy.example": true,
+		"a.example": false, "legacy.example #": false,
+	} {
+		if strings.Contains(got, "127.0.0.1 "+want) != present {
+			t.Errorf("%q present=%v in:\n%s", want, !present, got)
+		}
+	}
+}

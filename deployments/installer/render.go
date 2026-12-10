@@ -45,7 +45,7 @@ func RenderCompose(st *Stack) string {
 		if s.OneShot {
 			b.WriteString("    restart: \"no\"\n")
 		} else {
-			b.WriteString("    restart: always\n")
+			b.WriteString("    restart: unless-stopped\n") // "ocis-installer stop" survives a reboot
 		}
 		writeBlock(&b, "ports", s.Ports)
 		if s.EnvFile != "" {
