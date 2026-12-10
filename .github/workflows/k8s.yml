@@ -155,8 +155,16 @@ jobs:
           echo "127.0.0.1 $TEST_SERVER_DOMAIN clamav email collabora onlyoffice fakeoffice tika $FED_SERVER_DOMAIN keycloak" \
             | sudo tee -a /etc/hosts
 
+      # On failure, dump who holds 80/443 (names any 443 squatter).
       - name: Spin up K3d Cluster
-        run: make -C tests/config/k8s create-cluster
+        run: |
+          if ! make -C tests/config/k8s create-cluster; then
+            echo "=== listeners on 80/443 ==="
+            sudo ss -ltnp | grep -E ':(80|443)\b' || true
+            echo "=== docker ps -a ==="
+            docker ps -a || true
+            exit 1
+          fi
 
       - name: Prepare Helm Charts
         env:
@@ -584,8 +592,16 @@ jobs:
           echo "127.0.0.1 $TEST_SERVER_DOMAIN clamav email collabora onlyoffice fakeoffice tika $FED_SERVER_DOMAIN keycloak" \
             | sudo tee -a /etc/hosts
 
+      # On failure, dump who holds 80/443 (names any 443 squatter).
       - name: Spin up K3d Cluster
-        run: make -C tests/config/k8s create-cluster
+        run: |
+          if ! make -C tests/config/k8s create-cluster; then
+            echo "=== listeners on 80/443 ==="
+            sudo ss -ltnp | grep -E ':(80|443)\b' || true
+            echo "=== docker ps -a ==="
+            docker ps -a || true
+            exit 1
+          fi
 
       - name: Prepare Helm Charts
         env:
