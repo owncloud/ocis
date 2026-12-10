@@ -242,4 +242,82 @@ test.describe('federation management', { tag: '@ocm' }, async () => {
     // And "Brian" logs out
     await ui.userLogsOut({ stepUser: 'Brian' })
   })
+
+  test('user removes a federated connection', async () => {
+    // Given using "LOCAL" server
+    await ui.useServer({ server: 'LOCAL' })
+
+    // And "Admin" creates following user using API
+    //   | id    |
+    //   | Alice |
+    await api.usersHaveBeenCreated({ stepUser: 'Admin', users: ['Alice'] })
+
+    // And "Alice" logs in
+    await ui.userLogsIn({ stepUser: 'Alice' })
+
+    // And "Alice" opens the "open-cloud-mesh" app
+    await ui.userOpensApplication({ stepUser: 'Alice', name: 'open-cloud-mesh' })
+
+    // And "Alice" generates invitation token for the federation share
+    await ui.userGeneratesInvitationTokenForTheFederationShare({ stepUser: 'Alice' })
+
+    // Given using "FEDERATED" server
+    await ui.useServer({ server: 'FEDERATED' })
+
+    // And "Admin" creates following user using API
+    //   | id    |
+    //   | Brian |
+    await api.usersHaveBeenCreated({ stepUser: 'Admin', users: ['Brian'] })
+
+    // And "Brian" logs in
+    await ui.userLogsIn({ stepUser: 'Brian' })
+
+    // And "Brian" opens the "open-cloud-mesh" app
+    await ui.userOpensApplication({ stepUser: 'Brian', name: 'open-cloud-mesh' })
+
+    // And "Brian" accepts federated share invitation by local user "Alice"
+    await ui.userAcceptsFederatedShareInvitationByLocalUser({ stepUser: 'Brian', sharer: 'Alice' })
+
+    // And "Brian" should see the following federated connections:
+    //   | user                     | email              |
+    //   | %user_alice_displayName% | %user_alice_email% |
+    await ui.userShouldSeeTheFederatedConnections({
+      stepUser: 'Brian',
+      federation: [{ user: '%user_alice_displayName%', email: '%user_alice_email%' }]
+    })
+
+    // When "Brian" deletes the federated connection with "%user_alice_displayName%"
+    await ui.userDeletesTheFederatedConnection({
+      stepUser: 'Brian',
+      user: '%user_alice_displayName%'
+    })
+
+    // Then "Brian" should not see the following federated connections:
+    //   | user                     | email              |
+    //   | %user_alice_displayName% | %user_alice_email% |
+    await ui.userShouldNotSeeTheFederatedConnections({
+      stepUser: 'Brian',
+      federation: [{ user: '%user_alice_displayName%', email: '%user_alice_email%' }]
+    })
+
+    // When "Brian" reloads the page
+    await ui.userReloadsPage({ stepUser: 'Brian' })
+
+    // Then "Brian" should still not see the following federated connections (removed on the server):
+    //   | user                     | email              |
+    //   | %user_alice_displayName% | %user_alice_email% |
+    await ui.userShouldNotSeeTheFederatedConnections({
+      stepUser: 'Brian',
+      federation: [{ user: '%user_alice_displayName%', email: '%user_alice_email%' }]
+    })
+
+    // And "Brian" logs out
+    await ui.userLogsOut({ stepUser: 'Brian' })
+
+    // And using "LOCAL" server
+    await ui.useServer({ server: 'LOCAL' })
+
+    // And "Alice" logs out
+    await ui.userLogsOut({ stepUser: 'Alice' })
+  })
 })
