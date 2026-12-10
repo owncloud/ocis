@@ -12,6 +12,8 @@ const invitationInput = '//input[starts-with(@id, "oc-textinput-")]'
 const invitationConnectionRow =
   '//div[@id="sciencemesh-connections"]//td[text()="%s"]/parent::tr/td[text()="%s"]'
 const acceptInvitationButton = 'button:has(span:has-text("Accept invitation"))'
+const connectionDeleteButton =
+  '//div[@id="sciencemesh-connections"]//td[text()="%s"]/parent::tr//button[contains(@class,"delete-connection-btn")]'
 
 export const generateInvitation = async (args: { page: Page; user: string }): Promise<void> => {
   const { page, user } = args
@@ -81,5 +83,29 @@ export const connectionExists = async (args: { page: Page; info }): Promise<bool
   await expect(
     page.locator(util.format(invitationConnectionRow, info.user, info.email))
   ).toBeVisible()
+  return true
+}
+
+export const deleteConnection = async (args: { page: Page; user: string }): Promise<void> => {
+  const { page, user } = args
+  await Promise.all([
+    page.waitForResponse(
+      (resp) =>
+        resp.url().endsWith('delete-accepted-user') &&
+        resp.status() === 200 &&
+        resp.request().method() === 'DELETE' &&
+        // the body must not be wrapped in a "data" key (OCISDEV-1555)
+        'user_id' in (resp.request().postDataJSON() ?? {}) &&
+        'idp' in (resp.request().postDataJSON() ?? {})
+    ),
+    page.locator(util.format(connectionDeleteButton, user)).click()
+  ])
+}
+
+export const connectionNotExists = async (args: { page: Page; info }): Promise<boolean> => {
+  const { page, info } = args
+  await expect(
+    page.locator(util.format(invitationConnectionRow, info.user, info.email))
+  ).toBeHidden()
   return true
 }
