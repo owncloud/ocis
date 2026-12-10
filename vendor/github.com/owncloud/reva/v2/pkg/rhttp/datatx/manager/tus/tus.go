@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"path"
 	"regexp"
+	"strings"
 
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	"github.com/mitchellh/mapstructure"
@@ -41,6 +42,12 @@ import (
 	"github.com/owncloud/reva/v2/pkg/storage"
 	"github.com/owncloud/reva/v2/pkg/storagespace"
 )
+
+// checksumSetter is implemented by upload sessions that can receive a checksum.
+// tusAdapter satisfies this interface via its SetChecksum method.
+type checksumSetter interface {
+	SetChecksum(ctx context.Context, checksum string) error
+}
 
 func init() {
 	registry.Register("tus", New)
@@ -183,6 +190,29 @@ func (m *manager) Handler(fs storage.FS) (http.Handler, error) {
 			defer func() {
 				metrics.UploadsActive.Sub(1)
 			}()
+			// Store Upload-Checksum into the session before tusd processes the chunk.
+			// tusd v2 dropped built-in checksum support; we bridge the gap so that
+			// FinishUpload can verify the checksum once all bytes have arrived.
+			//
+			// Only store for single-chunk uploads (offset == 0 and the chunk covers
+			// the entire file). For multi-chunk TUS uploads each PATCH carries the
+			// checksum of that chunk only, which is NOT the whole-file checksum that
+			// FinishUpload verifies. Storing a per-chunk checksum would cause every
+			// chunked upload to fail with 460 Checksum Mismatch.
+			if cs := r.Header.Get(net.HeaderUploadChecksum); cs != "" && r.ContentLength > 0 {
+				id := path.Base(r.URL.Path)
+				if up, err := coord.GetUpload(r.Context(), id); err == nil {
+					if info, err := up.GetInfo(r.Context()); err == nil &&
+						info.Offset == 0 && r.ContentLength == info.Size {
+						if setter, ok := up.(checksumSetter); ok {
+							parts := strings.SplitN(cs, " ", 2)
+							if len(parts) == 2 {
+								_ = setter.SetChecksum(r.Context(), strings.ToLower(parts[0])+" "+parts[1])
+							}
+						}
+					}
+				}
+			}
 			// set etag, mtime and file id
 			setHeaders(fs, w, r)
 			handler.PatchFile(w, r)
