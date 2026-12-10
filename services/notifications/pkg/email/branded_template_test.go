@@ -790,7 +790,12 @@ func TestBrandedComposeOverlay(t *testing.T) {
 		// Docker can fail to create nested mountpoints inside a freshly created
 		// host directory (see ocis-data-init in ocis.yml), so mount elsewhere.
 		for _, v := range oc.Volumes {
-			target := strings.Split(v, ":")[1]
+			parts := strings.Split(v, ":")
+			if len(parts) < 2 {
+				t.Errorf("volume %q is not a host:container mapping", v)
+				continue
+			}
+			target := parts[1]
 			if target == "/etc/ocis" || strings.HasPrefix(target, "/etc/ocis/") {
 				t.Errorf("mount target %q is nested inside /etc/ocis", target)
 			}
