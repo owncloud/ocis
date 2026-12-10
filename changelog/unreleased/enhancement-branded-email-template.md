@@ -11,4 +11,4 @@ in the example `.env` file, which mounts the template folder read-only and sets
 unchanged. Tests in the notifications service render the shipped files for all
 messages and locales.
 
-https://github.com/owncloud/ocis/tree/master/deployments/examples/ocis_full
+https://github.com/owncloud/ocis/pull/13735
