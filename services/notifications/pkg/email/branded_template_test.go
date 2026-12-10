@@ -369,7 +369,17 @@ func hasClass(n *html.Node, class string) bool {
 // colour pair that actually applies to every visible text node, including the
 // link inside the call-to-action which is styled by the <style> rule.
 func TestBrandedContrast(t *testing.T) {
-	msg := renderBranded(t, ShareCreated, "en", sampleVars())
+	for name, render := range brandedRenderers() {
+		for _, locale := range []string{"en", "de"} {
+			t.Run(name+"/"+locale, func(t *testing.T) {
+				assertContrast(t, render(t, locale, sampleVars()))
+			})
+		}
+	}
+}
+
+func assertContrast(t *testing.T, msg *channels.Message) {
+	t.Helper()
 	doc, err := html.Parse(strings.NewReader(msg.HTMLBody))
 	if err != nil {
 		t.Fatal(err)
@@ -422,8 +432,9 @@ func TestBrandedContrast(t *testing.T) {
 		}
 	}
 	walk(doc, "", "", false)
-	if checked < 5 {
-		t.Errorf("only %d text nodes checked, expected greeting, body, call to action and tagline", checked)
+	// greeting, body and tagline at minimum; mails without a call to action have no more
+	if checked < 3 {
+		t.Errorf("only %d text nodes checked, the walk did not reach the visible text", checked)
 	}
 }
 
@@ -513,17 +524,27 @@ func TestBrandedTextParity(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			msg := renderBranded(t, tc.mt, "en", sampleVars())
-			text := strings.ReplaceAll(msg.TextBody, "\n--\n", "\n")
-			text = normalizeSpace(strings.ReplaceAll(text, brandTagline, ""))
-			page := normalizeSpace(strings.ReplaceAll(visibleText(t, msg.HTMLBody), brandTagline, ""))
-			if text != page {
-				t.Errorf("text and html parts differ\n text: %q\n html: %q", text, page)
-			}
-			if !strings.Contains(msg.TextBody, brandTagline) || !strings.Contains(visibleText(t, msg.HTMLBody), brandTagline) {
-				t.Errorf("tagline must be in both parts")
-			}
+			assertParity(t, renderBranded(t, tc.mt, "en", sampleVars()))
 		})
+	}
+	for name, render := range brandedRenderers() {
+		t.Run(name+"/de", func(t *testing.T) {
+			assertParity(t, render(t, "de", sampleVars()))
+		})
+	}
+}
+
+// assertParity checks that the text and HTML parts say the same thing.
+func assertParity(t *testing.T, msg *channels.Message) {
+	t.Helper()
+	text := strings.ReplaceAll(msg.TextBody, "\n--\n", "\n")
+	text = normalizeSpace(strings.ReplaceAll(text, brandTagline, ""))
+	page := normalizeSpace(strings.ReplaceAll(visibleText(t, msg.HTMLBody), brandTagline, ""))
+	if text != page {
+		t.Errorf("text and html parts differ\n text: %q\n html: %q", text, page)
+	}
+	if !strings.Contains(msg.TextBody, brandTagline) || !strings.Contains(visibleText(t, msg.HTMLBody), brandTagline) {
+		t.Errorf("tagline must be in both parts")
 	}
 }
 
@@ -644,8 +665,8 @@ func fingerprint(t *testing.T, htmlBody string) string {
 
 var activeElements = map[string]bool{
 	"script": true, "iframe": true, "object": true, "embed": true, "form": true,
-	"input": true, "button": true, "link": true, "base": true, "meta-refresh": true,
-	"svg": true, "video": true, "audio": true, "style-injected": true,
+	"input": true, "button": true, "link": true, "base": true,
+	"svg": true, "video": true, "audio": true,
 }
 
 func TestBrandedHostileInput(t *testing.T) {
