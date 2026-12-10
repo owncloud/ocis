@@ -9,25 +9,21 @@ import (
 	group "github.com/cs3org/go-cs3apis/cs3/identity/group/v1beta1"
 	user "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
 	rpc "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
-	collaboration "github.com/cs3org/go-cs3apis/cs3/sharing/collaboration/v1beta1"
 	"github.com/owncloud/reva/v2/pkg/autoprop"
 	"github.com/owncloud/reva/v2/pkg/events"
 	"github.com/owncloud/reva/v2/pkg/events/stream"
 	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
 	"github.com/owncloud/reva/v2/pkg/utils"
 	"github.com/rs/zerolog"
-	"go-micro.dev/v4/metadata"
-	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
+	"github.com/owncloud/ocis/v2/ocis-pkg/autoaccept"
 	"github.com/owncloud/ocis/v2/ocis-pkg/generators"
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
-	"github.com/owncloud/ocis/v2/ocis-pkg/middleware"
 	"github.com/owncloud/ocis/v2/ocis-pkg/registry"
 	"github.com/owncloud/ocis/v2/ocis-pkg/service/grpc"
 	"github.com/owncloud/ocis/v2/ocis-pkg/tracing"
 	settingssvc "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/settings/v0"
 	"github.com/owncloud/ocis/v2/services/frontend/pkg/config"
-	"github.com/owncloud/ocis/v2/services/settings/pkg/store/defaults"
 )
 
 var _registeredEvents = []events.Unmarshaller{
@@ -158,7 +154,7 @@ func AutoAcceptShares(baseCtx context.Context, ev events.ShareCreated, autoAccep
 			defer wg.Done()
 			for userID := range work {
 
-				if !autoAcceptShares(ctx, userID, autoAcceptDefault, vs) {
+				if !autoaccept.Enabled(ctx, vs, userID, autoAcceptDefault) {
 					continue
 				}
 
@@ -167,7 +163,7 @@ func AutoAcceptShares(baseCtx context.Context, ev events.ShareCreated, autoAccep
 					l.Error().Err(err).Msg("cannot get gateway client")
 					continue
 				}
-				resp, err := gwc.UpdateReceivedShare(ctx, updateShareRequest(ev.ShareID, userID))
+				resp, err := gwc.UpdateReceivedShare(ctx, autoaccept.Request(ev.ShareID, userID))
 				if err != nil {
 					l.Error().Err(err).Msg("error sending grpc request")
 					continue
@@ -211,31 +207,4 @@ func getUserIDs(ctx context.Context, gatewaySelector pool.Selectable[gateway.Gat
 	}
 
 	return res.GetGroup().GetMembers(), nil
-}
-
-func autoAcceptShares(ctx context.Context, uid *user.UserId, defaultValue bool, vs settingssvc.ValueService) bool {
-	granteeCtx := metadata.Set(ctx, middleware.AccountID, uid.GetOpaqueId())
-	if resp, err := vs.GetValueByUniqueIdentifiers(granteeCtx,
-		&settingssvc.GetValueByUniqueIdentifiersRequest{
-			AccountUuid: uid.GetOpaqueId(),
-			SettingId:   defaults.SettingUUIDProfileAutoAcceptShares,
-		},
-	); err == nil {
-		return resp.GetValue().GetValue().GetBoolValue()
-
-	}
-	return defaultValue
-}
-
-func updateShareRequest(shareID *collaboration.ShareId, uid *user.UserId) *collaboration.UpdateReceivedShareRequest {
-	return &collaboration.UpdateReceivedShareRequest{
-		Opaque: utils.AppendJSONToOpaque(nil, "userid", uid),
-		Share: &collaboration.ReceivedShare{
-			Share: &collaboration.Share{
-				Id: shareID,
-			},
-			State: collaboration.ShareState_SHARE_STATE_ACCEPTED,
-		},
-		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"state"}},
-	}
 }
