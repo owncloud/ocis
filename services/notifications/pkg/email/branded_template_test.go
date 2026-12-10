@@ -6,9 +6,17 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
 	"testing"
+
+	"golang.org/x/net/html"
+
+	"github.com/owncloud/ocis/v2/services/notifications/pkg/channels"
 )
 
 const (
@@ -101,4 +109,407 @@ func TestBrandedLogo(t *testing.T) {
 			t.Errorf("img/ must hold exactly %q, has %v", brandedLogoName, names)
 		}
 	})
+}
+
+// brandPalette is the complete set of colours the template may use.
+var brandPalette = map[string]bool{
+	"#041E42": true, // navy
+	"#E56F35": true, // orange
+	"#4E85C8": true, // bright blue
+	"#FFFFFF": true, // white
+	"#55606C": true, // gray
+	"#F4F6F9": true, // light background
+	"#E2E6ED": true, // border
+	"#2E3640": true, // dark label
+}
+
+const brandFontStack = "'Source Sans 3','Source Sans Pro',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+
+func sampleVars() map[string]string {
+	return map[string]string{
+		"ShareSharer":     "Alice Example",
+		"ShareFolder":     "Quarterly Report",
+		"ShareGrantee":    "Bob Example",
+		"ShareLink":       "https://ocis.example.test/f/abc123",
+		"SpaceName":       "Research & Development",
+		"SpaceGrantee":    "Bob Example",
+		"SpaceSharer":     "Alice Example",
+		"ExpiredAt":       "2026-12-10 10:00:00",
+		"ShareSharerMail": "alice@example.test",
+		"ProviderDomain":  "provider.example.test",
+		"Token":           "tok-123",
+		"InitiatorName":   "Alice Example",
+		"DisplayName":     "Bob Example",
+	}
+}
+
+func renderBranded(t *testing.T, mt MessageTemplate, locale string, vars map[string]string) *channels.Message {
+	t.Helper()
+	msg, err := RenderEmailTemplate(mt, locale, "en", brandedDir(t), "", vars)
+	if err != nil {
+		t.Fatalf("render (%s): %v", locale, err)
+	}
+	return msg
+}
+
+func TestBrandedBudgets(t *testing.T) {
+	tests := []struct {
+		file string
+		max  int
+	}{
+		{"templates/html/email.html.tmpl", maxHTMLTemplateBytes},
+		{"templates/text/email.text.tmpl", maxTextTemplateBytes},
+	}
+	for _, tc := range tests {
+		t.Run(tc.file, func(t *testing.T) {
+			if got := len(readBranded(t, tc.file)); got > tc.max {
+				t.Errorf("%s is %d bytes, budget is %d", tc.file, got, tc.max)
+			}
+		})
+	}
+}
+
+var templateField = regexp.MustCompile(`\{\{-?\s*(?:if\s+)?\.(\w+)\s*-?\}\}`)
+
+func TestBrandedStructure(t *testing.T) {
+	htmlTpl := string(readBranded(t, "templates/html/email.html.tmpl"))
+	textTpl := string(readBranded(t, "templates/text/email.text.tmpl"))
+
+	mustContain := []struct{ name, s string }{
+		{"doctype", "<!DOCTYPE html>"},
+		{"charset", `<meta charset="utf-8">`},
+		{"viewport", `name="viewport"`},
+		{"presentation tables", `role="presentation"`},
+		{"greeting", "{{ .Greeting }}"},
+		{"body", "{{ .MessageBody }}"},
+		{"call to action", "{{ .CallToAction }}"},
+		{"logo cid with alt and width", `<img src="` + brandedLogoCID + `" alt="ownCloud - a Kiteworks Company" width="180"`},
+		{"tagline", brandTagline},
+		{"font stack", brandFontStack},
+	}
+	for _, c := range mustContain {
+		t.Run("html has "+c.name, func(t *testing.T) {
+			if !strings.Contains(htmlTpl, c.s) {
+				t.Errorf("html template lacks %q", c.s)
+			}
+		})
+	}
+
+	mustNotContain := []string{"<div", "display:flex", "display:grid", "position:", "float:", "<span", "<footer", "<p>"}
+	for _, s := range mustNotContain {
+		t.Run("html has no "+s, func(t *testing.T) {
+			if strings.Contains(htmlTpl, s) {
+				t.Errorf("html template must be table based, found %q", s)
+			}
+		})
+	}
+
+	t.Run("text has tagline", func(t *testing.T) {
+		if !strings.Contains(textTpl, brandTagline) {
+			t.Errorf("text template lacks tagline")
+		}
+	})
+
+	for name, tpl := range map[string]string{"html": htmlTpl, "text": textTpl} {
+		t.Run(name+" uses only the three documented fields", func(t *testing.T) {
+			allowed := map[string]bool{"Greeting": true, "MessageBody": true, "CallToAction": true}
+			found := map[string]bool{}
+			for _, m := range templateField.FindAllStringSubmatch(tpl, -1) {
+				if !allowed[m[1]] {
+					t.Errorf("%s template uses undocumented field .%s", name, m[1])
+				}
+				found[m[1]] = true
+			}
+			for f := range allowed {
+				if !found[f] {
+					t.Errorf("%s template never uses .%s", name, f)
+				}
+			}
+		})
+	}
+
+	t.Run("html has a single style rule for the call to action", func(t *testing.T) {
+		blocks := regexp.MustCompile(`(?s)<style>(.*?)</style>`).FindAllStringSubmatch(htmlTpl, -1)
+		if len(blocks) != 1 {
+			t.Fatalf("want exactly one <style> block, got %d", len(blocks))
+		}
+		if !regexp.MustCompile(`^\s*\.cta a\s*\{[^{}]*\}\s*$`).MatchString(blocks[0][1]) {
+			t.Errorf("style block must hold exactly the .cta a rule, got %q", blocks[0][1])
+		}
+	})
+}
+
+var (
+	hexColor     = regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b`)
+	namedColor   = regexp.MustCompile(`(?i)\b(black|rgb|rgba|hsl|hsla|red|green|blue|gray|grey|navy|orange)\b`)
+	fontSizeDecl = regexp.MustCompile(`(?i)font-size\s*:\s*([0-9.]+)\s*([a-z%]*)`)
+)
+
+func TestBrandedPalette(t *testing.T) {
+	htmlTpl := string(readBranded(t, "templates/html/email.html.tmpl"))
+
+	t.Run("only brand colours", func(t *testing.T) {
+		found := hexColor.FindAllString(htmlTpl, -1)
+		if len(found) == 0 {
+			t.Fatal("no colours declared")
+		}
+		for _, c := range found {
+			if !brandPalette[strings.ToUpper(c)] {
+				t.Errorf("colour %s is not in the brand palette", c)
+			}
+		}
+	})
+
+	t.Run("no pure black and no non-hex colours", func(t *testing.T) {
+		if m := namedColor.FindString(htmlTpl); m != "" {
+			t.Errorf("colour keyword/function %q not allowed, use brand hex values", m)
+		}
+	})
+
+	t.Run("font sizes are px and at least 14", func(t *testing.T) {
+		sizes := fontSizeDecl.FindAllStringSubmatch(htmlTpl, -1)
+		if len(sizes) == 0 {
+			t.Fatal("no font sizes declared")
+		}
+		for _, m := range sizes {
+			v, _ := strconv.ParseFloat(m[1], 64)
+			if m[2] != "px" || v < 14 {
+				t.Errorf("font-size %s%s violates the 14px minimum", m[1], m[2])
+			}
+		}
+	})
+}
+
+// channelLuminance implements the WCAG 2.x relative luminance channel formula.
+func channelLuminance(c uint8) float64 {
+	v := float64(c) / 255
+	if v <= 0.03928 {
+		return v / 12.92
+	}
+	return math.Pow((v+0.055)/1.055, 2.4)
+}
+
+func luminance(hexColor string) float64 {
+	n, _ := strconv.ParseUint(strings.TrimPrefix(hexColor, "#"), 16, 32)
+	return 0.2126*channelLuminance(uint8(n>>16)) + 0.7152*channelLuminance(uint8(n>>8)) + 0.0722*channelLuminance(uint8(n))
+}
+
+func contrast(fg, bg string) float64 {
+	a, b := luminance(fg), luminance(bg)
+	if a < b {
+		a, b = b, a
+	}
+	return (a + 0.05) / (b + 0.05)
+}
+
+func TestContrastHelper(t *testing.T) {
+	// Expected values were computed independently with the WCAG 2.x formula.
+	// They differ from the ratios printed in the brand guide (which lists 16.1,
+	// 13.5 and 4.6): white on bright blue is only 3.81:1, so blue must never
+	// carry normal-size text.
+	tests := []struct {
+		fg, bg string
+		want   float64
+	}{
+		{"#FFFFFF", "#041E42", 16.54},
+		{"#041E42", "#F4F6F9", 15.28},
+		{"#FFFFFF", "#E56F35", 3.15},
+		{"#55606C", "#FFFFFF", 6.41},
+		{"#4E85C8", "#FFFFFF", 3.81},
+	}
+	for _, tc := range tests {
+		if got := contrast(tc.fg, tc.bg); math.Abs(got-tc.want) > 0.01 {
+			t.Errorf("contrast(%s,%s) = %.2f, want %.2f", tc.fg, tc.bg, got, tc.want)
+		}
+	}
+}
+
+var styleDecl = regexp.MustCompile(`([a-z-]+)\s*:\s*([^;]+)`)
+
+func inlineStyle(n *html.Node) map[string]string {
+	out := map[string]string{}
+	for _, a := range n.Attr {
+		if a.Key != "style" {
+			continue
+		}
+		for _, m := range styleDecl.FindAllStringSubmatch(a.Val, -1) {
+			out[strings.ToLower(m[1])] = strings.TrimSpace(m[2])
+		}
+	}
+	return out
+}
+
+func hasClass(n *html.Node, class string) bool {
+	for _, a := range n.Attr {
+		if a.Key == "class" {
+			for _, c := range strings.Fields(a.Val) {
+				if c == class {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// TestBrandedContrast renders a real message and checks WCAG AA (4.5:1) for the
+// colour pair that actually applies to every visible text node, including the
+// link inside the call-to-action which is styled by the <style> rule.
+func TestBrandedContrast(t *testing.T) {
+	msg := renderBranded(t, ShareCreated, "en", sampleVars())
+	doc, err := html.Parse(strings.NewReader(msg.HTMLBody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := regexp.MustCompile(`\.cta a\s*\{([^}]*)\}`).FindStringSubmatch(msg.HTMLBody)
+	if rule == nil {
+		t.Fatal("rendered html has no .cta a rule")
+	}
+	ctaLink := map[string]string{}
+	for _, m := range styleDecl.FindAllStringSubmatch(rule[1], -1) {
+		ctaLink[strings.ToLower(m[1])] = strings.TrimSpace(m[2])
+	}
+
+	checked := 0
+	var walk func(n *html.Node, fg, bg string, inCTA bool)
+	walk = func(n *html.Node, fg, bg string, inCTA bool) {
+		if n.Type == html.ElementNode {
+			switch n.Data {
+			case "head", "style", "script", "title":
+				return
+			}
+			st := inlineStyle(n)
+			if v, ok := st["color"]; ok {
+				fg = strings.ToUpper(v)
+			}
+			if v, ok := st["background-color"]; ok {
+				bg = strings.ToUpper(v)
+			}
+			if hasClass(n, "cta") {
+				inCTA = true
+			}
+			if n.Data == "a" && inCTA {
+				if v, ok := ctaLink["color"]; ok {
+					fg = strings.ToUpper(v)
+				}
+			}
+		}
+		if n.Type == html.TextNode && strings.TrimSpace(n.Data) != "" {
+			checked++
+			if fg == "" {
+				t.Errorf("text %q has no explicit colour", strings.TrimSpace(n.Data))
+			} else if bg == "" {
+				t.Errorf("text %q has no explicit background", strings.TrimSpace(n.Data))
+			} else if c := contrast(fg, bg); c < 4.5 {
+				t.Errorf("text %q: %s on %s is %.2f:1, need 4.5:1", strings.TrimSpace(n.Data), fg, bg, c)
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c, fg, bg, inCTA)
+		}
+	}
+	walk(doc, "", "", false)
+	if checked < 5 {
+		t.Errorf("only %d text nodes checked, expected greeting, body, call to action and tagline", checked)
+	}
+}
+
+var (
+	forbiddenInTemplate = []string{
+		"http:", "https:", "//", "url(", "@import", "<link", "<script", "<form", "<iframe", "<object",
+		"<embed", "<base", "<input", "<button", "javascript:", "http-equiv", "href=", "<svg", "<video", "<audio",
+	}
+	eventHandler = regexp.MustCompile(`(?i)\son[a-z]+\s*=`)
+	srcAttr      = regexp.MustCompile(`(?i)\ssrc\s*=\s*"([^"]*)"`)
+	hiddenTricks = regexp.MustCompile(`(?i)(display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(\.0+)?\b|font-size\s*:\s*0\b|mso-hide|max-height\s*:\s*0|max-width\s*:\s*0|color\s*:\s*transparent|text-indent\s*:\s*-|\bhidden\b|width\s*:\s*0\b|height\s*:\s*0\b)`)
+)
+
+func TestBrandedNoExternalResources(t *testing.T) {
+	for _, file := range []string{"templates/html/email.html.tmpl", "templates/text/email.text.tmpl"} {
+		body := string(readBranded(t, file))
+		lower := strings.ToLower(body)
+		for _, bad := range forbiddenInTemplate {
+			t.Run(file+" has no "+bad, func(t *testing.T) {
+				if strings.Contains(lower, bad) {
+					t.Errorf("%s must not contain %q (remote URL, link or active content)", file, bad)
+				}
+			})
+		}
+		t.Run(file+" has no event handlers", func(t *testing.T) {
+			if m := eventHandler.FindString(body); m != "" {
+				t.Errorf("event handler attribute %q found", m)
+			}
+		})
+		t.Run(file+" only references the inline logo", func(t *testing.T) {
+			for _, m := range srcAttr.FindAllStringSubmatch(body, -1) {
+				if m[1] != brandedLogoCID {
+					t.Errorf("src %q is not the inline logo", m[1])
+				}
+			}
+		})
+	}
+}
+
+func TestBrandedNothingHidden(t *testing.T) {
+	body := string(readBranded(t, "templates/html/email.html.tmpl"))
+	if m := hiddenTricks.FindString(body); m != "" {
+		t.Errorf("hidden or zero-size content trick %q found; everything must be visible", m)
+	}
+}
+
+func normalizeSpace(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// visibleText returns the text a reader sees in the HTML body, in order.
+func visibleText(t *testing.T, htmlBody string) string {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader(htmlBody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parts []string
+	var walk func(n *html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode {
+			switch n.Data {
+			case "head", "style", "script", "title":
+				return
+			}
+		}
+		if n.Type == html.TextNode {
+			parts = append(parts, n.Data)
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(doc)
+	return normalizeSpace(strings.Join(parts, " "))
+}
+
+func TestBrandedTextParity(t *testing.T) {
+	tests := []struct {
+		name string
+		mt   MessageTemplate
+	}{
+		{"share created, with call to action", ShareCreated},
+		{"share expired, multi paragraph", ShareExpired},
+		{"space shared", SharedSpace},
+		{"science mesh, multi line with details", ScienceMeshInviteTokenGenerated},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			msg := renderBranded(t, tc.mt, "en", sampleVars())
+			text := strings.ReplaceAll(msg.TextBody, "\n--\n", "\n")
+			text = normalizeSpace(strings.ReplaceAll(text, brandTagline, ""))
+			page := normalizeSpace(strings.ReplaceAll(visibleText(t, msg.HTMLBody), brandTagline, ""))
+			if text != page {
+				t.Errorf("text and html parts differ\n text: %q\n html: %q", text, page)
+			}
+			if !strings.Contains(msg.TextBody, brandTagline) || !strings.Contains(visibleText(t, msg.HTMLBody), brandTagline) {
+				t.Errorf("tagline must be in both parts")
+			}
+		})
+	}
 }
