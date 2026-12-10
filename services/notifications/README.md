@@ -64,6 +64,8 @@ Limitations that come from how templates are processed:
 -   Templates are parsed with `html/template`, which removes HTML comments. Outlook conditional comments (`<!--[if mso]>`) therefore cannot be used.
 -   Only `{{ .Greeting }}`, `{{ .MessageBody }}` and `{{ .CallToAction }}` are available. A button would need markup from the service, so the call to action is a styled callout instead. Grouped mails have no call to action.
 -   Every png, jpeg and gif in `templates/html/img/` is attached to every mail, and the folder must exist. Keep only the logo in it.
+-   Inline images must be written as `<img src="cid:<file name>">` with double quotes. The mail library rewrites exactly this pattern to the generated Content-ID of the attached file.
+-   The card is fluid (`width:100%;max-width:600px`) so it fits phones. Outlook desktop ignores `max-width` and may stretch the card to the window width. A fixed 600px width was tested and rejected because it cuts the mail off on phones.
 
 The tests in `pkg/email` render the shipped files for every message and locale and check size, palette, contrast, external resources and hostile input.
 
