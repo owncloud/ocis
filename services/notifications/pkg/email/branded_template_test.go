@@ -97,18 +97,30 @@ func TestBrandedLogo(t *testing.T) {
 		}
 	})
 
-	t.Run("is the only file in img/", func(t *testing.T) {
-		// every file in img/ is mailed inline with every message
+	t.Run("is the only image mailed from img/", func(t *testing.T) {
+		// every png, jpeg and gif in img/ is mailed inline with every message;
+		// readImages is the service's own selection, so test exactly that.
+		attached, err := readImages(brandedDir(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(attached) != 1 || len(attached[brandedLogoName]) == 0 {
+			names := make([]string, 0, len(attached))
+			for n := range attached {
+				names = append(names, n)
+			}
+			t.Errorf("only %q may be attached, service would attach %v", brandedLogoName, names)
+		}
+		// no other visible file either: stray files are clutter in a read-only mount.
+		// Dotfiles such as a Finder .DS_Store are never attached and are ignored.
 		entries, err := os.ReadDir(filepath.Join(brandedDir(t), "templates", "html", "img"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(entries) != 1 || entries[0].Name() != brandedLogoName {
-			names := make([]string, 0, len(entries))
-			for _, e := range entries {
-				names = append(names, e.Name())
+		for _, e := range entries {
+			if e.Name() != brandedLogoName && !strings.HasPrefix(e.Name(), ".") {
+				t.Errorf("unexpected file %q in img/", e.Name())
 			}
-			t.Errorf("img/ must hold exactly %q, has %v", brandedLogoName, names)
 		}
 	})
 }
