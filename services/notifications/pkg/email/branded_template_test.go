@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"golang.org/x/net/html"
+	"gopkg.in/yaml.v3"
 
 	"github.com/owncloud/ocis/v2/services/notifications/pkg/channels"
 )
@@ -710,4 +711,82 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "..."
+}
+
+func exampleDir(t *testing.T) string {
+	t.Helper()
+	return filepath.Dir(filepath.Dir(filepath.Dir(brandedDir(t))))
+}
+
+func TestBrandedComposeOverlay(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(exampleDir(t), "notifications_branded_template.yml"))
+	if err != nil {
+		t.Fatalf("overlay missing: %v", err)
+	}
+	var overlay struct {
+		Services map[string]struct {
+			Environment map[string]string `yaml:"environment"`
+			Volumes     []string          `yaml:"volumes"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(raw, &overlay); err != nil {
+		t.Fatalf("overlay is not valid yaml: %v", err)
+	}
+
+	t.Run("only touches the ocis service", func(t *testing.T) {
+		if len(overlay.Services) != 1 {
+			t.Fatalf("want exactly the ocis service, got %d services", len(overlay.Services))
+		}
+		if _, ok := overlay.Services["ocis"]; !ok {
+			t.Fatal("overlay does not configure the ocis service")
+		}
+	})
+
+	oc := overlay.Services["ocis"]
+
+	t.Run("points the notifications service at the mounted folder", func(t *testing.T) {
+		if len(oc.Environment) != 1 {
+			t.Errorf("want exactly one environment variable, got %v", oc.Environment)
+		}
+		if got := oc.Environment["NOTIFICATIONS_EMAIL_TEMPLATE_PATH"]; got != "/etc/ocis/notifications" {
+			t.Errorf("NOTIFICATIONS_EMAIL_TEMPLATE_PATH = %q", got)
+		}
+	})
+
+	t.Run("mounts the template folder read-only", func(t *testing.T) {
+		want := "./config/ocis/notifications:/etc/ocis/notifications:ro"
+		if len(oc.Volumes) != 1 || oc.Volumes[0] != want {
+			t.Errorf("volumes = %v, want [%s]", oc.Volumes, want)
+		}
+		src := filepath.Join(exampleDir(t), "config", "ocis", "notifications", "templates", "html", "email.html.tmpl")
+		if _, err := os.Stat(src); err != nil {
+			t.Errorf("mount source is missing the html template: %v", err)
+		}
+	})
+
+	t.Run("is opt-in through .env", func(t *testing.T) {
+		env, err := os.ReadFile(filepath.Join(exampleDir(t), ".env"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(string(env), "\n")
+		var enabled, compose bool
+		for _, l := range lines {
+			if strings.HasPrefix(l, "BRANDED_EMAIL=") {
+				enabled = true
+			}
+			if strings.HasPrefix(l, "COMPOSE_FILE=") && strings.Contains(l, "${BRANDED_EMAIL:-}") {
+				compose = true
+			}
+		}
+		if enabled {
+			t.Error("BRANDED_EMAIL must be commented out by default")
+		}
+		if !strings.Contains(string(env), "#BRANDED_EMAIL=:notifications_branded_template.yml") {
+			t.Error(".env lacks the commented #BRANDED_EMAIL=:notifications_branded_template.yml hint")
+		}
+		if !compose {
+			t.Error("COMPOSE_FILE does not include ${BRANDED_EMAIL:-}")
+		}
+	})
 }
