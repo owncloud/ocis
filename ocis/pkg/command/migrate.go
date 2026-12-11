@@ -14,6 +14,7 @@ import (
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	"github.com/mitchellh/mapstructure"
 	"github.com/olekukonko/tablewriter"
+	"github.com/owncloud/reva/v2/pkg/errtypes"
 	"github.com/owncloud/reva/v2/pkg/publicshare"
 	publicregistry "github.com/owncloud/reva/v2/pkg/publicshare/manager/registry"
 	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
@@ -148,49 +149,26 @@ func RebuildJSONCS3Indexes(cfg *config.Config) *cli.Command {
 						continue
 					}
 					for _, share := range shares.Shares {
-						err = mgr.Cache.Add(ctx, share.ResourceId.StorageId, share.ResourceId.SpaceId, share.Id.OpaqueId, share)
-						if err != nil {
-							fmt.Printf(" adding share '%s' to the cache failed! (%s)\n", share.Id.OpaqueId, err.Error())
+						for _, err := range rebuildIndexesForShare(ctx, mgr, share) {
+							fmt.Printf(" %s\n", err.Error())
 							errorsOccured = true
-						}
-						err = mgr.CreatedCache.Add(ctx, share.Creator.OpaqueId, share.Id.OpaqueId)
-						if err != nil {
-							fmt.Printf(" adding share '%s' to the created cache failed! (%s)\n", share.Id.OpaqueId, err.Error())
-							errorsOccured = true
-						}
-
-						spaceId := share.ResourceId.StorageId + shareid.IDDelimiter + share.ResourceId.SpaceId
-						switch share.Grantee.Type {
-						case provider.GranteeType_GRANTEE_TYPE_USER:
-							userid := share.Grantee.GetUserId().GetOpaqueId()
-							existingState, err := mgr.UserReceivedStates.Get(ctx, userid, spaceId, share.Id.OpaqueId)
-							if err != nil {
-								fmt.Printf(" retrieving current state of received share '%s' from the user cache failed! (%s)\n", share.Id.OpaqueId, err.Error())
-								errorsOccured = true
-							} else if existingState == nil {
-								rs := &collaboration.ReceivedShare{
-									Share: share,
-									State: collaboration.ShareState_SHARE_STATE_PENDING,
-								}
-								err := mgr.UserReceivedStates.Add(ctx, userid, spaceId, rs)
-								if err != nil {
-									fmt.Printf(" adding share '%s' to the user cache failed! (%s)\n", share.Id.OpaqueId, err.Error())
-									errorsOccured = true
-								}
-							}
-						case provider.GranteeType_GRANTEE_TYPE_GROUP:
-							groupid := share.Grantee.GetGroupId().GetOpaqueId()
-							err := mgr.GroupReceivedCache.Add(ctx, groupid, spaceId)
-							if err != nil {
-								fmt.Printf(" adding share '%s' to the group cache failed! (%s)\n", share.Id.OpaqueId, err.Error())
-								errorsOccured = true
-							}
 						}
 					}
 					fmt.Printf("  done\n")
 				}
 				fmt.Printf("done\n")
 			}
+
+			// Earlier versions of this command wrote the space ID as a share
+			// ID into the group indexes. Remove these IDs.
+			fmt.Printf("Removing wrong IDs from the group indexes...")
+			removed, groups, errs := removeGroupIndexSpaceIDs(ctx, s, mgr)
+			for _, err := range errs {
+				fmt.Printf(" %s\n", err.Error())
+				errorsOccured = true
+			}
+			fmt.Printf(" removed %d IDs from %d group indexes\n", removed, groups)
+
 			if errorsOccured {
 				return errors.New("There were errors. Please review the logs or try again.")
 			}
@@ -198,6 +176,92 @@ func RebuildJSONCS3Indexes(cfg *config.Config) *cli.Command {
 			return nil
 		},
 	}
+}
+
+// rebuildIndexesForShare adds one share to the indexes of the jsoncs3 share
+// manager: the space cache, the created cache of the creator, and the received
+// cache of the grantee. It returns one error for each index that failed.
+func rebuildIndexesForShare(ctx context.Context, mgr *jsoncs3.Manager, share *collaboration.Share) []error {
+	var errs []error
+	if err := mgr.Cache.Add(ctx, share.ResourceId.StorageId, share.ResourceId.SpaceId, share.Id.OpaqueId, share); err != nil {
+		errs = append(errs, fmt.Errorf("adding share '%s' to the cache failed! (%s)", share.Id.OpaqueId, err.Error()))
+	}
+	if err := mgr.CreatedCache.Add(ctx, share.Creator.OpaqueId, share.Id.OpaqueId); err != nil {
+		errs = append(errs, fmt.Errorf("adding share '%s' to the created cache failed! (%s)", share.Id.OpaqueId, err.Error()))
+	}
+
+	spaceId := share.ResourceId.StorageId + shareid.IDDelimiter + share.ResourceId.SpaceId
+	switch share.Grantee.Type {
+	case provider.GranteeType_GRANTEE_TYPE_USER:
+		userid := share.Grantee.GetUserId().GetOpaqueId()
+		existingState, err := mgr.UserReceivedStates.Get(ctx, userid, spaceId, share.Id.OpaqueId)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("retrieving current state of received share '%s' from the user cache failed! (%s)", share.Id.OpaqueId, err.Error()))
+		} else if existingState == nil {
+			rs := &collaboration.ReceivedShare{
+				Share: share,
+				State: collaboration.ShareState_SHARE_STATE_PENDING,
+			}
+			if err := mgr.UserReceivedStates.Add(ctx, userid, spaceId, rs); err != nil {
+				errs = append(errs, fmt.Errorf("adding share '%s' to the user cache failed! (%s)", share.Id.OpaqueId, err.Error()))
+			}
+		}
+	case provider.GranteeType_GRANTEE_TYPE_GROUP:
+		groupid := share.Grantee.GetGroupId().GetOpaqueId()
+		if err := mgr.GroupReceivedCache.Add(ctx, groupid, share.Id.OpaqueId); err != nil {
+			errs = append(errs, fmt.Errorf("adding share '%s' to the group cache failed! (%s)", share.Id.OpaqueId, err.Error()))
+		}
+	}
+	return errs
+}
+
+// removeGroupIndexSpaceIDs removes the space IDs from the received shares
+// indexes of all groups. Earlier versions of rebuild-jsoncs3-indexes added
+// the space ID "<storage id>:<space id>" instead of the share ID. A share ID
+// always has three parts, so an ID without the share part is wrong. It
+// returns the number of removed IDs, the number of changed group indexes,
+// and one error for each group that failed.
+func removeGroupIndexSpaceIDs(ctx context.Context, s metadata.Storage, mgr *jsoncs3.Manager) (int, int, []error) {
+	groups, err := s.ReadDir(ctx, "groups")
+	if err != nil {
+		var nf errtypes.IsNotFound
+		if errors.As(err, &nf) {
+			return 0, 0, nil
+		}
+		return 0, 0, []error{fmt.Errorf("reading the group indexes failed! (%s)", err.Error())}
+	}
+	var (
+		removed, changed int
+		errs             []error
+	)
+	for _, entry := range groups {
+		// The CS3 storage returns the name. The disk storage returns the path.
+		group := filepath.Base(entry)
+		list, err := mgr.GroupReceivedCache.List(ctx, group)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("reading the index of group '%s' failed! (%s)", group, err.Error()))
+			continue
+		}
+		var wrong []string
+		for _, space := range list {
+			for id := range space.IDs {
+				if _, _, shareID := shareid.Decode(id); shareID == "" {
+					wrong = append(wrong, id)
+				}
+			}
+		}
+		if len(wrong) == 0 {
+			continue
+		}
+		sort.Strings(wrong)
+		if err := mgr.GroupReceivedCache.RemoveMany(ctx, group, wrong); err != nil {
+			errs = append(errs, fmt.Errorf("removing %d wrong IDs from the index of group '%s' failed! (%s)", len(wrong), group, err.Error()))
+			continue
+		}
+		removed += len(wrong)
+		changed++
+	}
+	return removed, changed, errs
 }
 
 // MigrateDecomposedfs is the entrypoint for the decomposedfs migrate command

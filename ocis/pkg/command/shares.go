@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	gateway "github.com/cs3org/go-cs3apis/cs3/gateway/v1beta1"
 	rpc "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
@@ -26,6 +27,7 @@ import (
 	sdk "github.com/owncloud/reva/v2/pkg/sdk/common"
 	"github.com/owncloud/reva/v2/pkg/share/manager/jsoncs3"
 	"github.com/owncloud/reva/v2/pkg/share/manager/registry"
+	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/lookup"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/walker"
 	"github.com/owncloud/reva/v2/pkg/utils"
 
@@ -35,6 +37,7 @@ import (
 	mregistry "github.com/owncloud/ocis/v2/ocis-pkg/registry"
 	"github.com/owncloud/ocis/v2/ocis/pkg/register"
 	sharingparser "github.com/owncloud/ocis/v2/services/sharing/pkg/config/parser"
+	storagesystemparser "github.com/owncloud/ocis/v2/services/storage-system/pkg/config/parser"
 )
 
 const (
@@ -67,6 +70,7 @@ func SharesCommand(cfg *config.Config) *cli.Command {
 			cleanOrphanedGrantsCmd(cfg),
 			moveStuckUploadBlobsCmd(cfg),
 			cleanCorruptPublicSharesCmd(cfg),
+			rebuildReceivedCmd(cfg),
 		},
 	}
 }
@@ -1491,22 +1495,36 @@ func moveStuckUploadBlobsCmd(cfg *config.Config) *cli.Command {
 	return &cli.Command{
 		Name:  "move-stuck-upload-blobs",
 		Usage: `Move stuck upload blobs to the jsoncs3 share-manager metadata`,
+		Description: `Find the nodes in the share manager space whose blob is missing. For each node, check the upload file uploads/<blob id>.
+When the size and the checksums match the node, move the file to the blob path and remove the processing marker of the node.
+Also find the nodes whose blob exists, but that still have the marker processing:<blob id>. An earlier run that could not
+remove the marker leaves this state. When the size and the checksums of the blob match the node, remove the marker.
+Run the command in a storagesystem pod. Without --dry-run=false, the command changes nothing.
+
+Exit codes: 0 no node is still stuck, 1 the command failed for a node, 2 at least one node
+is still stuck (upload-not-found, size-mismatch, checksum-mismatch or too-young). A dry run
+uses the same codes, so exit code 2 in a dry run tells that the real run cannot repair all nodes.`,
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
 				Name:  "dry-run",
-				Value: false,
-				Usage: "Dry run mode enabled",
+				Value: true,
+				Usage: "only print what the command would change",
 			},
 			&cli.StringFlag{
 				Name:     "basepath",
 				Aliases:  []string{"p"},
-				Usage:    "the basepath of the decomposedfs (e.g. /var/tmp/ocis/storage/users)",
+				Usage:    "the oCIS base data path (e.g. /var/lib/ocis). The command uses <basepath>/storage/metadata",
 				Required: true,
 			},
 			&cli.StringFlag{
 				Name:  "filename",
 				Value: "received.json",
 				Usage: "File to move from uploads/ to share manager metadata blobs/",
+			},
+			&cli.DurationFlag{
+				Name:  "min-age",
+				Value: time.Hour,
+				Usage: "skip nodes that changed less than this time ago. A running upload has the same state for a short time",
 			},
 			&cli.BoolFlag{
 				Name:    "verbose",
@@ -1516,60 +1534,65 @@ func moveStuckUploadBlobsCmd(cfg *config.Config) *cli.Command {
 			},
 		},
 		Before: func(c *cli.Context) error {
-			// Parse base config to align with other shares subcommands; no config fields are required here
 			if err := parser.ParseConfig(cfg, true); err != nil {
 				return configlog.ReturnError(err)
 			}
-			return nil
+			if c.Bool("dry-run") {
+				return nil
+			}
+			// A write needs the root and the cache settings of the storage-system service.
+			cfg.StorageSystem.Commons = cfg.Commons
+			return configlog.ReturnError(storagesystemparser.ParseConfig(cfg.StorageSystem))
 		},
 		Action: func(c *cli.Context) error {
-			filename := c.String("filename")
-			verbose := c.Bool("verbose")
-
-			dryRun := true
-			if c.IsSet("dry-run") {
-				dryRun = c.Bool("dry-run")
-			}
+			dryRun := c.Bool("dry-run")
 			if dryRun {
 				fmt.Print("Dry run mode enabled\n\n")
 			}
 
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return configlog.ReturnError(err)
+			rootMetadata := filepath.Join(c.String("basepath"), "storage", "metadata")
+			opts := stuckUploadOptions{
+				MetadataRoot: rootMetadata,
+				Filename:     c.String("filename"),
+				MinAge:       c.Duration("min-age"),
+				DryRun:       dryRun,
+				Now:          time.Now,
+			}
+			if !dryRun {
+				backend, warning, err := storageSystemBackend(cfg.StorageSystem, rootMetadata)
+				if err != nil {
+					return configlog.ReturnError(err)
+				}
+				if warning != "" {
+					fmt.Printf("Warning: %s\n\n", warning)
+				}
+				opts.Backend = backend
 			}
 
-			ocisHome := filepath.Join(home, ".ocis")
-			if c.IsSet("basepath") {
-				ocisHome = c.String("basepath")
-			}
-
-			rootMetadata := filepath.Join(ocisHome, "storage", "metadata")
-			rootMetadataBlobs := filepath.Join(rootMetadata, "spaces", "js", oncs3MetadataSpace)
-
-			fmt.Printf("Scanning for missing blobs in: %s \n\n", rootMetadataBlobs)
-			missingBlobs, err := scanMissingBlobs(rootMetadataBlobs, filename)
+			fmt.Printf("Scanning for missing blobs in: %s\n\n", filepath.Join(rootMetadata, "spaces", lookup.Pathify(jsoncs3MetadataSpace, 1, 2)))
+			results, err := restoreStuckUploadBlobs(c.Context, opts)
 			if err != nil {
 				return err
 			}
-			if verbose {
-				printJSON(missingBlobs, "missingBlobs")
-			}
-
-			if len(missingBlobs) == 0 {
-				fmt.Println("No missing blobs found")
+			if len(results) == 0 {
+				fmt.Println("No missing blobs and no stale processing markers found")
 				return nil
 			}
 
-			rootMetadataUploads := filepath.Join(rootMetadata, "uploads")
-			fmt.Printf("Found %d missing blobs. Restoring from %s\n", len(missingBlobs), rootMetadataUploads)
-			remainingBlobIDs := restoreFromUploads(rootMetadataUploads, missingBlobs, dryRun)
-
-			if verbose {
-				printJSON(remainingBlobIDs, "remainingBlobIDs")
+			counts := map[string]int{}
+			for _, r := range results {
+				counts[r.Outcome]++
+				if r.Detail != "" {
+					fmt.Printf("    %s: %s (%s)\n", r.BlobID, r.Outcome, r.Detail)
+				} else {
+					fmt.Printf("    %s: %s\n", r.BlobID, r.Outcome)
+				}
 			}
-
-			return nil
+			if c.Bool("verbose") {
+				printJSON(results, "results")
+			}
+			fmt.Printf("\nFound %d nodes with a missing blob or a stale processing marker: %v\n", len(results), counts)
+			return stuckUploadExit(counts)
 		},
 	}
 }
@@ -1581,91 +1604,6 @@ func printJSON(v any, label string) {
 		return
 	}
 	fmt.Println(label, string(jbs))
-}
-
-// Scan for missing received.json blobs
-func scanMissingBlobs(rootMetadata, filename string) (map[string]string, error) {
-	missingBlobs := make(map[string]string) // blobID -> blobPathAbs
-	nodesRoot := filepath.Join(rootMetadata, "nodes")
-
-	walkErr := filepath.WalkDir(nodesRoot, func(path string, dir os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if dir.IsDir() || filepath.Ext(path) != mpkExtension {
-			return nil
-		}
-		mpkBin, rerr := os.ReadFile(path)
-		if rerr != nil {
-			return rerr
-		}
-		mpk := unmarshalMPK(mpkBin)
-		if mpk["user.ocis.name"] != filename {
-			return nil
-		}
-		blobID := mpk["user.ocis.blobid"]
-		blobPathRel, ok := computeBlobPathRelative(blobID)
-		if !ok {
-			return nil
-		}
-		blobPathAbs := filepath.Join(rootMetadata, blobPathRel)
-		if _, statErr := os.Stat(blobPathAbs); statErr == nil {
-			return nil
-		}
-		missingBlobs[blobID] = blobPathAbs
-		return nil
-	})
-
-	if walkErr != nil {
-		return nil, walkErr
-	}
-
-	return missingBlobs, nil
-}
-
-// Attempt fast path restoration from uploads/ folder
-func restoreFromUploads(rootMetadataUploads string, missing map[string]string, dryRun bool) map[string]bool {
-	remainingBlobIDs := make(map[string]bool)
-
-	for blobID, blobPathAbs := range missing {
-		remainingBlobIDs[blobID] = true
-
-		blobUploadsPath := filepath.Join(rootMetadataUploads, blobID)
-		if dryRun {
-			fmt.Printf("    DRY RUN: move %s to %s\n", blobUploadsPath, blobPathAbs)
-			continue
-		}
-
-		// Check if the blob exists in the uploads folder and move it to the share manager metadata blobs/ folder
-		if _, err := os.Stat(blobUploadsPath); err != nil {
-			fmt.Printf("    Blob %s: not found in %s\n", blobID, blobUploadsPath)
-			continue
-		}
-		fmt.Printf("    Move %s to %s\n", blobUploadsPath, blobPathAbs)
-		if err := os.MkdirAll(filepath.Dir(blobPathAbs), 0755); err != nil {
-			fmt.Printf("    Warning: Failed to create dir: %v\n", err)
-			continue
-		}
-		if err := os.Rename(blobUploadsPath, blobPathAbs); err != nil {
-			fmt.Printf("    Warning: Failed to move blob: %v\n", err)
-			continue
-		}
-
-		// Remove the info file after the blob is moved
-		infoPath := blobUploadsPath + ".info"
-		if _, err := os.Stat(infoPath); err != nil {
-			fmt.Printf("    Info file %s: not found\n", infoPath)
-			continue
-		}
-		if err := os.Remove(infoPath); err != nil {
-			fmt.Printf("    Warning: Failed to remove info file: %v\n", err)
-			continue
-		}
-
-		remainingBlobIDs[blobID] = false
-	}
-
-	return remainingBlobIDs
 }
 
 func computeBlobPathRelative(bid string) (string, bool) {

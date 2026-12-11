@@ -1,0 +1,45 @@
+Enhancement: Add the command ocis shares rebuild-received
+
+The new command `ocis shares rebuild-received` repairs the `received.json` of one
+user in the jsoncs3 share manager. Use it when the file is stuck in processing,
+and the upload file for `ocis shares move-stuck-upload-blobs` does not exist.
+Also use it when the file is not processing, but the file is broken: the blob
+is missing, or the file is empty or is not valid JSON. Another read error, for
+example a timeout, stops the command, because the file can be healthy.
+
+In `reset` mode, the command overwrites the stuck file with an empty document.
+The upload has the etag of the stuck node as a condition. For a node that is not
+processing, the command reads the node again before the reset. If this read
+succeeds, the command stops. Then the command reads
+the user shares of the user from the space share files, and writes each share
+again through the gateway. In `missing` mode, the command writes only the user
+shares that are not in the file. The default is a dry run.
+
+The auto-accept setting of the user selects the state of the shares. The
+setting is the user value of `auto-accept-shares`, or `--auto-accept-default`
+when the user has no value. Set `--auto-accept-default` to the value of
+`FRONTEND_AUTO_ACCEPT_SHARES`. When the auto-accept is on, the command accepts
+each share. The server computes the mount point with the same rule as the share
+auto-accept. When the auto-accept is off, the command writes each share as
+pending, as the share manager does for a new share.
+
+The plan counts the group shares of the current groups of the user. Without
+`--accept-group-shares`, these shares are pending for the user after the
+repair. With the option, the command accepts them too. When the auto-accept is
+off for the user, the command refuses the option. The command never
+changes the group or the other members.
+
+The command never creates the share manager metadata space, also not in a dry
+run. A failed reset has the exit code 5: run the command again in `reset` mode.
+A failed write after the reset has the exit code 4: run the command again in
+`missing` mode. A share that the server refuses does not stop the run. The
+command writes the other shares and names the failed shares.
+
+The command prints the progress of the scan of the space share files: one line
+for each storage and a counter line. With `--verbose`, it prints a line for each
+space share file before the read.
+
+The frontend auto-accept and the new command now use the same code for the
+accept request and for the user setting `auto-accept-shares`.
+
+https://github.com/owncloud/ocis/pull/13745
