@@ -37,9 +37,16 @@ describe('HandleUpload', () => {
   })
   it('removes files from the uppy upload queue', () => {
     const { instance, mocks } = getWrapper()
-    const fileToRemove = mock<OcUppyFile>()
-    instance.removeFilesFromUpload([fileToRemove])
-    expect(mocks.uppy.removeFile).toHaveBeenCalledWith(fileToRemove.id)
+    const filesToRemove = [mock<OcUppyFile>({ id: 'a' }), mock<OcUppyFile>({ id: 'b' })]
+    instance.removeFilesFromUpload(filesToRemove)
+    expect(mocks.uppy.removeFiles).toHaveBeenCalledTimes(1)
+    expect(mocks.uppy.removeFiles).toHaveBeenCalledWith(['a', 'b'])
+    expect(mocks.uppy.removeFile).not.toHaveBeenCalled()
+  })
+  it('does not touch the uppy state when there are no files to remove', () => {
+    const { instance, mocks } = getWrapper()
+    instance.removeFilesFromUpload([])
+    expect(mocks.uppy.removeFiles).not.toHaveBeenCalled()
   })
   it('correctly prepares all files that need to be uploaded', () => {
     const { instance, mocks } = getWrapper()
@@ -129,6 +136,16 @@ describe('HandleUpload', () => {
       const uploadFolder = mock<Resource>({ id: '1', path: '/' })
       const result = await instance.createDirectoryTree([fileToUpload], uploadFolder)
 
+      expect(mocks.opts.uppyService.publish).toHaveBeenCalledWith('addedForUpload', [
+        expect.objectContaining({
+          name: relativeFolder.split('/')[1],
+          isFolder: true,
+          type: 'folder',
+          meta: expect.objectContaining({
+            isFolder: true
+          })
+        })
+      ])
       expect(mocks.opts.uppyService.publish).toHaveBeenCalledWith(
         'uploadSuccess',
         expect.objectContaining({
@@ -136,6 +153,7 @@ describe('HandleUpload', () => {
           isFolder: true,
           type: 'folder',
           meta: expect.objectContaining({
+            isFolder: true,
             spaceId: unref(mocks.opts.space).id,
             spaceName: unref(mocks.opts.space).name,
             driveAlias: unref(mocks.opts.space).driveAlias,
@@ -367,6 +385,51 @@ describe('HandleUpload', () => {
         expect(mocks.uppy.setState).toHaveBeenCalledWith({
           files: { [conflictHandlerResult[0].id]: conflictHandlerResult[0] }
         })
+      })
+      it('removes only skipped files from uppy state on partial conflict skip', async () => {
+        const skippedFile1 = mock<OcUppyFile>({
+          id: 'skipped-1',
+          name: 'a.txt',
+          meta: { relativePath: undefined }
+        })
+        const skippedFile2 = mock<OcUppyFile>({
+          id: 'skipped-2',
+          name: 'b.txt',
+          meta: { relativePath: undefined }
+        })
+        const keptFile = mock<OcUppyFile>({
+          id: 'kept-1',
+          name: 'c.txt',
+          meta: { relativePath: undefined }
+        })
+        const { instance, mocks } = getWrapper({
+          conflicts: [{}],
+          conflictHandlerResult: [keptFile],
+          directoryTreeCreateEnabled: false
+        })
+
+        let filesState: State<OcUppyMeta, OcUppyBody>['files'] = {}
+        mocks.uppy.getState.mockImplementation(() =>
+          mock<State<OcUppyMeta, OcUppyBody>>({ files: { ...filesState } })
+        )
+        mocks.uppy.setState.mockImplementation((patch) => {
+          if (patch?.files) {
+            filesState = { ...patch.files }
+          }
+        })
+        mocks.uppy.removeFiles.mockImplementation((fileIds: string[]) => {
+          for (const fileId of fileIds) {
+            delete filesState[fileId]
+          }
+        })
+
+        await instance.handleUpload([skippedFile1, skippedFile2, keptFile])
+
+        expect(mocks.uppy.removeFiles).toHaveBeenCalledTimes(1)
+        expect(mocks.uppy.removeFiles).toHaveBeenCalledWith(['skipped-1', 'skipped-2'])
+        expect(Object.keys(filesState)).toEqual(['kept-1'])
+        expect(mocks.opts.uppyService.publish).toHaveBeenCalledWith('addedForUpload', [keptFile])
+        expect(mocks.opts.uppyService.uploadFiles).toHaveBeenCalledTimes(1)
       })
     })
     describe('create directory tree', () => {

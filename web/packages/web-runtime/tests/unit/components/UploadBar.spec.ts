@@ -299,6 +299,193 @@ describe('upload events', () => {
 
     expect(wrapper.find(selectors.error).text()).toBe('2 of 2 items failed')
   })
+
+  it('completes a folder upload lifecycle with accurate counts and folder status', async () => {
+    const { wrapper, emit } = getShallowWrapper()
+    const folderId = 'folder-1'
+    const folder = {
+      id: 'uppy-folder-1',
+      name: 'Photos',
+      isFolder: true,
+      type: 'folder',
+      meta: {
+        uploadId: folderId,
+        isFolder: true,
+        currentFolder: '/',
+        relativeFolder: ''
+      }
+    } as unknown as OcUppyFile
+
+    const childFile1 = {
+      id: 'uppy-file-1',
+      name: 'a.jpg',
+      data: { size: 10 },
+      meta: {
+        uploadId: 'file-1',
+        currentFolder: '/',
+        relativeFolder: '/Photos',
+        relativePath: '/Photos/a.jpg',
+        topLevelFolderId: folderId
+      }
+    } as unknown as OcUppyFile
+
+    const childFile2 = {
+      id: 'uppy-file-2',
+      name: 'b.jpg',
+      data: { size: 20 },
+      meta: {
+        uploadId: 'file-2',
+        currentFolder: '/',
+        relativeFolder: '/Photos/sub',
+        relativePath: '/Photos/sub/b.jpg',
+        topLevelFolderId: folderId
+      }
+    } as unknown as OcUppyFile
+
+    emit('uploadStarted')
+    emit('addedForUpload', [folder])
+    expect(wrapper.vm.filesInProgressCount).toBe(0)
+
+    emit('uploadSuccess', { ...folder, meta: { ...folder.meta, fileId: 'remote-folder-id' } })
+    expect(wrapper.vm.filesInProgressCount).toBe(0)
+    expect(wrapper.vm.uploads[folderId].filesCount).toBe(0)
+
+    emit('addedForUpload', [childFile1, childFile2])
+    expect(wrapper.vm.filesInProgressCount).toBe(2)
+    expect(wrapper.vm.uploads[folderId].filesCount).toBe(2)
+
+    emit('upload-progress', { file: childFile1, progress: { bytesUploaded: 10 } })
+    emit('uploadSuccess', childFile1)
+    expect(wrapper.vm.filesInProgressCount).toBe(1)
+
+    emit('upload-progress', { file: childFile2, progress: { bytesUploaded: 20 } })
+    emit('uploadSuccess', childFile2)
+    emit('uploadCompleted', { successful: [childFile1, childFile2], failed: [] })
+    await nextTick()
+
+    expect(wrapper.vm.filesInProgressCount).toBe(0)
+    expect(wrapper.vm.uploads[folderId].status).toBe('success')
+    expect(wrapper.vm.uploads[folderId].meta.fileId).toBe('remote-folder-id')
+    expect(wrapper.find(selectors.title).text()).toBe('Upload complete')
+    expect(wrapper.find('#close-upload-bar-btn').exists()).toBe(true)
+  })
+
+  it('does not throw when uploadSuccess or uploadError references an unknown topLevelFolderId', async () => {
+    const { wrapper, emit } = getShallowWrapper()
+    const orphanSuccessFile = {
+      name: 'ok.txt',
+      data: { size: 10 },
+      meta: {
+        uploadId: 'orphan-1',
+        currentFolder: '/',
+        relativeFolder: '/MissingFolder',
+        relativePath: '/MissingFolder/ok.txt',
+        topLevelFolderId: 'unknown-folder-id'
+      }
+    } as unknown as OcUppyFile
+    const orphanErrorFile = {
+      name: 'err.txt',
+      data: { size: 10 },
+      meta: {
+        uploadId: 'orphan-2',
+        currentFolder: '/',
+        relativeFolder: '/MissingFolder',
+        relativePath: '/MissingFolder/err.txt',
+        topLevelFolderId: 'unknown-folder-id'
+      }
+    } as unknown as OcUppyFile
+
+    emit('uploadStarted')
+    emit('addedForUpload', [orphanSuccessFile, orphanErrorFile])
+
+    expect(() => emit('uploadSuccess', orphanSuccessFile)).not.toThrow()
+    expect(() =>
+      emit('uploadError', { file: orphanErrorFile, error: new HttpError('', undefined, 500) })
+    ).not.toThrow()
+
+    emit('uploadCompleted', { successful: [orphanSuccessFile], failed: [orphanErrorFile] })
+    await nextTick()
+
+    expect(wrapper.vm.filesInProgressCount).toBe(0)
+    expect(wrapper.find('#close-upload-bar-btn').exists()).toBe(true)
+  })
+
+  it('never decrements filesInProgressCount below zero on folder errors or excess completions', async () => {
+    const { wrapper, emit } = getShallowWrapper()
+    const folder = {
+      name: 'BrokenFolder',
+      isFolder: true,
+      type: 'folder',
+      meta: {
+        uploadId: 'folder-err-1',
+        isFolder: true,
+        currentFolder: '/',
+        relativeFolder: ''
+      }
+    } as unknown as OcUppyFile
+    const extraFile = file('extra-1')
+
+    emit('uploadStarted')
+    emit('addedForUpload', [folder])
+    emit('uploadError', { file: folder, error: new HttpError('', undefined, 500) })
+    emit('uploadSuccess', extraFile)
+    emit('uploadCompleted', { successful: [], failed: [] })
+    await nextTick()
+
+    expect(wrapper.vm.filesInProgressCount).toBe(0)
+    expect(wrapper.find('#close-upload-bar-btn').exists()).toBe(true)
+  })
+
+  it('counts successful folders like failed folders without touching filesInProgressCount', async () => {
+    const { wrapper, emit } = getShallowWrapper()
+    const folder = (id: string) =>
+      ({
+        name: id,
+        isFolder: true,
+        type: 'folder',
+        meta: { uploadId: id, isFolder: true, currentFolder: '/', relativeFolder: '' }
+      }) as unknown as OcUppyFile
+    const okFolder = folder('folder-ok')
+    const failedFolder = folder('folder-failed')
+
+    emit('uploadStarted')
+    emit('addedForUpload', [okFolder, failedFolder])
+    emit('uploadSuccess', okFolder)
+    emit('uploadError', { file: failedFolder, error: new HttpError('', undefined, 500) })
+    emit('uploadCompleted', { successful: [okFolder], failed: [failedFolder] })
+    await nextTick()
+
+    expect(wrapper.vm.successful).toEqual(['folder-ok'])
+    expect(wrapper.vm.filesInProgressCount).toBe(0)
+    expect(wrapper.find(selectors.error).text()).toBe('1 of 2 items failed')
+  })
+
+  it('returns the count to zero after retrying a failed folder', async () => {
+    const { wrapper, emit, mocks } = getShallowWrapper()
+    const folder = {
+      name: 'RetryFolder',
+      isFolder: true,
+      type: 'folder',
+      meta: { uploadId: 'folder-retry', isFolder: true, currentFolder: '/', relativeFolder: '' }
+    } as unknown as OcUppyFile
+
+    emit('uploadStarted')
+    emit('addedForUpload', [folder])
+    emit('uploadError', { file: folder, error: new HttpError('', undefined, 500) })
+    emit('uploadCompleted', { successful: [], failed: [folder] })
+    await nextTick()
+
+    wrapper.vm.retryUploads()
+    expect(mocks.$uppyService.retryAllUploads).toHaveBeenCalled()
+    expect(wrapper.vm.filesInProgressCount).toBe(0)
+
+    emit('uploadSuccess', folder)
+    emit('uploadCompleted', { successful: [folder], failed: [] })
+    await nextTick()
+
+    expect(wrapper.vm.filesInProgressCount).toBe(0)
+    expect(wrapper.find('#close-upload-bar-btn').exists()).toBe(true)
+  })
 })
 
 type EmitFn = (topic: string, data?: unknown) => void
