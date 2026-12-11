@@ -79,14 +79,17 @@ export async function userDisablesNotificationEvents({
 
 export async function userShouldHaveQuota({
   stepUser,
-  quota
+  quota,
+  reload = true,
+  type = 'total'
 }: {
   stepUser: string
   quota: string
+  reload?: boolean
+  type?: 'used' | 'total'
 }): Promise<void> {
   const world = getWorld()
   const { page } = world.actorsEnvironment.getActor({ key: stepUser })
   const accountObject = new objects.account.Account({ page })
-  const actualQuota = await accountObject.getQuotaValue()
-  expect(actualQuota).toBe(quota)
+  await expect.poll(() => accountObject.getQuotaValue({ reload, type })).toBe(quota)
 }

@@ -18,9 +18,15 @@ const accountContainer = '#account'
 const notificationEventCheckBox =
   '//div[@class="account-table"]//td[text()="%s"]//following-sibling::td//span//input[@aria-label="In-App"]'
 
-export const getQuotaValue = async (args: { page: Page }): Promise<string> => {
-  const { page } = args
-  await page.reload()
+export const getQuotaValue = async (args: {
+  page: Page
+  reload?: boolean
+  type?: 'used' | 'total'
+}): Promise<string> => {
+  const { page, reload = true, type = 'total' } = args
+  if (reload) {
+    await page.reload()
+  }
   await page.locator(accountMenuButton).click()
   await objects.a11y.Accessibility.assertNoSevereA11yViolations(
     page,
@@ -30,8 +36,8 @@ export const getQuotaValue = async (args: { page: Page }): Promise<string> => {
   const quotaText = await page.locator(quotaValue).textContent()
   await page.locator(quotaValue).click()
 
-  // parse "0 B of 10 GB used"
-  return quotaText.match(/\d+/g)?.[1]
+  // parse "0 B of 10 GB used": the first number is the used, the second one the total quota
+  return quotaText.match(/\d+/g)?.[type === 'used' ? 0 : 1]
 }
 
 export const getUserInfo = async (args: { page: Page; key: string }): Promise<string> => {

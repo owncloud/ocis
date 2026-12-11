@@ -19,6 +19,8 @@ test.describe('Application menu', { tag: '@predefined-users' }, () => {
       stepUser: 'Alice',
       resources: ['New file.txt']
     })
+    // the used quota is updated after saving, without reloading the page
+    await ui.userShouldHaveQuota({ stepUser: 'Alice', quota: '11', type: 'used', reload: false })
     await ui.userLogsOut({ stepUser: 'Alice' })
   })
 })
