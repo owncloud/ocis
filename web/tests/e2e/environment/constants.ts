@@ -52,3 +52,5 @@ export const shareIndicator = {
   userDirect: 'user-direct',
   userIndirect: 'user-indirect'
 } as const
+
+export type QuotaType = 'used' | 'total'
