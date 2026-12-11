@@ -277,7 +277,12 @@ func (b MessagePackBackend) Purge(_ context.Context, path string) error {
 	if err := b.metaCache.RemoveMetadata(b.cacheKey(path)); err != nil {
 		return err
 	}
-	return os.Remove(b.MetadataPath(path))
+	metaErr := os.Remove(b.MetadataPath(path))
+	// The lock file is kept while the node exists. Remove it with the node, also when the metadata file is missing.
+	if err := os.Remove(b.LockfilePath(path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return metaErr
 }
 
 // Rename moves the data for a given path to a new path
