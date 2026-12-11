@@ -1258,7 +1258,7 @@ trait WebDav {
 		$signingKey = $this->requestSigningKey($user, $headers);
 
 		$davPath = WebDavHelper::getDavPath($this->getDavPathVersion());
-		$resourceUrl = $this->getBaseUrl() . $this::encodePath("/$davPath/$spaceId/$fileName");
+		$resourceUrl = $this->getBaseUrl() . WebDavHelper::encodePath("/$davPath/$spaceId/$fileName");
 
 		$presignedUrl = $this->getSignedUrl(
 			$user,
@@ -1690,7 +1690,7 @@ trait WebDav {
 				// Allow the table of expected elements to have entries that do
 				// not have to specify the "implied" leading slash, or have multiple
 				// leading slashes, to make scenario outlines more flexible
-				$expectedElement = $this->encodePath($expectedElement);
+				$expectedElement = WebDavHelper::encodePath($expectedElement);
 				$expectedElement = "/" . \ltrim($expectedElement, "/");
 				$webdavPath = "/" . $this->getFullDavFilesPath($user) . $expectedElement;
 				$element = $responseXmlObject->xpath(
@@ -1721,7 +1721,7 @@ trait WebDav {
 				// but the response has encoded values for the special characters like:
 				//       /some-folder%20with%20spaces/sub-folder
 				// So we need both $elementToRequest and $expectedElement
-				$expectedElement = $this->encodePath($elementToRequest);
+				$expectedElement = WebDavHelper::encodePath($elementToRequest);
 				$responseXmlObject = HttpRequestHelper::getResponseXml(
 					$this->listFolder(
 						$user,
@@ -3593,19 +3593,6 @@ trait WebDav {
 			null,
 			"uploads",
 		);
-	}
-
-	/**
-	 * URL encodes the given path but keeps the slashes
-	 *
-	 * @param string $path to encode
-	 *
-	 * @return string encoded path
-	 */
-	public function encodePath(string $path): string {
-		// slashes need to stay
-		// in ocis even brackets are encoded
-		return \str_replace('%2F', '/', \rawurlencode($path));
 	}
 
 	/**

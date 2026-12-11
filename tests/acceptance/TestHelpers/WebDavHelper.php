@@ -684,9 +684,7 @@ class WebDavHelper {
 
 		$davPath = self::getDavPath($davPathVersionToUse, $suffixPath, $type);
 
-		// replace %, # and ? and in the path, Guzzle will not encode them
-		$urlSpecialChar = [['%', '#', '?'], ['%25', '%23', '%3F']];
-		$path = \str_replace($urlSpecialChar[0], $urlSpecialChar[1], $path);
+		$path = self::encodePath($path);
 
 		if (!empty($urlParameter)) {
 			$urlParameter = \http_build_query($urlParameter, '', '&');
@@ -717,13 +715,9 @@ class WebDavHelper {
 
 		if ($headers !== null) {
 			foreach ($headers as $key => $value) {
-				// ? and # need to be encoded in the Destination URL
+				// Destination URL needs to be encoded
 				if ($key === "Destination") {
-					$headers[$key] = \str_replace(
-						$urlSpecialChar[0],
-						$urlSpecialChar[1],
-						$value,
-					);
+					$headers[$key] = self::encodePath($value);
 					break;
 				}
 			}
@@ -907,5 +901,18 @@ class WebDavHelper {
 		);
 		$mtime = new DateTime($xmlPart[0]->__toString());
 		return $mtime->format('U');
+	}
+
+	/**
+	 * URL encodes the given path but keeps the slashes
+	 *
+	 * @param string $path to encode
+	 *
+	 * @return string encoded path
+	 */
+	public static function encodePath(string $path): string {
+		// slashes need to stay
+		// in ocis even brackets are encoded
+		return \str_replace('%2F', '/', \rawurlencode($path));
 	}
 }
