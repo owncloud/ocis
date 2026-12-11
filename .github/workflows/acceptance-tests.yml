@@ -216,6 +216,7 @@ jobs:
     timeout-minutes: 120
     env:
       GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -384,6 +385,7 @@ jobs:
     timeout-minutes: 120
     env:
       GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     strategy:
       fail-fast: false
       matrix:
@@ -447,6 +449,7 @@ jobs:
     timeout-minutes: 120
     env:
       GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     strategy:
       fail-fast: false
       matrix:
@@ -510,6 +513,7 @@ jobs:
     timeout-minutes: 120
     env:
       GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -1270,6 +1274,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1288,6 +1293,25 @@ jobs:
 
       - name: Convert coverage counters to profile
         run: go tool covdata textfmt -i=${GOCOVERDIR} -o=coverage.out
+
+      - name: Reva usage signal
+        run: |
+          {
+            echo "## reva packages exercised (pkguse)"
+            echo '```'
+            cat ${GOCOVERDIR}/pkg_use.*.txt | awk '{c[$2]+=$3} END{for(k in c) print k, c[k]}' | sort
+            echo '```'
+            echo "## reva functions covered (covdata)"
+            echo '```'
+            go tool covdata func -i=${GOCOVERDIR} | grep owncloud/reva
+            echo '```'
+          } | tee reva-usage.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload reva usage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reva-usage
+          path: reva-usage.txt
 
       - name: Publish coverage summary
         run: |

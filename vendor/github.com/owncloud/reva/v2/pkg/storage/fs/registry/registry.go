@@ -19,6 +19,7 @@
 package registry
 
 import (
+	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
 	"github.com/owncloud/reva/v2/pkg/events"
 	"github.com/owncloud/reva/v2/pkg/storage"
 	"github.com/rs/zerolog"
@@ -34,5 +35,8 @@ var NewFuncs = map[string]NewFunc{}
 // Register registers a new storage backend function.
 // Not safe for concurrent use. Safe for use from package init.
 func Register(name string, f NewFunc) {
-	NewFuncs[name] = f
+	NewFuncs[name] = func(m map[string]interface{}, s events.Stream, l *zerolog.Logger) (storage.FS, error) {
+		pkguse.Record("storage/fs", name)
+		return f(m, s, l)
+	}
 }

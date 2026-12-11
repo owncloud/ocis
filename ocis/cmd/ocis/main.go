@@ -5,10 +5,13 @@ import (
 	"os"
 
 	"github.com/owncloud/ocis/v2/ocis/pkg/command"
+	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
 )
 
 func main() {
-	if err := command.Execute(); err != nil {
+	err := command.Execute()
+	pkguse.Dump()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
 		os.Exit(1)
 	}
