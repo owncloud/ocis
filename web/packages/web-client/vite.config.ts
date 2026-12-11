@@ -14,12 +14,12 @@ export default defineConfig({
   build: {
     lib: {
       entry: {
-        'web-client': resolve(__dirname, 'src/index.ts'),
-        'web-client/graph': resolve(__dirname, 'src/graph/index.ts'),
-        'web-client/graph/generated': resolve(__dirname, 'src/graph/generated/index.ts'),
-        'web-client/ocs': resolve(__dirname, 'src/ocs/index.ts'),
-        'web-client/sse': resolve(__dirname, 'src/sse/index.ts'),
-        'web-client/webdav': resolve(__dirname, 'src/webdav/index.ts')
+        'web-client': resolve(import.meta.dirname, 'src/index.ts'),
+        'web-client/graph': resolve(import.meta.dirname, 'src/graph/index.ts'),
+        'web-client/graph/generated': resolve(import.meta.dirname, 'src/graph/generated/index.ts'),
+        'web-client/ocs': resolve(import.meta.dirname, 'src/ocs/index.ts'),
+        'web-client/sse': resolve(import.meta.dirname, 'src/sse/index.ts'),
+        'web-client/webdav': resolve(import.meta.dirname, 'src/webdav/index.ts')
       }
     }
   },

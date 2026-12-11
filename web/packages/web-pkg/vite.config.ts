@@ -3,7 +3,7 @@ import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import dts from 'vite-plugin-dts'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 import vue from '@vitejs/plugin-vue'
-import pkg from './package.json' assert { type: 'json' }
+import pkg from './package.json' with { type: 'json' }
 
 const projectRootDir = searchForWorkspaceRoot(process.cwd())
 const external = [
@@ -35,8 +35,8 @@ export default defineConfig({
   build: {
     lib: {
       entry: {
-        index: resolve(__dirname, 'src/index.ts'),
-        testing: resolve(__dirname, 'src/testing/index.ts')
+        index: resolve(import.meta.dirname, 'src/index.ts'),
+        testing: resolve(import.meta.dirname, 'src/testing/index.ts')
       },
       name: 'web-pkg',
       fileName: (format, entryName) => {

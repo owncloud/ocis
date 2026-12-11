@@ -1,7 +1,6 @@
 import { defineConfig } from 'vitest/config'
-import path from 'path'
 
-const root = path.resolve(__dirname, './')
+const root = import.meta.dirname
 
 export default defineConfig({
   test: {
