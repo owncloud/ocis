@@ -608,6 +608,18 @@ func postprocessCleanReverseOrphans(
 					continue
 				}
 				if err := removeShare(ctx, args.GatewaySelector, s); err != nil {
+					if isGrantNotFoundError(err) {
+						if cfg.Sharing.UserSharingDriver == jsoncs3Driver {
+							if pruneErr := pruneJsoncs3SharesDoc(ocisBaseDataPath(), info.GetId()); pruneErr != nil {
+								fmt.Printf("    REV-REMOVE-FAILED share:%s %s error=%v\n", shareID, granteeLabel, pruneErr)
+								stats.Errors++
+								continue
+							}
+						}
+						fmt.Printf("    REV-REMOVED share:%s %s (grant already missing)\n", shareID, granteeLabel)
+						stats.Deleted++
+						continue
+					}
 					fmt.Printf("    REV-REMOVE-FAILED share:%s %s error=%v\n", shareID, granteeLabel, err)
 					stats.Errors++
 					if cfg.Sharing.UserSharingDriver == jsoncs3Driver {
@@ -747,9 +759,26 @@ func removeShare(ctx context.Context, gatewaySelector pool.Selectable[gateway.Ga
 		return err
 	}
 	if res.GetStatus().GetCode() != rpc.Code_CODE_OK {
-		return fmt.Errorf("remove share failed: %s", res.GetStatus().GetMessage())
+		return &removeShareError{code: res.GetStatus().GetCode(), message: res.GetStatus().GetMessage()}
 	}
 	return nil
+}
+
+type removeShareError struct {
+	code    rpc.Code
+	message string
+}
+
+func (e *removeShareError) Error() string {
+	return fmt.Sprintf("remove share failed: %s", e.message)
+}
+
+func isGrantNotFoundError(err error) bool {
+	var removeErr *removeShareError
+	if !errors.As(err, &removeErr) {
+		return false
+	}
+	return removeErr.code == rpc.Code_CODE_NOT_FOUND && strings.Contains(removeErr.message, "grant not found")
 }
 
 // healJsoncs3StoragesDocs scans jsoncs3 share-manager storages docs for invalid/empty JSON
@@ -1007,7 +1036,9 @@ func pruneJsoncs3SharesDoc(basepath string, resourceID *provider.ResourceId) err
 	if err := os.MkdirAll(filepath.Dir(docPath), 0755); err != nil {
 		return err
 	}
-	_ = os.WriteFile(docPath, nb, 0644)
+	if err := os.WriteFile(docPath, nb, 0644); err != nil {
+		return err
+	}
 	return nil
 }
 
