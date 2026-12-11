@@ -284,7 +284,12 @@ func nextWord(str string) (wt wordType, word, remaining string) {
 		for len(remaining) > 0 {
 			r, size = nextValidRune(remaining, r)
 
-			if !unicode.IsPunct(r) {
+			// '_' and '-' are both punctuation and connectors. A connector
+			// must start its own word so that it can be converted to the
+			// target connector, instead of being absorbed here and emitted
+			// verbatim (which would leave e.g. ToKebabCase("a._b") as
+			// "a._b" rather than "a.-b").
+			if !unicode.IsPunct(r) || isConnector(r) {
 				break
 			}
 

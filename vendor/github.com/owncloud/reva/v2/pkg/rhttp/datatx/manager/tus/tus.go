@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"path"
 	"regexp"
+	"strings"
 
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	"github.com/mitchellh/mapstructure"
@@ -41,6 +42,12 @@ import (
 	"github.com/owncloud/reva/v2/pkg/storagespace"
 	"github.com/owncloud/reva/v2/pkg/upload"
 )
+
+// checksumSetter is implemented by upload sessions that can receive a checksum.
+// tusAdapter satisfies this interface via its SetChecksum method.
+type checksumSetter interface {
+	SetChecksum(ctx context.Context, checksum string) error
+}
 
 func init() {
 	registry.Register("tus", New)
@@ -173,6 +180,20 @@ func (m *manager) Handler(coord upload.Coordinator, _ storage.FS) (http.Handler,
 			defer func() {
 				metrics.UploadsActive.Sub(1)
 			}()
+			// Store Upload-Checksum into the session before tusd processes the chunk.
+			// tusd v2 dropped built-in checksum support; we bridge the gap so that
+			// FinishUpload can verify the checksum once all bytes have arrived.
+			if cs := r.Header.Get(net.HeaderUploadChecksum); cs != "" {
+				id := path.Base(r.URL.Path)
+				if up, err := coord.GetUpload(r.Context(), id); err == nil {
+					if setter, ok := up.(checksumSetter); ok {
+						parts := strings.SplitN(cs, " ", 2)
+						if len(parts) == 2 {
+							_ = setter.SetChecksum(r.Context(), strings.ToLower(parts[0])+" "+parts[1])
+						}
+					}
+				}
+			}
 			// set etag, mtime and file id
 			setHeaders(coord, w, r)
 			handler.PatchFile(w, r)
