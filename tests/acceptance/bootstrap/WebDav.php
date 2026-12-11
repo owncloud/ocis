@@ -1166,6 +1166,110 @@ trait WebDav {
 	}
 
 	/**
+	 * @param string $user
+	 * @param string $resourceUrl
+	 * @param string $signingKey
+	 *
+	 * @return string
+	 */
+	private function getSignedUrl(
+		string $user,
+		string $resourceUrl,
+		string $signingKey,
+	): string {
+		// values copied from web/packages/web-client/src/ocs/urlSign.ts
+		$algorithm = 'sha512';
+		$ttl = 1200;
+		$hashLength = 32;
+		$iterationCount = 10000;
+
+		$urlParameters = [
+			'OC-Credential' => $user,
+			'OC-Date' => date('Y-m-d\TH:i:s.000\Z'),
+			'OC-Expires' => $ttl,
+			'OC-Verb' => 'GET',
+		];
+		$urlParameters = http_build_query($urlParameters, '', '&');
+
+		$resourceUrl = "$resourceUrl?$urlParameters";
+
+		$signature = hash_pbkdf2(
+			$algorithm,
+			$resourceUrl,
+			$signingKey,
+			$iterationCount,
+			$hashLength * 2, // needs to be doubled because php function uses hex instead of binary
+		);
+
+		$signatureParameters = [
+			'OC-Algo' => "PBKDF2/$iterationCount-SHA512",
+			'OC-Signature' => $signature,
+		];
+
+		return $resourceUrl . '&' . http_build_query($signatureParameters, '', '&');
+	}
+
+	/**
+	 * @param string $user
+	 * @param array|null $headers
+	 *
+	 * @return string
+	 */
+	private function requestSigningKey(
+		string $user,
+		?array $headers = [],
+	): string {
+		$accessToken = $this->getOcisUserToken($user)['token']['accessToken'];
+		$headers['Authorization'] = 'Bearer ' . $accessToken;
+
+		$response = HttpRequestHelper::sendRequest(
+			$this->getBaseUrl() . '/ocs/v1.php/cloud/user/signing-key',
+			'GET',
+			null,
+			null,
+			$headers,
+		);
+
+		$this->theHTTPStatusCodeShouldBe(
+			200,
+			__METHOD__ . "Expected response status code is 200 but got " . $response->getStatusCode(),
+			$response,
+		);
+
+		return (string)HttpRequestHelper::getResponseXml($response)->data->{'signing-key'};
+	}
+
+	/**
+	 * @param string $user
+	 * @param string $fileName
+	 * @param array|null $headers
+	 * @param string|null $spaceId
+	 *
+	 * @return ResponseInterface
+	 */
+	public function downloadFileAsUserUsingPresignedUrl(
+		string $user,
+		string $fileName,
+		?array $headers = [],
+		?string $spaceId = null,
+	): ResponseInterface {
+		$user = $this->getActualUsername($user);
+
+		$signingKey = $this->requestSigningKey($user, $headers);
+
+		$davPath = WebDavHelper::getDavPath($this->getDavPathVersion());
+		$resourceUrl = $this->getBaseUrl() . WebDavHelper::encodePath("/$davPath/$spaceId/$fileName");
+
+		$presignedUrl = $this->getSignedUrl(
+			$user,
+			$resourceUrl,
+			$signingKey,
+		);
+
+		return HttpRequestHelper::sendRequest($presignedUrl);
+	}
+
+	/**
 	 * @When the public gets the size of the last shared public link using the WebDAV API
 	 *
 	 * @return void
@@ -1586,7 +1690,7 @@ trait WebDav {
 				// Allow the table of expected elements to have entries that do
 				// not have to specify the "implied" leading slash, or have multiple
 				// leading slashes, to make scenario outlines more flexible
-				$expectedElement = $this->encodePath($expectedElement);
+				$expectedElement = WebDavHelper::encodePath($expectedElement);
 				$expectedElement = "/" . \ltrim($expectedElement, "/");
 				$webdavPath = "/" . $this->getFullDavFilesPath($user) . $expectedElement;
 				$element = $responseXmlObject->xpath(
@@ -1617,7 +1721,7 @@ trait WebDav {
 				// but the response has encoded values for the special characters like:
 				//       /some-folder%20with%20spaces/sub-folder
 				// So we need both $elementToRequest and $expectedElement
-				$expectedElement = $this->encodePath($elementToRequest);
+				$expectedElement = WebDavHelper::encodePath($elementToRequest);
 				$responseXmlObject = HttpRequestHelper::getResponseXml(
 					$this->listFolder(
 						$user,
@@ -3489,19 +3593,6 @@ trait WebDav {
 			null,
 			"uploads",
 		);
-	}
-
-	/**
-	 * URL encodes the given path but keeps the slashes
-	 *
-	 * @param string $path to encode
-	 *
-	 * @return string encoded path
-	 */
-	public function encodePath(string $path): string {
-		// slashes need to stay
-		// in ocis even brackets are encoded
-		return \str_replace('%2F', '/', \rawurlencode($path));
 	}
 
 	/**

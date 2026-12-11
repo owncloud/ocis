@@ -2388,6 +2388,55 @@ class SpacesContext implements Context {
 	}
 
 	/**
+	 * @When /^user "([^"]*)" downloads file "([^"]*)" from space "([^"]*)"(| in vault)? using pre-signed URL$/
+	 *
+	 * @param string $user
+	 * @param string $fileName
+	 * @param string $spaceName
+	 * @param string $isVault
+	 *
+	 * @return void
+	 * @throws GuzzleException
+	 */
+	public function userDownloadsFileFromSpaceUsingPresignedUrl(
+		string $user,
+		string $fileName,
+		string $spaceName,
+		string $isVault,
+	): void {
+		$isVault = trim($isVault) === "in vault";
+		$spaceId = $this->getSpaceIdByName($user, $spaceName, $isVault);
+		if ($spaceName === "Shares"
+			&& $this->featureContext->getDavPathVersion() !== WebDavHelper::DAV_VERSION_SPACES
+		) {
+			$fileName = "Shares/$fileName";
+		}
+
+		$response = $this->featureContext->downloadFileAsUserUsingPresignedUrl(
+			$user,
+			$fileName,
+			null,
+			$spaceId,
+		);
+
+		// Async uploads (OCIS_ASYNC_UPLOADS=true) may leave the file in
+		// postprocessing state briefly.  Retry on HTTP 425 (Too Early).
+		$retries = 10;
+		while ($response->getStatusCode() === 425 && $retries > 0) {
+			\sleep(1);
+			$response = $this->featureContext->downloadFileAsUserUsingPresignedUrl(
+				$user,
+				$fileName,
+				null,
+				$spaceId,
+			);
+			$retries--;
+		}
+
+		$this->featureContext->setResponse($response);
+	}
+
+	/**
 	 * @When /^user "([^"]*)" moves (?:file|folder) "([^"]*)" from space "([^"]*)" to "([^"]*)" inside space "([^"]*)" using the WebDAV API$/
 	 *
 	 * @param string $user
