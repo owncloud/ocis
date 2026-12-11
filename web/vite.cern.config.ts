@@ -1,5 +1,5 @@
 import { PluginOption, defineConfig, searchForWorkspaceRoot } from 'vite'
-import _defineConfig, { historyModePlugins } from './vite.config'
+import _defineConfig, { historyModePlugins } from './vite.config.ts'
 import { join } from 'path'
 
 /**

@@ -1,13 +1,13 @@
 import { resolve } from 'path'
 import { defineConfig } from 'vite'
 import dts from 'vite-plugin-dts'
-import pkg from './package.json' assert { type: 'json' }
+import pkg from './package.json' with { type: 'json' }
 import vue from '@vitejs/plugin-vue'
 
 export default defineConfig({
   build: {
     lib: {
-      entry: resolve(__dirname, 'src/index.ts'),
+      entry: resolve(import.meta.dirname, 'src/index.ts'),
       name: 'web-test-helpers',
       // `.cjs` for the umd build: the package is ESM (`"type": "module"`), so a `.js` file
       // can't be `require`d - which is what publishConfig.exports points the `require`

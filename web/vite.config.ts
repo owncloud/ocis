@@ -9,7 +9,7 @@ import {
 import vue from '@vitejs/plugin-vue'
 import { viteStaticCopy } from 'vite-plugin-static-copy'
 import { treatAsCommonjs } from 'vite-plugin-treat-umd-as-commonjs'
-import visualizer from 'rollup-plugin-visualizer'
+import { visualizer } from 'rollup-plugin-visualizer'
 import compression from 'rollup-plugin-gzip'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 
@@ -17,7 +17,7 @@ import { basename, join } from 'path'
 import { existsSync, readdirSync, readFileSync } from 'fs'
 
 // build config
-import { compilerOptions } from './vite.config.common'
+import { compilerOptions } from './vite.config.common.ts'
 import { getUserAgentRegex } from 'browserslist-useragent-regexp'
 import browserslistToEsbuild from 'browserslist-to-esbuild'
 import fetch from 'node-fetch'
@@ -175,7 +175,10 @@ export default defineConfig(({ mode, command }) => {
         // That's why we need to put all styles of our monorepo apps into a monolithic css file for now
         // Once the above issue is resolved or we switch to @vitejs/plugin-vue, we can remove the `cssCodeSplit` setting here
         cssCodeSplit: false,
-        rollupOptions: {
+        // never inline fonts as data: URIs, they are blocked by the `font-src 'self'` CSP
+        assetsInlineLimit: (filePath: string) =>
+          /\.(woff2?|ttf|otf|eot)$/.test(filePath) ? false : undefined,
+        rolldownOptions: {
           preserveEntrySignatures: 'strict',
           input,
           output: {
@@ -246,22 +249,26 @@ export default defineConfig(({ mode, command }) => {
         }),
         viteStaticCopy({
           targets: (() => {
-            const targets = [
+            const targets: Parameters<typeof viteStaticCopy>[0]['targets'] = [
               ...['fonts', 'icons'].map((name) => ({
                 src: `packages/design-system/src/assets/${name}/*`,
-                dest: `${name}`
+                dest: `${name}`,
+                rename: { stripBase: true as const }
               })),
               {
                 src: 'node_modules/requirejs/require.js',
-                dest: 'js'
+                dest: 'js',
+                rename: { stripBase: true }
               }
             ]
 
             // in development this is handled by the proxy
             if (production) {
               targets.push({
-                src: `./packages/web-runtime/themes/*`,
-                dest: `themes`
+                // keep the directory structure below `themes`
+                src: `packages/web-runtime/themes/**/*`,
+                dest: `themes`,
+                rename: { stripBase: 3 }
               })
             }
 
