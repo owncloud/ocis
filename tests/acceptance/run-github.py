@@ -482,8 +482,12 @@ def main() -> int:
     # php deps
     run(["composer", "install", "--no-progress"],
         env={"COMPOSER_NO_INTERACTION": "1", "COMPOSER_NO_AUDIT": "1"})
+    # COMPOSER_NO_SECURITY_BLOCKING: composer >= 2.9 refuses packages with advisories
+    # (COMPOSER_NO_AUDIT only disables the post-install audit report). The test-only
+    # behat deps (tus-php -> carbon/predis) are affected; this is not shipped code.
     run(["composer", "bin", "behat", "install", "--no-progress"],
-        env={"COMPOSER_NO_INTERACTION": "1", "COMPOSER_NO_AUDIT": "1"})
+        env={"COMPOSER_NO_INTERACTION": "1", "COMPOSER_NO_AUDIT": "1",
+             "COMPOSER_NO_SECURITY_BLOCKING": "1"})
 
     # optional services
     procs = []

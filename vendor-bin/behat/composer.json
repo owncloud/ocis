@@ -5,6 +5,9 @@
     },
     "allow-plugins": {
       "composer/package-versions-deprecated": true
+    },
+    "audit": {
+      "block-insecure": false
     }
   },
   "require": {
