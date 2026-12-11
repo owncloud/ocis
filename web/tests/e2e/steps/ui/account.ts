@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import { objects } from '../../support'
 import { getWorld } from '../../environment/world'
+import { quotaType } from '../../environment/constants'
 
 export async function userChangesLanguage({
   stepUser,
@@ -79,14 +80,17 @@ export async function userDisablesNotificationEvents({
 
 export async function userShouldHaveQuota({
   stepUser,
-  quota
+  quota,
+  reload = true,
+  type = quotaType.total
 }: {
   stepUser: string
   quota: string
+  reload?: boolean
+  type?: typeof quotaType.total | typeof quotaType.used
 }): Promise<void> {
   const world = getWorld()
   const { page } = world.actorsEnvironment.getActor({ key: stepUser })
   const accountObject = new objects.account.Account({ page })
-  const actualQuota = await accountObject.getQuotaValue()
-  expect(actualQuota).toBe(quota)
+  await expect.poll(() => accountObject.getQuotaValue({ reload, type })).toBe(quota)
 }
