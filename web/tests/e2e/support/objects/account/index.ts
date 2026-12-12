@@ -8,8 +8,8 @@ export class Account {
     this.#page = page
   }
 
-  getQuotaValue(): Promise<string> {
-    return po.getQuotaValue({ page: this.#page })
+  getQuotaValue(args: { reload?: boolean; type?: 'used' | 'total' } = {}): Promise<string> {
+    return po.getQuotaValue({ page: this.#page, ...args })
   }
 
   getUserInfo(key: string): Promise<string> {
