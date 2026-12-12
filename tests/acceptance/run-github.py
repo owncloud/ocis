@@ -828,7 +828,7 @@ def main() -> int:
                 pass
         for p in procs:
             try:
-                p.wait(timeout=10)
+                p.wait(timeout=60)
             except Exception:
                 try:
                     p.kill()

@@ -26,7 +26,7 @@ END {
 { echo "package,class,funcs,non_init_covered"; cat "$out/packages.body"; } > "$out/packages.csv"
 rm "$out/packages.body"
 
-cat "$cov"/pkg_use.*.txt 2>/dev/null | awk '{c[$2] += $3} END {for (k in c) print k, c[k]}' | sort > "$out/pkguse.txt" || true
+awk '$1 == "REVA_PKG_USE" && NF == 3 {c[$2] += $3} END {for (k in c) print k, c[k]}' "$cov"/pkg_use.*.txt | sort > "$out/pkguse.txt"
 
 {
   echo "loader_file,package,class"

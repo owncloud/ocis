@@ -357,6 +357,14 @@ jobs:
         env:
           TIKA_IMAGE: ${{ matrix.tika_image }}
 
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
       - name: Upload raw coverage data
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -421,6 +429,14 @@ jobs:
           mkdir -p "$GOCOVERDIR"
           BEHAT_SUITES="${{ matrix.suite }}" python3 tests/acceptance/run-github.py
 
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
       - name: Upload raw coverage data
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -484,6 +500,14 @@ jobs:
         run: |
           mkdir -p "$GOCOVERDIR"
           BEHAT_SUITES="${{ matrix.suite }}" OCIS_LDAP_POOL_ENABLED=true python3 tests/acceptance/run-github.py
+
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
 
       - name: Upload raw coverage data
         if: ${{ !cancelled() }}
@@ -614,6 +638,14 @@ jobs:
           ACCEPTANCE_TEST_TYPE=core-api \
           WITH_REMOTE_PHP=true \
           python3 tests/acceptance/run-github.py
+
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
 
       - name: Upload raw coverage data
         if: ${{ !cancelled() }}
@@ -853,6 +885,14 @@ jobs:
           path: web/reports/e2e/a11y-report.json
           retention-days: 7
 
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
       - name: Upload raw coverage data
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -909,6 +949,14 @@ jobs:
       - name: Run litmus
         run: python3 tests/acceptance/run-litmus.py
 
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
       - name: Upload raw coverage data
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -962,6 +1010,14 @@ jobs:
 
       - name: Run cs3api validator
         run: python3 tests/acceptance/run-cs3api.py
+
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
 
       - name: Upload raw coverage data
         if: ${{ !cancelled() }}
@@ -1017,6 +1073,14 @@ jobs:
       - name: Run WOPI validator (builtin)
         run: python3 tests/acceptance/run-wopi.py --type builtin
 
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
       - name: Upload raw coverage data
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1070,6 +1134,14 @@ jobs:
 
       - name: Run WOPI validator (cs3)
         run: python3 tests/acceptance/run-wopi.py --type cs3
+
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
 
       - name: Upload raw coverage data
         if: ${{ !cancelled() }}

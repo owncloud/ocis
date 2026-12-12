@@ -7,6 +7,7 @@ import (
 	"sort"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 var counts sync.Map
@@ -19,7 +20,7 @@ func Record(registry, name string) {
 func Dump() {
 	out := os.Stdout
 	if d := os.Getenv("REVA_PKG_USE_DIR"); d != "" {
-		if fh, err := os.Create(filepath.Join(d, fmt.Sprintf("pkg_use.%d.txt", os.Getpid()))); err == nil {
+		if fh, err := os.Create(filepath.Join(d, fmt.Sprintf("pkg_use.%d.%d.txt", os.Getpid(), time.Now().UnixNano()))); err == nil {
 			defer fh.Close()
 			out = fh
 		}
