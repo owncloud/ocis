@@ -15,7 +15,7 @@ create-cluster:
 	@mkdir -p $(LOGS_DIR)
 	@chmod 777 $(LOGS_DIR)
 	k3d cluster create local-ocis \
-		-p '80:80@loadbalancer' -p '443:443@loadbalancer' -p '9100-9399:30100-30399@loadbalancer' \
+		-p '80:80@loadbalancer' -p '127.0.0.1:443:443@loadbalancer' -p '$(HOST_IP):443:443@loadbalancer' -p '9100-9399:30100-30399@loadbalancer' \
 		--k3s-arg '--tls-san=k3d@server:*' --k3s-arg '--disable=metrics-server@server:*' \
 		--host-alias $(HOST_IP):ocis-server --host-alias $(HOST_IP):federation-ocis-server \
 		-v $(LOGS_DIR):/logs \
