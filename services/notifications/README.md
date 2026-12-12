@@ -46,28 +46,16 @@ Custom email templates referenced via `NOTIFICATIONS_EMAIL_TEMPLATE_PATH` must a
 The `templates/html` subfolder contains a default HTML template provided by ocis. When using a custom HTML template, hosted images can either be linked with standard HTML code like ```<img src="https://raw.githubusercontent.com/owncloud/core/master/core/img/logo-mail.gif" alt="logo-mail"/>``` or embedded as a CID source ```<img src="cid:logo-mail.gif" alt="logo-mail"/>```. In the latter case, image files must be located in the `templates/html/img` subfolder. Supported embedded image types are png, jpeg, and gif.
 Consider that embedding images via a CID resource may not be fully supported in all email web clients.
 
-### Branded example template
-
-The [ocis_full example](https://github.com/owncloud/ocis/tree/master/deployments/examples/ocis_full/config/ocis/notifications) ships a custom template set in the ownCloud brand: palette, font stack, inline logo and the tagline "ownCloud - a Kiteworks Company. Open Source. Original. Yours." in the footer. It is an opt-in example, the embedded default templates are unchanged.
-
-To try it with the Mailpit mail catcher of the example, uncomment `MAIL_SERVER=:mailserver.yml` and `BRANDED_EMAIL=:notifications_branded_template.yml` in the `.env` file and restart. The overlay mounts the folder read-only at `/etc/ocis-notifications` and sets `NOTIFICATIONS_EMAIL_TEMPLATE_PATH` to it. For other deployments, copy the folder and point `NOTIFICATIONS_EMAIL_TEMPLATE_PATH` at it.
-
-Design rules of the example:
-
--   Table layout with inline CSS and one `<style>` rule, no scripts, forms, links, remote images, fonts, web beacons or hidden content. The only link in a mail is the one the service generates.
--   Brand colours only, no pure black, at least 14px text, WCAG AA contrast. The font stack starts with Source Sans and falls back to system fonts, no web font is loaded.
--   HTML template at most 6 KB, text template at most 512 bytes, logo at most 5 KB. The text and HTML parts carry the same message.
--   The logo is a PNG rendered from the official ownCloud SVG and attached inline (`cid:owncloud-logo.png`), because most mail clients do not render SVG. This is the only deviation from using the SVG unchanged.
+### Limits of custom templates
 
 Limitations that come from how templates are processed:
 
 -   Templates are parsed with `html/template`, which removes HTML comments. Outlook conditional comments (`<!--[if mso]>`) therefore cannot be used.
--   Only `{{ .Greeting }}`, `{{ .MessageBody }}` and `{{ .CallToAction }}` are available. A button would need markup from the service, so the call to action is a styled callout instead. Grouped mails have no call to action.
--   Every png, jpeg and gif in `templates/html/img/` is attached to every mail, and the folder must exist. Keep only the logo in it.
+-   Only `{{ .Greeting }}`, `{{ .MessageBody }}` and `{{ .CallToAction }}` are available. Grouped mails have no call to action.
+-   Every png, jpeg and gif in `templates/html/img/` is attached to every mail, and the folder must exist.
 -   Inline images must be written as `<img src="cid:<file name>">` with double quotes. The mail library rewrites exactly this pattern to the generated Content-ID of the attached file.
--   The card is fluid (`width:100%;max-width:600px`) so it fits phones. Outlook desktop ignores `max-width` and may stretch the card to the window width. A fixed 600px width was tested and rejected because it cuts the mail off on phones.
 
-The tests in `pkg/email` render the shipped files for every message and locale and check size, palette, contrast, external resources and hostile input.
+For a complete branded template set, see the [ocis_full example](https://github.com/owncloud/ocis/tree/master/deployments/examples/ocis_full#branded-email-template).
 
 ## Sending Grouped Emails
 

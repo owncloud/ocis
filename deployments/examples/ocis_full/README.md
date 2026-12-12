@@ -71,6 +71,23 @@ It is reachable at `https://${OCIS_MCP_DOMAIN:-mcp.owncloud.test}` once enabled.
 - `OCIS_MCP_APP_TOKEN_USER` / `OCIS_MCP_APP_TOKEN_VALUE` — an oCIS app token, created with `docker-compose exec ocis ocis auth-app create --user-name="admin" --expiration="8760h"`.
   **Note:** the `auth-app` service is not started by default — add `auth-app` to `START_ADDITIONAL_SERVICES` in `.env` first, or the command above will silently create an empty token.
 
+### Branded Email Template
+
+The folder `config/ocis/notifications` holds a custom email template set in the ownCloud brand: palette, font stack, inline logo and the tagline "ownCloud - a Kiteworks Company. Open Source. Original. Yours." in the footer. It is optional, the embedded default templates are unchanged. To enable it, uncomment the corresponding variable in the `.env` file:
+- `BRANDED_EMAIL=:notifications_branded_template.yml`
+
+The overlay mounts the folder read-only at `/etc/ocis-notifications` and sets `NOTIFICATIONS_EMAIL_TEMPLATE_PATH` to it. To look at the mails, also enable the Mailpit mail catcher with `MAIL_SERVER=:mailserver.yml`. For other deployments, copy the folder and point `NOTIFICATIONS_EMAIL_TEMPLATE_PATH` at it.
+
+Design rules of the example:
+- Table layout with inline CSS and one `<style>` rule. No scripts, forms, remote images, fonts, web beacons or hidden content. The only link in a mail is the one the service generates.
+- Brand colours only, no pure black, at least 14px text. The font stack starts with Source Sans and falls back to system fonts, no web font is loaded.
+- The text and HTML parts carry the same message.
+- The logo is a PNG rendered from the official ownCloud SVG and attached inline (`cid:owncloud-logo.png`), because most mail clients do not render SVG. This is the only deviation from using the SVG unchanged.
+- The card is fluid (`width:100%;max-width:600px`) so it fits phones. Outlook desktop ignores `max-width` and may stretch it to the window width.
+- The call to action is a styled callout, not a button, because the service only provides `{{ .CallToAction }}` as ready-made markup.
+
+See the [notifications service documentation](https://github.com/owncloud/ocis/tree/master/services/notifications#limits-of-custom-templates) for the limits of custom templates.
+
 ### Tracing with Grafana Tempo
 
 [Grafana Tempo](https://grafana.com/oss/tempo/) stores the traces of oCIS, and Grafana shows them. Use this setup only for tests and debugging. Grafana gives admin access with no login.
