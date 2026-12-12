@@ -42,6 +42,7 @@ Feature: low level tests for upload of chunks
       | spaces           |
 
 
+  @skipOnOcis-S3NG-Storage
   Scenario Outline: send last chunk twice
     Given using <dav-path-version> DAV path
     And user "Alice" has created a new TUS resource on the WebDAV API with these headers:

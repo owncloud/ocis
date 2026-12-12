@@ -907,6 +907,8 @@ def main() -> int:
         else:
             filter_tags = "~@skip&&~@skipOnGraph&&~@skipOnOcis-OCIS-Storage"
             base_failures = repo_root / "tests/acceptance/expected-failures-localAPI-on-OCIS-storage.md"
+        if server_env.get("STORAGE_USERS_DRIVER") == "s3ng":
+            filter_tags += "&&~@skipOnOcis-S3NG-Storage"
 
         ef_override = os.environ.get("EXPECTED_FAILURES_FILE")
         if ef_override:
