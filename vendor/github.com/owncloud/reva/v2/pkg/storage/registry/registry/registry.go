@@ -18,7 +18,10 @@
 
 package registry
 
-import "github.com/owncloud/reva/v2/pkg/storage"
+import (
+	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
+	"github.com/owncloud/reva/v2/pkg/storage"
+)
 
 // NewFunc is the function that storage broker implementations
 // should register at init time.
@@ -30,5 +33,8 @@ var NewFuncs = map[string]NewFunc{}
 // Register registers a new storage broker new function.
 // Not safe for concurrent use. Safe for use from package init.
 func Register(name string, f NewFunc) {
-	NewFuncs[name] = f
+	NewFuncs[name] = func(m map[string]interface{}) (storage.Registry, error) {
+		pkguse.Record("storage/registry", name)
+		return f(m)
+	}
 }

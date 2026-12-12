@@ -11,6 +11,7 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/oidc"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/router"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/webdav"
+	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 )
@@ -66,6 +67,7 @@ func Authentication(auths []Authenticator, opts ...Option) func(next http.Handle
 			if isOIDCTokenAuth(r) || ri.IsRouteUnprotected() || r.Method == http.MethodOptions {
 				// Either this is a request that does not need any authentication or
 				// the authentication for this request is handled by the IdP.
+				pkguse.Record("proxy/authenticator", "unauthenticated-or-idp-route")
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -74,6 +76,7 @@ func Authentication(auths []Authenticator, opts ...Option) func(next http.Handle
 			for _, a := range auths {
 				req, err := a.Authenticate(r)
 				if err == nil {
+					pkguse.Record("proxy/authenticator", fmt.Sprintf("%T", a))
 					next.ServeHTTP(w, req)
 					return
 				}

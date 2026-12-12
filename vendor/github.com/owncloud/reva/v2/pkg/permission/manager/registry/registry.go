@@ -18,7 +18,10 @@
 
 package registry
 
-import "github.com/owncloud/reva/v2/pkg/permission"
+import (
+	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
+	"github.com/owncloud/reva/v2/pkg/permission"
+)
 
 // NewFunc is the function that permission managers
 // should register at init time.
@@ -30,5 +33,8 @@ var NewFuncs = map[string]NewFunc{}
 // Register registers a new permission manager new function.
 // Not safe for concurrent use. Safe for use from package init.
 func Register(name string, f NewFunc) {
-	NewFuncs[name] = f
+	NewFuncs[name] = func(m map[string]interface{}) (permission.Manager, error) {
+		pkguse.Record("permission/manager", name)
+		return f(m)
+	}
 }

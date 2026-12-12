@@ -20,6 +20,7 @@ package registry
 
 import (
 	"github.com/owncloud/reva/v2/pkg/auth"
+	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
 )
 
 // NewCredentialFunc is the function that credential strategies
@@ -32,5 +33,8 @@ var NewCredentialFuncs = map[string]NewCredentialFunc{}
 // Register registers a new auth strategy  new function.
 // Not safe for concurrent use. Safe for use from package init.
 func Register(name string, f NewCredentialFunc) {
-	NewCredentialFuncs[name] = f
+	NewCredentialFuncs[name] = func(m map[string]interface{}) (auth.CredentialStrategy, error) {
+		pkguse.Record("auth/credential", name)
+		return f(m)
+	}
 }

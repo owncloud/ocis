@@ -732,6 +732,14 @@ github.com/owncloud/libre-graph-api-go v1.0.5-0.20260216101009-eeac018af245 h1:J
 github.com/owncloud/libre-graph-api-go v1.0.5-0.20260216101009-eeac018af245/go.mod h1:z61VMGAJRtR1nbgXWiNoCkxUXP1B3Je9rMuJbnGd+Og=
 github.com/owncloud/reva/v2 v2.0.0-20261201110845-6d55d2e3ce94 h1:wdQ/4E5eXT2xNJ/bV0vm39rLizS3CpOym22oP/LMJZg=
 github.com/owncloud/reva/v2 v2.0.0-20261201110845-6d55d2e3ce94/go.mod h1:tpjYDGepjEQ2qAaTWMfnt38+xfh6RTbXIVqAPqTy0DE=
+github.com/owncloud/reva/v2 v2.0.0-20261211231344-ce89e02eb628 h1:UYF7Srpkmubzi3ZpDUyptb8qBrNn+Y0Y42O9eXBThqU=
+github.com/owncloud/reva/v2 v2.0.0-20261211231344-ce89e02eb628/go.mod h1:tpjYDGepjEQ2qAaTWMfnt38+xfh6RTbXIVqAPqTy0DE=
+github.com/owncloud/reva/v2 v2.0.0-20261212004316-2e3f71bb444d h1:0Hpfd/nJmM5zJHPma8ylGgDU0rq846+fZ/xXQAk39wQ=
+github.com/owncloud/reva/v2 v2.0.0-20261212004316-2e3f71bb444d/go.mod h1:tpjYDGepjEQ2qAaTWMfnt38+xfh6RTbXIVqAPqTy0DE=
+github.com/owncloud/reva/v2 v2.0.0-20261212021606-8caf69e080e1 h1:JqTR6dwkgkFI8DUeL7CxZ8m6Zo9S/kS9LdPfTzTPf9s=
+github.com/owncloud/reva/v2 v2.0.0-20261212021606-8caf69e080e1/go.mod h1:tpjYDGepjEQ2qAaTWMfnt38+xfh6RTbXIVqAPqTy0DE=
+github.com/owncloud/reva/v2 v2.0.0-20261212035155-e0a284f0c3ba h1:ZuMiwiJ2kefuvJLL1fOsw5z6UaK0ZIjtBd3QaP0nrSs=
+github.com/owncloud/reva/v2 v2.0.0-20261212035155-e0a284f0c3ba/go.mod h1:tpjYDGepjEQ2qAaTWMfnt38+xfh6RTbXIVqAPqTy0DE=
 github.com/oxtoacart/bpool v0.0.0-20190530202638-03653db5a59c h1:rp5dCmg/yLR3mgFuSOe4oEnDDmGLROTvMragMUXpTQw=
 github.com/oxtoacart/bpool v0.0.0-20190530202638-03653db5a59c/go.mod h1:X07ZCGwUbLaax7L0S3Tw4hpejzu63ZrrQiUe6W0hcy0=
 github.com/patrickmn/go-cache v2.1.0+incompatible h1:HRMgzkcYKYpi3C8ajMPV8OFXaaRUnok+kx1WdO15EQc=

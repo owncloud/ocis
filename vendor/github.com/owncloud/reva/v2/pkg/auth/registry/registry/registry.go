@@ -18,7 +18,10 @@
 
 package registry
 
-import "github.com/owncloud/reva/v2/pkg/auth"
+import (
+	"github.com/owncloud/reva/v2/pkg/auth"
+	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
+)
 
 // NewFunc is the function that auth registry implementations
 // should register at init time.
@@ -30,5 +33,8 @@ var NewFuncs = map[string]NewFunc{}
 // Register registers a new auth registry new function.
 // Not safe for concurrent use. Safe for use from package init.
 func Register(name string, f NewFunc) {
-	NewFuncs[name] = f
+	NewFuncs[name] = func(m map[string]interface{}) (auth.Registry, error) {
+		pkguse.Record("auth/registry", name)
+		return f(m)
+	}
 }

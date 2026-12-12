@@ -216,6 +216,7 @@ jobs:
     timeout-minutes: 120
     env:
       GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -270,6 +271,27 @@ jobs:
           - suite: apiSearchContent-tika4
             behat_suite: apiSearchContent
             tika_image: apache/tika:4.2.0-full
+          # reva usage under the s3ng storage driver, as deployed by deployments/examples/ocis_full/s3ng.yml
+          # and the ocis-charts storageusers.storageBackend.driver option (tests/config/ci/profiles/s3ng.env)
+          - suite: p__s3ng__apiSpaces
+            behat_suite: apiSpaces
+            profile: s3ng
+          - suite: p__s3ng__apiSpacesDavOperation
+            behat_suite: apiSpacesDavOperation
+            profile: s3ng
+          - suite: p__s3ng__apiSharingNgShares
+            behat_suite: apiSharingNgShares
+            profile: s3ng
+          - suite: p__s3ng__coreApiWebdavUpload
+            behat_suite: "coreApiWebdavMove1,coreApiWebdavPreviews,coreApiWebdavUpload,coreApiWebdavUploadTUS"
+            profile: s3ng
+            test_type: core-api
+            with_remote_php: "true"
+          - suite: p__s3ng__coreApiTrashbin
+            behat_suite: "coreApiTrashbin,coreApiTrashbinRestore,coreApiWebdavEtagPropagation1,coreApiWebdavEtagPropagation2"
+            profile: s3ng
+            test_type: core-api
+            with_remote_php: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -349,12 +371,33 @@ jobs:
       - name: Restore binary permissions
         run: chmod +x ocis/bin/ocis tests/ociswrapper/bin/ociswrapper
 
+      # minio/minio is gone from Docker Hub; Chainguard publishes MinIO RELEASE.2026-12-10T19-06-49Z
+      - name: Start MinIO
+        if: matrix.profile == 's3ng'
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=ocis -e MINIO_ROOT_PASSWORD=ocis-secret-key \
+            --entrypoint sh cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5 \
+            -c 'mkdir -p /tmp/data/ocis-bucket && minio server --address :9000 /tmp/data'
+          timeout 60 bash -c 'until curl -sf http://localhost:9000/minio/health/live; do sleep 1; done'
+
       - name: Run ${{ matrix.suite }}
         run: |
           mkdir -p "$GOCOVERDIR"
-          BEHAT_SUITES=${{ matrix.behat_suite || matrix.suite }} python3 tests/acceptance/run-github.py
+          BEHAT_SUITES="${{ matrix.behat_suite || matrix.suite }}" python3 tests/acceptance/run-github.py
         env:
           TIKA_IMAGE: ${{ matrix.tika_image }}
+          OCIS_PROFILE_ENV_FILE: ${{ matrix.profile && format('tests/config/ci/profiles/{0}.env', matrix.profile) || '' }}
+          ACCEPTANCE_TEST_TYPE: ${{ matrix.test_type || 'api' }}
+          WITH_REMOTE_PHP: ${{ matrix.with_remote_php || 'false' }}
+
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
 
       - name: Upload raw coverage data
         if: ${{ !cancelled() }}
@@ -384,6 +427,7 @@ jobs:
     timeout-minutes: 120
     env:
       GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     strategy:
       fail-fast: false
       matrix:
@@ -419,6 +463,14 @@ jobs:
           mkdir -p "$GOCOVERDIR"
           BEHAT_SUITES="${{ matrix.suite }}" python3 tests/acceptance/run-github.py
 
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
       - name: Upload raw coverage data
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -447,6 +499,7 @@ jobs:
     timeout-minutes: 120
     env:
       GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     strategy:
       fail-fast: false
       matrix:
@@ -482,6 +535,14 @@ jobs:
           mkdir -p "$GOCOVERDIR"
           BEHAT_SUITES="${{ matrix.suite }}" OCIS_LDAP_POOL_ENABLED=true python3 tests/acceptance/run-github.py
 
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
       - name: Upload raw coverage data
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -510,6 +571,7 @@ jobs:
     timeout-minutes: 120
     env:
       GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -611,6 +673,14 @@ jobs:
           WITH_REMOTE_PHP=true \
           python3 tests/acceptance/run-github.py
 
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
       - name: Upload raw coverage data
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -637,6 +707,9 @@ jobs:
     needs: [build-and-test]
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -703,6 +776,9 @@ jobs:
 
       - name: Restore binary permissions
         run: chmod +x ocis/bin/ocis tests/ociswrapper/bin/ociswrapper
+
+      - name: Prepare reva usage directory
+        run: mkdir -p "$GOCOVERDIR"
 
       - name: Cache Playwright Chromium
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -843,6 +919,22 @@ jobs:
           path: web/reports/e2e/a11y-report.json
           retention-days: 7
 
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
+      - name: Upload raw coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-coverage-e2e-${{ matrix.suite }}
+          path: ${{ env.GOCOVERDIR }}
+          if-no-files-found: warn
+
       - name: Classify failure cause
         if: failure()
         run: |
@@ -863,6 +955,9 @@ jobs:
     needs: [build-and-test]
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -882,8 +977,27 @@ jobs:
       - name: Restore binary permissions
         run: chmod +x ocis/bin/ocis
 
+      - name: Prepare reva usage directory
+        run: mkdir -p "$GOCOVERDIR"
+
       - name: Run litmus
         run: python3 tests/acceptance/run-litmus.py
+
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
+      - name: Upload raw coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-coverage-litmus
+          path: ${{ env.GOCOVERDIR }}
+          if-no-files-found: warn
 
       - name: Classify failure cause
         if: failure()
@@ -903,6 +1017,9 @@ jobs:
     needs: [build-and-test]
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -922,8 +1039,27 @@ jobs:
       - name: Restore binary permissions
         run: chmod +x ocis/bin/ocis
 
+      - name: Prepare reva usage directory
+        run: mkdir -p "$GOCOVERDIR"
+
       - name: Run cs3api validator
         run: python3 tests/acceptance/run-cs3api.py
+
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
+      - name: Upload raw coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-coverage-cs3api
+          path: ${{ env.GOCOVERDIR }}
+          if-no-files-found: warn
 
       - name: Classify failure cause
         if: failure()
@@ -943,6 +1079,9 @@ jobs:
     needs: [build-and-test]
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -962,8 +1101,27 @@ jobs:
       - name: Restore binary permissions
         run: chmod +x ocis/bin/ocis
 
+      - name: Prepare reva usage directory
+        run: mkdir -p "$GOCOVERDIR"
+
       - name: Run WOPI validator (builtin)
         run: python3 tests/acceptance/run-wopi.py --type builtin
+
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
+      - name: Upload raw coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-coverage-wopi-builtin
+          path: ${{ env.GOCOVERDIR }}
+          if-no-files-found: warn
 
       - name: Classify failure cause
         if: failure()
@@ -983,6 +1141,9 @@ jobs:
     needs: [build-and-test]
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1002,8 +1163,27 @@ jobs:
       - name: Restore binary permissions
         run: chmod +x ocis/bin/ocis
 
+      - name: Prepare reva usage directory
+        run: mkdir -p "$GOCOVERDIR"
+
       - name: Run WOPI validator (cs3)
         run: python3 tests/acceptance/run-wopi.py --type cs3
+
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
+      - name: Upload raw coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-coverage-wopi-cs3
+          path: ${{ env.GOCOVERDIR }}
+          if-no-files-found: warn
 
       - name: Classify failure cause
         if: failure()
@@ -1023,6 +1203,9 @@ jobs:
     needs: [build-and-test]
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1041,12 +1224,22 @@ jobs:
         with:
           version: "10.28.1"
 
-      # web/idp assets must be embedded for `ocis server` to come up (same as run-github.py)
-      - name: Generate assets
-        run: make ci-node-generate
+      - name: Install libvips runtime
+        uses: $/.github/actions/apt-install
+        with:
+          packages: libvips42t64
+          cache-key: libvips42t64
 
-      - name: Build oCIS
-        run: make -C ocis build
+      - name: Download build artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ocis-build-artifacts
+
+      - name: Restore binary permissions
+        run: chmod +x ocis/bin/ocis tests/ociswrapper/bin/ociswrapper
+
+      - name: Prepare reva usage directory
+        run: mkdir -p "$GOCOVERDIR"
 
       # Boots an external osixia LDAP + oCIS (embedded idm excluded) and runs the
       # smoke scope against the graph API — exercises the external-directory
@@ -1054,6 +1247,22 @@ jobs:
       # acceptance jobs never hit.
       - name: Run external-LDAP smoke
         run: tests/ldap-smoke/run.sh
+
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
+      - name: Upload raw coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-coverage-p__external-ldap__smoke
+          path: ${{ env.GOCOVERDIR }}
+          if-no-files-found: warn
 
       - name: Classify failure cause
         if: failure()
@@ -1073,6 +1282,9 @@ jobs:
     needs: [build-and-test]
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1091,17 +1303,43 @@ jobs:
         with:
           version: "10.28.1"
 
-      # web/idp assets must be embedded for `ocis server` to come up (same as run-github.py)
-      - name: Generate assets
-        run: make ci-node-generate
+      - name: Install libvips runtime
+        uses: $/.github/actions/apt-install
+        with:
+          packages: libvips42t64
+          cache-key: libvips42t64
 
-      - name: Build oCIS
-        run: make -C ocis build
+      - name: Download build artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ocis-build-artifacts
+
+      - name: Restore binary permissions
+        run: chmod +x ocis/bin/ocis tests/ociswrapper/bin/ociswrapper
+
+      - name: Prepare reva usage directory
+        run: mkdir -p "$GOCOVERDIR"
 
       # Distributed LDAP topology (proxy over an async syncrepl replica + write master);
       # the replication lag exercises the retry / read-after-write path (OCISDEV-1030/1032/1033).
       - name: Run external-LDAP distributed smoke
         run: tests/ldap-smoke-distributed/run.sh
+
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
+      - name: Upload raw coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-coverage-p__external-ldap__distributed-smoke
+          path: ${{ env.GOCOVERDIR }}
+          if-no-files-found: warn
 
       - name: Classify failure cause
         if: failure()
@@ -1125,6 +1363,9 @@ jobs:
     needs: [build-and-test]
     name: natsJwt-${{ matrix.name }}-${{ matrix.creds }}
     runs-on: ubuntu-latest
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     strategy:
       fail-fast: false
       matrix:
@@ -1166,6 +1407,23 @@ jobs:
           extensions: curl, xml, mbstring, zip, ldap, gd
           tools: composer
 
+      - name: Install libvips runtime
+        uses: $/.github/actions/apt-install
+        with:
+          packages: libvips42t64
+          cache-key: libvips42t64
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ocis-build-artifacts
+
+      - name: Restore binary permissions
+        run: chmod +x ocis/bin/ocis tests/ociswrapper/bin/ociswrapper
+
+      - name: Prepare reva usage directory
+        run: mkdir -p "$GOCOVERDIR"
+
       - name: Start NATS in operator mode
         run: tests/nats-jwt/start-nats.sh
         env:
@@ -1197,6 +1455,22 @@ jobs:
           NATS_JWT_EXTRA_CONSUMERS: ${{ matrix.extra_consumers }}
         run: tests/nats-jwt/verify.sh
 
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
+      - name: Upload raw coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-coverage-p__nats-jwt__${{ matrix.name }}-${{ matrix.creds }}
+          path: ${{ env.GOCOVERDIR }}
+          if-no-files-found: warn
+
       - name: NATS server log
         if: failure()
         run: docker logs nats-jwt
@@ -1220,6 +1494,9 @@ jobs:
     name: natsJwt-startup-check
     needs: [build-and-test]
     runs-on: ubuntu-latest
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1238,17 +1515,43 @@ jobs:
         with:
           version: "10.28.1"
 
-      # web/idp assets must be embedded for `ocis server` to come up (same as run-github.py)
-      - name: Generate assets
-        run: make ci-node-generate
+      - name: Install libvips runtime
+        uses: $/.github/actions/apt-install
+        with:
+          packages: libvips42t64
+          cache-key: libvips42t64
 
-      - name: Build oCIS
-        run: make -C ocis build
+      - name: Download build artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ocis-build-artifacts
+
+      - name: Restore binary permissions
+        run: chmod +x ocis/bin/ocis tests/ociswrapper/bin/ociswrapper
+
+      - name: Prepare reva usage directory
+        run: mkdir -p "$GOCOVERDIR"
 
       - name: Run the NATS JWT startup check
         run: tests/nats-jwt/startup-check.sh
         env:
           NATS_JWT_DIR: ${{ runner.temp }}/nats-jwt
+
+      - name: Check reva usage data
+        if: ${{ !cancelled() }}
+        run: |
+          if ! find "$GOCOVERDIR" -name 'pkg_use.*' -size +0 | grep -q .; then
+            echo "::error title=reva usage::no reva usage data from the ocis server process"
+            exit 1
+          fi
+
+      - name: Upload raw coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-coverage-p__nats-jwt__startup-check
+          path: ${{ env.GOCOVERDIR }}
+          if-no-files-found: warn
 
       - name: Classify failure cause
         if: failure()
@@ -1265,11 +1568,12 @@ jobs:
 
   acceptance-coverage:
     name: acceptance-coverage
-    needs: [detect-changes, local-api-tests, cli-tests, ldap-pool-tests, core-api-tests]
+    needs: [detect-changes, local-api-tests, cli-tests, ldap-pool-tests, core-api-tests, litmus, cs3api, wopi-builtin, wopi-cs3, e2e-tests, external-ldap-tests, external-ldap-distributed-tests, nats-jwt-tests, nats-jwt-startup-check]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.detect-changes.outputs.docs-only != 'true' }}
     runs-on: ubuntu-latest
     env:
       GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1284,17 +1588,31 @@ jobs:
         with:
           pattern: api-coverage-*
           path: ${{ env.GOCOVERDIR }}
-          merge-multiple: true
+
+      # covdata -i is comma-separated, and some suite names contain commas
+      - name: List coverage directories
+        run: |
+          for d in "$GOCOVERDIR"/*,*; do [ -d "$d" ] && mv "$d" "${d//,/+}"; done
+          echo "COV_DIRS=$(find "$GOCOVERDIR" -mindepth 1 -maxdepth 1 -type d | sort | paste -sd, -)" >> "$GITHUB_ENV"
 
       - name: Convert coverage counters to profile
-        run: go tool covdata textfmt -i=${GOCOVERDIR} -o=coverage.out
+        run: go tool covdata textfmt -i="$COV_DIRS" -o=coverage.out
+
+      - name: Reva usage report
+        run: .github/scripts/reva-usage-report.sh reva-usage >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload reva usage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reva-usage
+          path: reva-usage
 
       - name: Publish coverage summary
         run: |
           {
             echo "## Acceptance test coverage"
             echo '```'
-            go tool covdata percent -i=${GOCOVERDIR}
+            go tool covdata percent -i="$COV_DIRS"
             echo '```'
             echo
             echo "<details>"

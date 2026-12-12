@@ -498,6 +498,14 @@ def main() -> int:
                 p.terminate()
             except Exception:
                 pass
+        for p in procs:
+            try:
+                p.wait(timeout=60)
+            except Exception:
+                try:
+                    p.kill()
+                except Exception:
+                    pass
 
     signal.signal(signal.SIGTERM, cleanup)
     signal.signal(signal.SIGINT, cleanup)

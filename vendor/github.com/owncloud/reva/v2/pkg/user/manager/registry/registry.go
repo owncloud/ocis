@@ -19,6 +19,7 @@
 package registry
 
 import (
+	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
 	"github.com/owncloud/reva/v2/pkg/user"
 )
 
@@ -32,5 +33,8 @@ var NewFuncs = map[string]NewFunc{}
 // Register registers a new user manager new function.
 // Not safe for concurrent use. Safe for use from package init.
 func Register(name string, f NewFunc) {
-	NewFuncs[name] = f
+	NewFuncs[name] = func(m map[string]interface{}) (user.Manager, error) {
+		pkguse.Record("user/manager", name)
+		return f(m)
+	}
 }

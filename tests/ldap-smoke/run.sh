@@ -34,7 +34,7 @@ export OCIS_URL="${OCIS_URL:-https://localhost:9200}"
 OCIS_PID=""
 cleanup() {
   set +e
-  [ -n "$OCIS_PID" ] && kill "$OCIS_PID" 2>/dev/null
+  [ -n "$OCIS_PID" ] && kill "$OCIS_PID" 2>/dev/null && { wait "$OCIS_PID" 2>/dev/null || true; }
   docker rm -f "$CONTAINER" >/dev/null 2>&1
 }
 trap cleanup EXIT
