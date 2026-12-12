@@ -14,7 +14,7 @@ import (
 	settingsmsg "github.com/owncloud/ocis/v2/protogen/gen/ocis/messages/settings/v0"
 	settingssvc "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/settings/v0"
 	settingsdefaults "github.com/owncloud/ocis/v2/services/settings/pkg/store/defaults"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"go-micro.dev/v4/client"
 	"go-micro.dev/v4/metadata"
 )

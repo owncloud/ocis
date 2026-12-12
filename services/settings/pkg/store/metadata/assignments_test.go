@@ -11,7 +11,7 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/shared"
 	settingsmsg "github.com/owncloud/ocis/v2/protogen/gen/ocis/messages/settings/v0"
 	"github.com/owncloud/ocis/v2/services/settings/pkg/config/defaults"
-	"github.com/owncloud/reva/v2/pkg/errtypes"
+	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/stretchr/testify/require"
 )
 

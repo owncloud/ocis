@@ -11,8 +11,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
-	"github.com/owncloud/reva/v2/pkg/auth/manager/publicshares"
-	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
+	"github.com/owncloud/ocis/v2/reva/pkg/auth/manager/publicshares"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	"google.golang.org/grpc"
 )
 

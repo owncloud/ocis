@@ -15,9 +15,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	ctxpkg "github.com/owncloud/reva/v2/pkg/ctx"
-	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
-	cs3mocks "github.com/owncloud/reva/v2/tests/cs3mocks/mocks"
+	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
+	cs3mocks "github.com/owncloud/ocis/v2/reva/tests/cs3mocks/mocks"
 	"github.com/stretchr/testify/mock"
 	"google.golang.org/grpc"
 

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/node"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/decomposedfs/node"
 	"github.com/shamaton/msgpack/v2"
 	"github.com/test-go/testify/require"
 )

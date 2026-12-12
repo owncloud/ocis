@@ -24,13 +24,13 @@ import (
 	"github.com/owncloud/ocis/v2/services/storage-users/pkg/event"
 	"github.com/owncloud/ocis/v2/services/storage-users/pkg/logging"
 	"github.com/owncloud/ocis/v2/services/storage-users/pkg/revaconfig"
-	"github.com/owncloud/reva/v2/pkg/events"
-	"github.com/owncloud/reva/v2/pkg/storage"
-	"github.com/owncloud/reva/v2/pkg/storage/fs/registry"
-	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/lookup"
-	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/node"
-	"github.com/owncloud/reva/v2/pkg/upload"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/fs/registry"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/decomposedfs/lookup"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/decomposedfs/node"
+	"github.com/owncloud/ocis/v2/reva/pkg/upload"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 )
 
 const (

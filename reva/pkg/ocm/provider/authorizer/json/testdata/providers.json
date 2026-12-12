@@ -1,0 +1,57 @@
+[
+  {
+    "domain": "server-one",
+    "services": [
+      {
+        "endpoint": {
+          "type": {
+            "name": "OCM"
+          },
+          "path": "https://server-one:9200/ocm/"
+        },
+        "host": "server-one:9200"
+      }
+    ]
+  },
+  {
+    "domain": "server-two:9200",
+    "services": [
+      {
+        "endpoint": {
+          "type": {
+            "name": "OCM"
+          },
+          "path": "https://server-two:9200/ocm/"
+        }
+      }
+    ]
+  },
+  {
+    "domain": "sub.server.prv",
+    "services": [
+      {
+        "endpoint": {
+          "type": {
+            "name": "OCM"
+          },
+          "path": "https://sub.server.prv:9200/ocm/"
+        },
+        "host": "sub.server.prv:9200"
+      }
+    ]
+  },
+  {
+    "domain": "*.wild.server.prv",
+    "services": [
+      {
+        "endpoint": {
+          "type": {
+            "name": "OCM"
+          },
+          "path": "https://sub.wild.server.prv:9200/ocm/"
+        },
+        "host": "sub.wild.server.prv:9200"
+      }
+    ]
+  }
+]

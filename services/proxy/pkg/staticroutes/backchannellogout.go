@@ -7,8 +7,8 @@ import (
 
 	"github.com/go-chi/render"
 	"github.com/owncloud/ocis/v2/ocis-pkg/oidc"
-	"github.com/owncloud/reva/v2/pkg/events"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	"github.com/pkg/errors"
 	"github.com/shamaton/msgpack/v2"
 	microstore "go-micro.dev/v4/store"

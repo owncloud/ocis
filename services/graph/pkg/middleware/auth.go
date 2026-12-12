@@ -10,10 +10,10 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	opkgm "github.com/owncloud/ocis/v2/ocis-pkg/middleware"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/errorcode"
-	"github.com/owncloud/reva/v2/pkg/auth/scope"
-	ctxpkg "github.com/owncloud/reva/v2/pkg/ctx"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
-	"github.com/owncloud/reva/v2/pkg/token/manager/jwt"
+	"github.com/owncloud/ocis/v2/reva/pkg/auth/scope"
+	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/token/manager/jwt"
 )
 
 // authOptions initializes the available default options.

@@ -29,12 +29,12 @@ import (
 	"go.opentelemetry.io/otel"
 	"google.golang.org/grpc"
 
-	roleconversions "github.com/owncloud/reva/v2/pkg/conversions"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
-	"github.com/owncloud/reva/v2/pkg/rgrpc/status"
-	"github.com/owncloud/reva/v2/pkg/storagespace"
-	"github.com/owncloud/reva/v2/pkg/utils"
-	cs3mocks "github.com/owncloud/reva/v2/tests/cs3mocks/mocks"
+	roleconversions "github.com/owncloud/ocis/v2/reva/pkg/conversions"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/status"
+	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
+	cs3mocks "github.com/owncloud/ocis/v2/reva/tests/cs3mocks/mocks"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	settings "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/settings/v0"

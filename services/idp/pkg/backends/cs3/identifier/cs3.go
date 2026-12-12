@@ -13,7 +13,7 @@ import (
 	"github.com/libregraph/lico/identifier/meta/scopes"
 	"github.com/libregraph/lico/identity"
 	cmap "github.com/orcaman/concurrent-map"
-	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	"github.com/sirupsen/logrus"
 )
 

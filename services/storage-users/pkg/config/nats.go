@@ -1,6 +1,6 @@
 package config
 
-import "github.com/owncloud/reva/v2/pkg/events/stream"
+import "github.com/owncloud/ocis/v2/reva/pkg/events/stream"
 
 // NatsConfig returns the reva NATS config for the events broker.
 // Events has the NumConsumers field, so a conversion to stream.NatsConfig is not possible.

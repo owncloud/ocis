@@ -14,7 +14,7 @@ import (
 	ocsm "github.com/owncloud/ocis/v2/services/ocs/pkg/middleware"
 	"github.com/owncloud/ocis/v2/services/ocs/pkg/service/v0/data"
 	"github.com/owncloud/ocis/v2/services/ocs/pkg/service/v0/response"
-	"github.com/owncloud/reva/v2/pkg/autoprop"
+	"github.com/owncloud/ocis/v2/reva/pkg/autoprop"
 	microstore "go-micro.dev/v4/store"
 )
 

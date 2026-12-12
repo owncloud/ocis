@@ -10,7 +10,7 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/shared"
 	"github.com/owncloud/ocis/v2/services/postprocessing/pkg/config"
 	"github.com/owncloud/ocis/v2/services/postprocessing/pkg/config/defaults"
-	"github.com/owncloud/reva/v2/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/config/envdecode"
 )

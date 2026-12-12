@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/owncloud/reva/v2/pkg/rgrpc"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc"
 	"go-micro.dev/v4/server"
 	"google.golang.org/grpc/metadata"
 )

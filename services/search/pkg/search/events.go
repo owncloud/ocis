@@ -8,9 +8,9 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	"github.com/owncloud/ocis/v2/ocis-pkg/tracing"
 	"github.com/owncloud/ocis/v2/services/search/pkg/config"
-	"github.com/owncloud/reva/v2/pkg/autoprop"
-	"github.com/owncloud/reva/v2/pkg/events"
-	"github.com/owncloud/reva/v2/pkg/storagespace"
+	"github.com/owncloud/ocis/v2/reva/pkg/autoprop"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 )
 
 // HandleEvents listens to the needed events,

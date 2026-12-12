@@ -13,12 +13,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/owncloud/reva/v2/pkg/autoprop"
-	"github.com/owncloud/reva/v2/pkg/bytesize"
-	ctxpkg "github.com/owncloud/reva/v2/pkg/ctx"
-	"github.com/owncloud/reva/v2/pkg/events"
-	"github.com/owncloud/reva/v2/pkg/events/stream"
-	"github.com/owncloud/reva/v2/pkg/rhttp"
+	"github.com/owncloud/ocis/v2/reva/pkg/autoprop"
+	"github.com/owncloud/ocis/v2/reva/pkg/bytesize"
+	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/events/stream"
+	"github.com/owncloud/ocis/v2/reva/pkg/rhttp"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/generators"

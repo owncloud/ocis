@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os/signal"
 
-	"github.com/owncloud/reva/v2/pkg/events/stream"
+	"github.com/owncloud/ocis/v2/reva/pkg/events/stream"
 	"github.com/urfave/cli/v2"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/config/configlog"

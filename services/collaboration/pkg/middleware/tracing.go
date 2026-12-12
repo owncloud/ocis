@@ -3,7 +3,7 @@ package middleware
 import (
 	"net/http"
 
-	ctxpkg "github.com/owncloud/reva/v2/pkg/ctx"
+	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )

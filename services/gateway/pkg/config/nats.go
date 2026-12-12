@@ -1,6 +1,6 @@
 package config
 
-import "github.com/owncloud/reva/v2/pkg/events/stream"
+import "github.com/owncloud/ocis/v2/reva/pkg/events/stream"
 
 // ProviderCacheNatsConfig returns the reva NATS config for the provider cache.
 // The cache can have more than one node, so the config has no endpoint.

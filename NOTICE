@@ -29,3 +29,14 @@ repository for historical and attribution purposes. That history is
 not the license under which the code in this repository is
 distributed; this repository's root LICENSE (Apache-2.0) governs the
 entirety of this repository, including web/.
+
+--------------------------------------------------------------------
+Provenance note: reva (reva/)
+--------------------------------------------------------------------
+
+The `reva/` directory contains the source of reva, formerly consumed as
+the Go module github.com/owncloud/reva/v2 from https://github.com/owncloud/reva
+(commit 6d55d2e3ce946f402ab487b933f07611ac312fd3), a fork of https://github.com/cs3org/reva.
+reva is licensed under the Apache License, Version 2.0; its files keep
+their original copyright headers. Only the packages oCIS uses were
+imported, and import paths were rewritten to github.com/owncloud/ocis/v2/reva.

@@ -10,9 +10,9 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/roles"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/errorcode"
 	settings "github.com/owncloud/ocis/v2/services/settings/pkg/service/v0"
-	"github.com/owncloud/reva/v2/pkg/appctx"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	"go.opentelemetry.io/otel/attribute"
 )
 
