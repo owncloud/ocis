@@ -272,24 +272,24 @@ jobs:
             behat_suite: apiSearchContent
             tika_image: apache/tika:4.2.0-full
           # reva usage under the s3ng storage driver, as deployed by deployments/examples/ocis_full/s3ng.yml
-          # and the ocis-charts storageusers.storageBackend.driver option (tests/config/ci/profiles/s3ng-minio.env)
-          - suite: p__s3ng-minio__apiSpaces
+          # and the ocis-charts storageusers.storageBackend.driver option (tests/config/ci/profiles/s3ng.env)
+          - suite: p__s3ng__apiSpaces
             behat_suite: apiSpaces
-            profile: s3ng-minio
-          - suite: p__s3ng-minio__apiSpacesDavOperation
+            profile: s3ng
+          - suite: p__s3ng__apiSpacesDavOperation
             behat_suite: apiSpacesDavOperation
-            profile: s3ng-minio
-          - suite: p__s3ng-minio__apiSharingNgShares
+            profile: s3ng
+          - suite: p__s3ng__apiSharingNgShares
             behat_suite: apiSharingNgShares
-            profile: s3ng-minio
-          - suite: p__s3ng-minio__coreApiWebdavUpload
+            profile: s3ng
+          - suite: p__s3ng__coreApiWebdavUpload
             behat_suite: "coreApiWebdavMove1,coreApiWebdavPreviews,coreApiWebdavUpload,coreApiWebdavUploadTUS"
-            profile: s3ng-minio
+            profile: s3ng
             test_type: core-api
             with_remote_php: "true"
-          - suite: p__s3ng-minio__coreApiTrashbin
+          - suite: p__s3ng__coreApiTrashbin
             behat_suite: "coreApiTrashbin,coreApiTrashbinRestore,coreApiWebdavEtagPropagation1,coreApiWebdavEtagPropagation2"
-            profile: s3ng-minio
+            profile: s3ng
             test_type: core-api
             with_remote_php: "true"
     steps:
@@ -371,15 +371,15 @@ jobs:
       - name: Restore binary permissions
         run: chmod +x ocis/bin/ocis tests/ociswrapper/bin/ociswrapper
 
+      # minio/minio is gone from Docker Hub; Chainguard publishes MinIO RELEASE.2026-12-10T19-06-49Z
       - name: Start MinIO
-        if: matrix.profile == 's3ng-minio'
+        if: matrix.profile == 's3ng'
         run: |
-          docker run -d --name minio --network host \
+          docker run -d --name minio -p 9000:9000 \
             -e MINIO_ROOT_USER=ocis -e MINIO_ROOT_PASSWORD=ocis-secret-key \
-            --entrypoint sh minio/minio:latest \
-            -c 'mkdir -p /data/ocis-bucket && minio server --address :9000 /data'
+            --entrypoint sh cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5 \
+            -c 'mkdir -p /tmp/data/ocis-bucket && minio server --address :9000 /tmp/data'
           timeout 60 bash -c 'until curl -sf http://localhost:9000/minio/health/live; do sleep 1; done'
-          echo "minio ready."
 
       - name: Run ${{ matrix.suite }}
         run: |
@@ -1589,8 +1589,11 @@ jobs:
           pattern: api-coverage-*
           path: ${{ env.GOCOVERDIR }}
 
+      # covdata -i is comma-separated, and some suite names contain commas
       - name: List coverage directories
-        run: echo "COV_DIRS=$(find "$GOCOVERDIR" -mindepth 1 -maxdepth 1 -type d | sort | paste -sd, -)" >> "$GITHUB_ENV"
+        run: |
+          for d in "$GOCOVERDIR"/*,*; do [ -d "$d" ] && mv "$d" "${d//,/+}"; done
+          echo "COV_DIRS=$(find "$GOCOVERDIR" -mindepth 1 -maxdepth 1 -type d | sort | paste -sd, -)" >> "$GITHUB_ENV"
 
       - name: Convert coverage counters to profile
         run: go tool covdata textfmt -i="$COV_DIRS" -o=coverage.out
