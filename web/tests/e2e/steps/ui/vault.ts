@@ -146,3 +146,18 @@ export async function userShouldSeeClipboardClearedWarning({
     )
   ).toBeVisible()
 }
+
+/**
+ * Assert the notification shown when copying a resource succeeds
+ */
+export async function userShouldSeeCopySuccessNotification({
+  stepUser
+}: {
+  stepUser: string
+  itemCount?: number
+}): Promise<void> {
+  const world = getWorld()
+  const { page } = world.actorsEnvironment.getActor({ key: stepUser })
+  const vaultPage = new VaultPage({ page })
+  await expect(vaultPage.notification('1 item was copied successfully')).toBeVisible()
+}

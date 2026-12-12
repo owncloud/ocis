@@ -60,7 +60,13 @@ test.describe('Vault Mode', { tag: '@predefined-users' }, () => {
     await ui.userLogsOut({ stepUser: 'Alice' })
   })
 
-  test('Switching from Vault to Drive mode warns that the clipboard was cleared', async () => {
+  test('Unidirectional copy from Drive to Vault succeeds while Vault to Drive is blocked', async () => {
+    await ui.userIsInDriveMode({ stepUser: 'Alice' })
+    await ui.userCreatesResources({
+      stepUser: 'Alice',
+      resources: [{ name: 'file.txt', type: 'txtFile', content: 'drive content' }]
+    })
+
     await ui.userSwitchesToVaultMode({ stepUser: 'Alice' })
     await ui.userIsRedirectedToAuthenticatorPage({ stepUser: 'Alice' })
     await ui.userAuthenticatesWithOTP({ stepUser: 'Alice', deviceName: 'test' })
@@ -68,8 +74,10 @@ test.describe('Vault Mode', { tag: '@predefined-users' }, () => {
 
     await ui.userCreatesResources({
       stepUser: 'Alice',
-      resources: [{ name: 'secret.txt', type: 'txtFile', content: 'some content' }]
+      resources: [{ name: 'secret.txt', type: 'txtFile', content: 'vault content' }]
     })
+
+    // Action Negative: Vault to Drive copy is blocked with clipboard cleared warning
     await ui.userCopiesResourceWithKeyboard({ stepUser: 'Alice', resource: 'secret.txt' })
 
     await ui.userSwitchesToDriveMode({ stepUser: 'Alice' })
@@ -77,12 +85,25 @@ test.describe('Vault Mode', { tag: '@predefined-users' }, () => {
 
     await ui.userShouldSeeClipboardClearedWarning({ stepUser: 'Alice' })
 
-    // nothing is left to paste
     await ui.userPastesWithKeyboard({ stepUser: 'Alice' })
     await ui.userShouldNotSeeTheResources({
       listType: 'files list',
       stepUser: 'Alice',
       resources: ['secret.txt']
+    })
+
+    // Action Positive: Drive to Vault copy succeeds
+    await ui.userCopiesResourceWithKeyboard({ stepUser: 'Alice', resource: 'file.txt' })
+
+    await ui.userSwitchesToVaultMode({ stepUser: 'Alice' })
+    await ui.userIsInVaultMode({ stepUser: 'Alice' })
+
+    await ui.userPastesWithKeyboard({ stepUser: 'Alice' })
+    await ui.userShouldSeeCopySuccessNotification({ stepUser: 'Alice' })
+    await ui.userShouldSeeResources({
+      listType: 'files list',
+      stepUser: 'Alice',
+      resources: ['file.txt', 'secret.txt']
     })
 
     await ui.userLogsOut({ stepUser: 'Alice' })
