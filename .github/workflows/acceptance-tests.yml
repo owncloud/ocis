@@ -641,6 +641,9 @@ jobs:
     needs: [build-and-test]
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -707,6 +710,9 @@ jobs:
 
       - name: Restore binary permissions
         run: chmod +x ocis/bin/ocis tests/ociswrapper/bin/ociswrapper
+
+      - name: Prepare reva usage directory
+        run: mkdir -p "$GOCOVERDIR"
 
       - name: Cache Playwright Chromium
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -847,6 +853,14 @@ jobs:
           path: web/reports/e2e/a11y-report.json
           retention-days: 7
 
+      - name: Upload raw coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-coverage-e2e-${{ matrix.suite }}
+          path: ${{ env.GOCOVERDIR }}
+          if-no-files-found: warn
+
       - name: Classify failure cause
         if: failure()
         run: |
@@ -867,6 +881,9 @@ jobs:
     needs: [build-and-test]
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -886,8 +903,19 @@ jobs:
       - name: Restore binary permissions
         run: chmod +x ocis/bin/ocis
 
+      - name: Prepare reva usage directory
+        run: mkdir -p "$GOCOVERDIR"
+
       - name: Run litmus
         run: python3 tests/acceptance/run-litmus.py
+
+      - name: Upload raw coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-coverage-litmus
+          path: ${{ env.GOCOVERDIR }}
+          if-no-files-found: warn
 
       - name: Classify failure cause
         if: failure()
@@ -907,6 +935,9 @@ jobs:
     needs: [build-and-test]
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -926,8 +957,19 @@ jobs:
       - name: Restore binary permissions
         run: chmod +x ocis/bin/ocis
 
+      - name: Prepare reva usage directory
+        run: mkdir -p "$GOCOVERDIR"
+
       - name: Run cs3api validator
         run: python3 tests/acceptance/run-cs3api.py
+
+      - name: Upload raw coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-coverage-cs3api
+          path: ${{ env.GOCOVERDIR }}
+          if-no-files-found: warn
 
       - name: Classify failure cause
         if: failure()
@@ -947,6 +989,9 @@ jobs:
     needs: [build-and-test]
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -966,8 +1011,19 @@ jobs:
       - name: Restore binary permissions
         run: chmod +x ocis/bin/ocis
 
+      - name: Prepare reva usage directory
+        run: mkdir -p "$GOCOVERDIR"
+
       - name: Run WOPI validator (builtin)
         run: python3 tests/acceptance/run-wopi.py --type builtin
+
+      - name: Upload raw coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-coverage-wopi-builtin
+          path: ${{ env.GOCOVERDIR }}
+          if-no-files-found: warn
 
       - name: Classify failure cause
         if: failure()
@@ -987,6 +1043,9 @@ jobs:
     needs: [build-and-test]
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/coverage-reports
+      REVA_PKG_USE_DIR: ${{ github.workspace }}/coverage-reports
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1006,8 +1065,19 @@ jobs:
       - name: Restore binary permissions
         run: chmod +x ocis/bin/ocis
 
+      - name: Prepare reva usage directory
+        run: mkdir -p "$GOCOVERDIR"
+
       - name: Run WOPI validator (cs3)
         run: python3 tests/acceptance/run-wopi.py --type cs3
+
+      - name: Upload raw coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-coverage-wopi-cs3
+          path: ${{ env.GOCOVERDIR }}
+          if-no-files-found: warn
 
       - name: Classify failure cause
         if: failure()
@@ -1269,7 +1339,7 @@ jobs:
 
   acceptance-coverage:
     name: acceptance-coverage
-    needs: [detect-changes, local-api-tests, cli-tests, ldap-pool-tests, core-api-tests]
+    needs: [detect-changes, local-api-tests, cli-tests, ldap-pool-tests, core-api-tests, litmus, cs3api, wopi-builtin, wopi-cs3, e2e-tests]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.detect-changes.outputs.docs-only != 'true' }}
     runs-on: ubuntu-latest
     env:
@@ -1294,24 +1364,14 @@ jobs:
       - name: Convert coverage counters to profile
         run: go tool covdata textfmt -i=${GOCOVERDIR} -o=coverage.out
 
-      - name: Reva usage signal
-        run: |
-          {
-            echo "## reva packages exercised (pkguse)"
-            echo '```'
-            cat ${GOCOVERDIR}/pkg_use.*.txt | awk '{c[$2]+=$3} END{for(k in c) print k, c[k]}' | sort
-            echo '```'
-            echo "## reva functions covered (covdata)"
-            echo '```'
-            go tool covdata func -i=${GOCOVERDIR} | grep owncloud/reva
-            echo '```'
-          } | tee reva-usage.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Reva usage report
+        run: .github/scripts/reva-usage-report.sh reva-usage >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload reva usage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reva-usage
-          path: reva-usage.txt
+          path: reva-usage
 
       - name: Publish coverage summary
         run: |
