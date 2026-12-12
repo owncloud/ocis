@@ -607,7 +607,7 @@ func postprocessCleanReverseOrphans(
 				if args.DryRun {
 					continue
 				}
-				if err := removeShare(ctx, args.GatewaySelector, s); err != nil {
+				if err := removeReverseOrphanShare(ctx, args.GatewaySelector, s); err != nil {
 					fmt.Printf("    REV-REMOVE-FAILED share:%s %s error=%v\n", shareID, granteeLabel, err)
 					stats.Errors++
 					if cfg.Sharing.UserSharingDriver == jsoncs3Driver {
@@ -748,6 +748,26 @@ func removeShare(ctx context.Context, gatewaySelector pool.Selectable[gateway.Ga
 	}
 	if res.GetStatus().GetCode() != rpc.Code_CODE_OK {
 		return fmt.Errorf("remove share failed: %s", res.GetStatus().GetMessage())
+	}
+	return nil
+}
+
+// removeReverseOrphanShare removes a share whose storage grant is already gone.
+// The gateway removes the share-manager entry and then fails on the missing grant,
+// so a failed removal still counts as done when the share is no longer listed.
+func removeReverseOrphanShare(ctx context.Context, gatewaySelector pool.Selectable[gateway.GatewayAPIClient], share *collaboration.Share) error {
+	err := removeShare(ctx, gatewaySelector, share)
+	if err == nil {
+		return nil
+	}
+	remaining, listErr := listSharesForResource(ctx, gatewaySelector, share.GetResourceId())
+	if listErr != nil {
+		return err
+	}
+	for _, s := range remaining {
+		if s.GetId().GetOpaqueId() == share.GetId().GetOpaqueId() {
+			return err
+		}
 	}
 	return nil
 }
