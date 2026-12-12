@@ -19,6 +19,7 @@
 package registry
 
 import (
+	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
 	"github.com/rs/zerolog"
 
 	"github.com/owncloud/reva/v2/pkg/events"
@@ -35,5 +36,8 @@ var NewFuncs = map[string]NewFunc{}
 // Register registers a new data transfer new function.
 // Not safe for concurrent use. Safe for use from package init.
 func Register(name string, f NewFunc) {
-	NewFuncs[name] = f
+	NewFuncs[name] = func(m map[string]interface{}, p events.Publisher, l *zerolog.Logger) (datatx.DataTX, error) {
+		pkguse.Record("rhttp/datatx/manager", name)
+		return f(m, p, l)
+	}
 }

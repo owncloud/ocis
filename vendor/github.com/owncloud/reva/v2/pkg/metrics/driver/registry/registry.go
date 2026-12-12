@@ -19,6 +19,7 @@
 package registry
 
 import (
+	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
 	"github.com/owncloud/reva/v2/pkg/metrics/reader"
 )
 
@@ -36,6 +37,7 @@ func Register(driverName string, r reader.Reader) {
 func GetDriver(driverName string) reader.Reader {
 	driver, found := drivers[driverName]
 	if found {
+		pkguse.Record("metrics/driver", driverName)
 		return driver
 	}
 	return nil

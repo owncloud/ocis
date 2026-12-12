@@ -19,6 +19,7 @@
 package registry
 
 import (
+	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
 	"github.com/owncloud/reva/v2/pkg/ocm/invite"
 )
 
@@ -32,5 +33,8 @@ var NewFuncs = map[string]NewFunc{}
 // Register registers a new invite repository new function.
 // Not safe for concurrent use. Safe for use from package init.
 func Register(name string, f NewFunc) {
-	NewFuncs[name] = f
+	NewFuncs[name] = func(m map[string]interface{}) (invite.Repository, error) {
+		pkguse.Record("ocm/invite/repository", name)
+		return f(m)
+	}
 }

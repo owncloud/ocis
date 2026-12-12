@@ -736,6 +736,8 @@ github.com/owncloud/reva/v2 v2.0.0-20261211231344-ce89e02eb628 h1:UYF7Srpkmubzi3
 github.com/owncloud/reva/v2 v2.0.0-20261211231344-ce89e02eb628/go.mod h1:tpjYDGepjEQ2qAaTWMfnt38+xfh6RTbXIVqAPqTy0DE=
 github.com/owncloud/reva/v2 v2.0.0-20261212004316-2e3f71bb444d h1:0Hpfd/nJmM5zJHPma8ylGgDU0rq846+fZ/xXQAk39wQ=
 github.com/owncloud/reva/v2 v2.0.0-20261212004316-2e3f71bb444d/go.mod h1:tpjYDGepjEQ2qAaTWMfnt38+xfh6RTbXIVqAPqTy0DE=
+github.com/owncloud/reva/v2 v2.0.0-20261212021606-8caf69e080e1 h1:JqTR6dwkgkFI8DUeL7CxZ8m6Zo9S/kS9LdPfTzTPf9s=
+github.com/owncloud/reva/v2 v2.0.0-20261212021606-8caf69e080e1/go.mod h1:tpjYDGepjEQ2qAaTWMfnt38+xfh6RTbXIVqAPqTy0DE=
 github.com/oxtoacart/bpool v0.0.0-20190530202638-03653db5a59c h1:rp5dCmg/yLR3mgFuSOe4oEnDDmGLROTvMragMUXpTQw=
 github.com/oxtoacart/bpool v0.0.0-20190530202638-03653db5a59c/go.mod h1:X07ZCGwUbLaax7L0S3Tw4hpejzu63ZrrQiUe6W0hcy0=
 github.com/patrickmn/go-cache v2.1.0+incompatible h1:HRMgzkcYKYpi3C8ajMPV8OFXaaRUnok+kx1WdO15EQc=

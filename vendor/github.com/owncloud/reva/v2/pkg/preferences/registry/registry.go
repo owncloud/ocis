@@ -18,7 +18,10 @@
 
 package registry
 
-import "github.com/owncloud/reva/v2/pkg/preferences"
+import (
+	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
+	"github.com/owncloud/reva/v2/pkg/preferences"
+)
 
 // NewFunc is the function that preferences implementations
 // should register at init time.
@@ -30,5 +33,8 @@ var NewFuncs = map[string]NewFunc{}
 // Register registers a new preferences function.
 // Not safe for concurrent use. Safe for use from package init.
 func Register(name string, f NewFunc) {
-	NewFuncs[name] = f
+	NewFuncs[name] = func(m map[string]interface{}) (preferences.Manager, error) {
+		pkguse.Record("preferences", name)
+		return f(m)
+	}
 }

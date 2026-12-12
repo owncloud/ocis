@@ -18,7 +18,10 @@
 
 package registry
 
-import "github.com/owncloud/reva/v2/pkg/auth"
+import (
+	"github.com/owncloud/reva/v2/pkg/auth"
+	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
+)
 
 // NewTokenFunc is the function that token strategies
 // should register at init time.
@@ -30,5 +33,8 @@ var NewTokenFuncs = map[string]NewTokenFunc{}
 // Register registers a new auth strategy  new function.
 // Not safe for concurrent use. Safe for use from package init.
 func Register(name string, f NewTokenFunc) {
-	NewTokenFuncs[name] = f
+	NewTokenFuncs[name] = func(m map[string]interface{}) (auth.TokenStrategy, error) {
+		pkguse.Record("auth/token", name)
+		return f(m)
+	}
 }

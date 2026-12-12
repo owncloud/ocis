@@ -18,7 +18,10 @@
 
 package registry
 
-import "github.com/owncloud/reva/v2/pkg/appauth"
+import (
+	"github.com/owncloud/reva/v2/pkg/appauth"
+	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
+)
 
 // NewFunc is the function that application auth implementations
 // should register at init time.
@@ -30,5 +33,8 @@ var NewFuncs = map[string]NewFunc{}
 // Register registers a new application auth manager new function.
 // Not safe for concurrent use. Safe for use from package init.
 func Register(name string, f NewFunc) {
-	NewFuncs[name] = f
+	NewFuncs[name] = func(m map[string]interface{}) (appauth.Manager, error) {
+		pkguse.Record("appauth/manager", name)
+		return f(m)
+	}
 }
