@@ -277,14 +277,8 @@ func (fs *Decomposedfs) processEvent(evCtx context.Context, event events.Event, 
 			sublog.Debug().Msg("ignoring event for different storage")
 			return
 		}
-		n, err := fs.lu.NodeFromID(ctx, ev.ResourceID)
-		if err != nil {
-			sublog.Error().Err(err).Msg("Failed to get node")
-			return
-		}
-
-		if err := n.RevertCurrentRevision(ctx, true); err != nil {
-			sublog.Error().Err(err).Msg("Failed to revert revision")
+		if err := fs.revertStale(ctx, ev.ResourceID); err != nil {
+			sublog.Error().Err(err).Msg("Failed to revert stale upload")
 			return
 		}
 	default:

@@ -224,6 +224,19 @@ func (s *svc) handleTusPost(ctx context.Context, w http.ResponseWriter, r *http.
 		}
 	}
 
+	// Forward Upload-Checksum from the POST into InitiateFileUpload so the storage
+	// layer stores it in the session and can verify it on FinishUpload. This covers
+	// the creation-with-upload extension (POST with inline body).
+	if cs := r.Header.Get(net.HeaderUploadChecksum); cs != "" {
+		cparts := strings.SplitN(cs, " ", 2)
+		if len(cparts) == 2 {
+			opaqueMap[net.HeaderUploadChecksum] = &typespb.OpaqueEntry{
+				Decoder: "plain",
+				Value:   []byte(strings.ToLower(cparts[0]) + " " + cparts[1]),
+			}
+		}
+	}
+
 	// initiateUpload
 	uReq := &provider.InitiateFileUploadRequest{
 		Ref: ref,

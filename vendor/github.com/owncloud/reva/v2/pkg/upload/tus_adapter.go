@@ -54,7 +54,9 @@ func (u *tusAdapter) FinishUpload(ctx context.Context) error {
 	case errtypes.BadRequest:
 		return tusd.NewError("ERR_BAD_REQUEST", err.Error(), http.StatusBadRequest)
 	case errtypes.ChecksumMismatch:
-		return tusd.NewError("ERR_CHECKSUM_MISMATCH", err.Error(), errtypes.StatusChecksumMismatch)
+		// TUS spec §5 mandates 460 Checksum Mismatch; errtypes.StatusChecksumMismatch is an
+		// internal code (419) used in CS3 responses, not for TUS wire protocol responses.
+		return tusd.NewError("ERR_CHECKSUM_MISMATCH", err.Error(), 460)
 	case errtypes.IsPermissionDenied:
 		return tusd.NewError("ERR_PERMISSION_DENIED", err.Error(), http.StatusForbidden)
 	case errtypes.InsufficientStorage:
@@ -114,6 +116,14 @@ func (u *tusAdapter) ConcatUploads(ctx context.Context, partials []tusd.Upload) 
 		}
 	}
 	return nil
+}
+
+// SetChecksum stores the expected Upload-Checksum value in the session so that
+// FinishUpload can verify it. tusd v2 dropped built-in checksum support, so the
+// datatx PATCH handler calls this before handing off to tusd.
+func (u *tusAdapter) SetChecksum(ctx context.Context, checksum string) error {
+	u.session.SetMetadata("checksum", checksum)
+	return u.session.Persist(ctx)
 }
 
 // UseIn registers the coordinator as tusd's data store, in place of the driver's own.
