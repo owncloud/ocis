@@ -1308,7 +1308,7 @@ github.com/orcaman/concurrent-map
 # github.com/owncloud/libre-graph-api-go v1.0.5-0.20260216101009-eeac018af245
 ## explicit; go 1.18
 github.com/owncloud/libre-graph-api-go
-# github.com/owncloud/reva/v2 v2.0.0-20261211231344-ce89e02eb628
+# github.com/owncloud/reva/v2 v2.0.0-20261212004316-2e3f71bb444d
 ## explicit; go 1.27.3
 github.com/owncloud/reva/v2/cmd/revad/internal/grace
 github.com/owncloud/reva/v2/cmd/revad/runtime
@@ -1599,7 +1599,6 @@ github.com/owncloud/reva/v2/pkg/storage/fs/eos
 github.com/owncloud/reva/v2/pkg/storage/fs/eosgrpc
 github.com/owncloud/reva/v2/pkg/storage/fs/eosgrpchome
 github.com/owncloud/reva/v2/pkg/storage/fs/eoshome
-github.com/owncloud/reva/v2/pkg/storage/fs/hello
 github.com/owncloud/reva/v2/pkg/storage/fs/kiteworks
 github.com/owncloud/reva/v2/pkg/storage/fs/kiteworks/kwlib
 github.com/owncloud/reva/v2/pkg/storage/fs/loader
