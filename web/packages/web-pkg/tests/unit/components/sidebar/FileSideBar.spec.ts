@@ -1,5 +1,6 @@
 import FileSideBar from '../../../../src/components/SideBar/FileSideBar.vue'
 import { CollaboratorShare, LinkShare, Resource, SpaceResource } from '@ownclouders/web-client'
+import { flushPromises } from '@vue/test-utils'
 import { mock } from 'vitest-mock-extended'
 import {
   defaultComponentMocks,
@@ -61,6 +62,95 @@ describe('FileSideBar', () => {
       ;(wrapper.vm as any).loadedResource = item
       await wrapper.vm.$nextTick()
       expect(wrapper.find(selectors.fileInfoStub).exists()).toBeFalsy()
+    })
+  })
+  describe('loaded resource in share locations', () => {
+    const deferred = <T>() => {
+      let resolve: (value: T) => void
+      let reject: (reason?: unknown) => void
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res
+        reject = rej
+      })
+      return { promise, resolve, reject }
+    }
+    const resourceA = { id: 'a', path: '/a.txt', name: 'a.txt' } as Resource
+    const resourceB = { id: 'b', path: '/b.txt', name: 'b.txt' } as Resource
+
+    it('keeps the latest selection when an earlier file info request finishes last', async () => {
+      const { wrapper, mocks, selectedResources } = createWrapper({
+        item: resourceA,
+        currentRouteName: 'files-shares-with-me'
+      })
+      const requestA = deferred<Resource>()
+      const requestB = deferred<Resource>()
+      mocks.$clientService.webdav.getFileInfo.mockReset()
+      mocks.$clientService.webdav.getFileInfo
+        .mockReturnValueOnce(requestA.promise)
+        .mockReturnValueOnce(requestB.promise)
+
+      // re-trigger the watcher for A, then switch to B before A has answered
+      selectedResources.value = [{ ...resourceA }]
+      await wrapper.vm.$nextTick()
+      selectedResources.value = [resourceB]
+      await wrapper.vm.$nextTick()
+
+      requestB.resolve({ ...resourceB, tags: [] } as Resource)
+      await flushPromises()
+      requestA.resolve({ ...resourceA, tags: [] } as Resource)
+      await flushPromises()
+
+      expect((wrapper.vm as any).loadedResource.id).toBe(resourceB.id)
+    })
+    it('ignores a late failure of an earlier file info request', async () => {
+      const { wrapper, mocks, selectedResources } = createWrapper({
+        item: resourceA,
+        currentRouteName: 'files-shares-with-me'
+      })
+      const requestA = deferred<Resource>()
+      const requestB = deferred<Resource>()
+      mocks.$clientService.webdav.getFileInfo.mockReset()
+      mocks.$clientService.webdav.getFileInfo
+        .mockReturnValueOnce(requestA.promise)
+        .mockReturnValueOnce(requestB.promise)
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+      selectedResources.value = [{ ...resourceA }]
+      await wrapper.vm.$nextTick()
+      selectedResources.value = [resourceB]
+      await wrapper.vm.$nextTick()
+
+      requestB.resolve({ ...resourceB, tags: [] } as Resource)
+      await flushPromises()
+      requestA.reject(new Error('failed'))
+      await flushPromises()
+
+      expect((wrapper.vm as any).loadedResource.id).toBe(resourceB.id)
+    })
+    it('keeps the loading state until the latest file info request is done', async () => {
+      const { wrapper, mocks, selectedResources } = createWrapper({
+        item: resourceA,
+        currentRouteName: 'files-shares-with-me'
+      })
+      const requestA = deferred<Resource>()
+      const requestB = deferred<Resource>()
+      mocks.$clientService.webdav.getFileInfo.mockReset()
+      mocks.$clientService.webdav.getFileInfo
+        .mockReturnValueOnce(requestA.promise)
+        .mockReturnValueOnce(requestB.promise)
+
+      selectedResources.value = [{ ...resourceA }]
+      await wrapper.vm.$nextTick()
+      selectedResources.value = [resourceB]
+      await wrapper.vm.$nextTick()
+
+      requestA.resolve({ ...resourceA, tags: [] } as Resource)
+      await flushPromises()
+      expect((wrapper.vm as any).isMetaDataLoading).toBe(true)
+
+      requestB.resolve({ ...resourceB, tags: [] } as Resource)
+      await flushPromises()
+      expect((wrapper.vm as any).isMetaDataLoading).toBe(false)
     })
   })
   describe('space info header', () => {
@@ -248,7 +338,8 @@ function createWrapper({
   vi.mocked(requestExtensions).mockReturnValue([])
 
   const useSelectedResourcesMock = mock<ReturnType<typeof useSelectedResources>>()
-  useSelectedResourcesMock.selectedResources = item ? ref([item]) : ref([])
+  const selectedResources = ref<Resource[]>(item ? [item] : [])
+  useSelectedResourcesMock.selectedResources = selectedResources
   vi.mocked(useSelectedResources).mockReturnValue(useSelectedResourcesMock)
 
   const mocks = defaultComponentMocks({
@@ -259,6 +350,7 @@ function createWrapper({
   )
   return {
     mocks,
+    selectedResources,
     wrapper: shallowMount(FileSideBar, {
       props: {
         isOpen,
