@@ -39,7 +39,7 @@ OCIS_PID=""
 
 cleanup() {
   set +e
-  [ -n "$OCIS_PID" ] && kill "$OCIS_PID" 2>/dev/null
+  [ -n "$OCIS_PID" ] && kill "$OCIS_PID" 2>/dev/null && { wait "$OCIS_PID" 2>/dev/null || true; }
   docker rm -f "$NATS_CONTAINER" >/dev/null 2>&1
   rm -rf "$WORK"
   [ -n "$NATS_TMP" ] && rm -rf "$NATS_TMP"

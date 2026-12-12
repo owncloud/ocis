@@ -605,6 +605,8 @@ def main() -> int:
     server_env.update(base_server_env(repo_root, ocis_url, str(ocis_config_dir)))
     server_env["THUMBNAILS_TXT_FONTMAP_FILE"] = fontmap_tmp.name
     server_env.update(cfg["extraServerEnvironment"])
+    if os.environ.get("OCIS_PROFILE_ENV_FILE"):
+        server_env.update(load_env_file(repo_root / os.environ["OCIS_PROFILE_ENV_FILE"]))
 
     # Patch web UI config: replace container DNS name with localhost so the
     # browser's 'self' CSP origin (localhost:9200) is not violated.
