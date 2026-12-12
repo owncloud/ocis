@@ -17,4 +17,12 @@ export class Federation {
   async connectionExists(info): Promise<boolean> {
     return await po.connectionExists({ page: this.#page, info })
   }
+
+  async deleteConnection(user: string): Promise<void> {
+    await po.deleteConnection({ page: this.#page, user })
+  }
+
+  async connectionNotExists(info): Promise<boolean> {
+    return await po.connectionNotExists({ page: this.#page, info })
+  }
 }

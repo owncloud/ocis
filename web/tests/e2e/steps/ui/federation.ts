@@ -46,3 +46,35 @@ export async function userShouldSeeTheFederatedConnections({
     expect(isConnectionExist).toBe(true)
   }
 }
+
+export async function userDeletesTheFederatedConnection({
+  stepUser,
+  user
+}: {
+  stepUser: string
+  user: string
+}): Promise<void> {
+  const world = getWorld()
+  const { page } = world.actorsEnvironment.getActor({ key: stepUser })
+  const pageObject = new objects.scienceMesh.Federation({ page })
+  await pageObject.deleteConnection(substitute(user))
+}
+
+export async function userShouldNotSeeTheFederatedConnections({
+  stepUser,
+  federation
+}: {
+  stepUser: string
+  federation: { user: string; email: string }[]
+}): Promise<void> {
+  const world = getWorld()
+  const { page } = world.actorsEnvironment.getActor({ key: stepUser })
+  const pageObject = new objects.scienceMesh.Federation({ page })
+  for (const fed of federation) {
+    const isConnectionGone = await pageObject.connectionNotExists({
+      user: substitute(fed.user),
+      email: substitute(fed.email)
+    })
+    expect(isConnectionGone).toBe(true)
+  }
+}
