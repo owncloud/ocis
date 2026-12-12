@@ -2,6 +2,7 @@ package bleve
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 
 	"github.com/blevesearch/bleve/v2"
@@ -99,7 +100,7 @@ func (i *IndexGetterPersistent) GetIndex(_ ...GetIndexOption) (bleve.Index, func
 	destination := filepath.Join(i.rootDir, "bleve")
 	index, err := bleve.Open(destination)
 	if errors.Is(bleve.ErrorIndexPathDoesNotExist, err) {
-		index, err = bleve.New(destination, i.mapping)
+		index, err = createIndex(destination, i.mapping)
 		if err != nil {
 			return nil, closeFn, err
 		}
@@ -148,7 +149,7 @@ func (i *IndexGetterPersistentScale) GetIndex(opts ...GetIndexOption) (bleve.Ind
 	closeFn := func() {} // no-op
 	index, err := bleve.OpenUsing(destination, params)
 	if errors.Is(bleve.ErrorIndexPathDoesNotExist, err) {
-		index, err = bleve.New(destination, i.mapping)
+		index, err = createIndex(destination, i.mapping)
 		if err != nil {
 			return nil, closeFn, err
 		}
@@ -157,4 +158,25 @@ func (i *IndexGetterPersistentScale) GetIndex(opts ...GetIndexOption) (bleve.Ind
 	}
 
 	return index, func() { index.Close() }, nil
+}
+
+// createIndex builds the index next to destination and renames it into place, so a
+// process stopped during bleve.New cannot leave an index without metadata or mapping
+// that every later Open fails on.
+func createIndex(destination string, m mapping.IndexMapping) (bleve.Index, error) {
+	tmp := destination + ".tmp"
+	if err := os.RemoveAll(tmp); err != nil {
+		return nil, err
+	}
+	index, err := bleve.New(tmp, m)
+	if err != nil {
+		return nil, err
+	}
+	if err := index.Close(); err != nil {
+		return nil, err
+	}
+	if err := os.Rename(tmp, destination); err != nil {
+		return nil, err
+	}
+	return bleve.Open(destination)
 }
