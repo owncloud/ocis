@@ -9,8 +9,8 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/config/parser"
 	"github.com/owncloud/ocis/v2/ocis/pkg/backup"
 	"github.com/owncloud/ocis/v2/ocis/pkg/register"
-	ocisbs "github.com/owncloud/reva/v2/pkg/storage/fs/ocis/blobstore"
-	s3bs "github.com/owncloud/reva/v2/pkg/storage/fs/s3ng/blobstore"
+	ocisbs "github.com/owncloud/ocis/v2/reva/pkg/storage/fs/ocis/blobstore"
+	s3bs "github.com/owncloud/ocis/v2/reva/pkg/storage/fs/s3ng/blobstore"
 	"github.com/urfave/cli/v2"
 )
 

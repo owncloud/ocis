@@ -9,8 +9,8 @@ import (
 
 	providerv1beta1 "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	"github.com/go-chi/chi/v5"
-	"github.com/owncloud/reva/v2/pkg/storagespace"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 
 	"github.com/owncloud/ocis/v2/services/webdav/pkg/constants"
 )

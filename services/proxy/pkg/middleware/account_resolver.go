@@ -13,9 +13,9 @@ import (
 	userpb "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	"github.com/owncloud/ocis/v2/ocis-pkg/oidc"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
-	"github.com/owncloud/reva/v2/pkg/events"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 )
 
 // AccountResolver provides a middleware which mints a jwt and adds it to the proxied request based

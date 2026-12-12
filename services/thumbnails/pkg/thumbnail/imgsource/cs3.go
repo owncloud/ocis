@@ -13,17 +13,17 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/tracing"
 	"github.com/owncloud/ocis/v2/services/thumbnails/pkg/config"
 	"github.com/owncloud/ocis/v2/services/thumbnails/pkg/errors"
-	"github.com/owncloud/reva/v2/pkg/bytesize"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
-	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
-	"github.com/owncloud/reva/v2/pkg/rhttp"
-	"github.com/owncloud/reva/v2/pkg/storagespace"
+	"github.com/owncloud/ocis/v2/reva/pkg/bytesize"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
+	"github.com/owncloud/ocis/v2/reva/pkg/rhttp"
+	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 	"google.golang.org/grpc/metadata"
 )
 
 const (
 	// TokenTransportHeader holds the header key for the reva transfer token
-	// "github.com/owncloud/reva/v2/internal/http/services/datagateway" is internal so we redeclare it here
+	// "github.com/owncloud/ocis/v2/reva/internal/http/services/datagateway" is internal so we redeclare it here
 	TokenTransportHeader = "X-Reva-Transfer"
 )
 

@@ -8,9 +8,9 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	"github.com/owncloud/ocis/v2/services/storage-users/pkg/config"
 	"github.com/owncloud/ocis/v2/services/storage-users/pkg/task"
-	"github.com/owncloud/reva/v2/pkg/autoprop"
-	"github.com/owncloud/reva/v2/pkg/events"
-	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
+	"github.com/owncloud/ocis/v2/reva/pkg/autoprop"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	"go.opentelemetry.io/otel/trace"
 )
 

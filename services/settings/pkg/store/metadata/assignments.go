@@ -11,7 +11,7 @@ import (
 	settingsmsg "github.com/owncloud/ocis/v2/protogen/gen/ocis/messages/settings/v0"
 	"github.com/owncloud/ocis/v2/services/settings/pkg/settings"
 	"github.com/owncloud/ocis/v2/services/settings/pkg/store/defaults"
-	"github.com/owncloud/reva/v2/pkg/errtypes"
+	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 )
 
 // ListRoleAssignments loads and returns all role assignments matching the given assignment identifier.

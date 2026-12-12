@@ -13,8 +13,8 @@ import (
 	"github.com/owncloud/ocis/v2/services/settings/pkg/config"
 	"github.com/owncloud/ocis/v2/services/settings/pkg/settings"
 	"github.com/owncloud/ocis/v2/services/settings/pkg/store/defaults"
-	"github.com/owncloud/reva/v2/pkg/errtypes"
-	"github.com/owncloud/reva/v2/pkg/storage/utils/metadata"
+	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/metadata"
 )
 
 var (

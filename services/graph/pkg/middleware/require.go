@@ -10,7 +10,7 @@ import (
 	"github.com/owncloud/ocis/v2/services/graph/pkg/errorcode"
 	settings "github.com/owncloud/ocis/v2/services/settings/pkg/service/v0"
 	settingsdefaults "github.com/owncloud/ocis/v2/services/settings/pkg/store/defaults"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 )
 
 // RequireAdmin middleware is used to require the user in context to be an admin / have account management permissions

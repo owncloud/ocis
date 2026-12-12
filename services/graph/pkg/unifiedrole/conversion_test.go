@@ -7,7 +7,7 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/onsi/gomega/types"
 	libregraph "github.com/owncloud/libre-graph-api-go"
-	cs3Conversions "github.com/owncloud/reva/v2/pkg/conversions"
+	cs3Conversions "github.com/owncloud/ocis/v2/reva/pkg/conversions"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/conversions"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/unifiedrole"

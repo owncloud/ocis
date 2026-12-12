@@ -21,9 +21,9 @@ import (
 	"github.com/owncloud/ocis/v2/services/collaboration/pkg/middleware"
 	"github.com/owncloud/ocis/v2/services/collaboration/pkg/wopisrc"
 	"github.com/owncloud/ocis/v2/services/settings/pkg/store/defaults"
-	ctxpkg "github.com/owncloud/reva/v2/pkg/ctx"
-	"github.com/owncloud/reva/v2/pkg/token"
-	rjwt "github.com/owncloud/reva/v2/pkg/token/manager/jwt"
+	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/token"
+	rjwt "github.com/owncloud/ocis/v2/reva/pkg/token/manager/jwt"
 )
 
 var _ = Describe("Wopi Context Middleware", func() {

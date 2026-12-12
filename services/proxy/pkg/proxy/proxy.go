@@ -16,7 +16,7 @@ import (
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/config"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/proxy/policy"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/router"
-	"github.com/owncloud/reva/v2/pkg/autoprop"
+	"github.com/owncloud/ocis/v2/reva/pkg/autoprop"
 	"github.com/rs/zerolog"
 )
 

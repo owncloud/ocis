@@ -7,7 +7,7 @@ import (
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/broker"
 	"github.com/owncloud/ocis/v2/ocis-pkg/registry"
-	"github.com/owncloud/reva/v2/pkg/autoprop"
+	"github.com/owncloud/ocis/v2/reva/pkg/autoprop"
 
 	mhttps "github.com/go-micro/plugins/v4/server/http"
 	mtracer "github.com/go-micro/plugins/v4/wrapper/trace/opentelemetry"

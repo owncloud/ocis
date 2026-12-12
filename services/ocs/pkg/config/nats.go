@@ -1,6 +1,6 @@
 package config
 
-import "github.com/owncloud/reva/v2/pkg/events/stream"
+import "github.com/owncloud/ocis/v2/reva/pkg/events/stream"
 
 // NatsConfig returns the reva NATS config for the signing keys store.
 // The store can have more than one node, so the config has no endpoint.

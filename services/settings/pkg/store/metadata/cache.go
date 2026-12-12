@@ -6,8 +6,8 @@ import (
 
 	olog "github.com/owncloud/ocis/v2/ocis-pkg/log"
 	"github.com/owncloud/ocis/v2/services/settings/pkg/config"
-	"github.com/owncloud/reva/v2/pkg/errtypes"
-	"github.com/owncloud/reva/v2/pkg/store"
+	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
+	"github.com/owncloud/ocis/v2/reva/pkg/store"
 	"github.com/shamaton/msgpack/v2"
 	microstore "go-micro.dev/v4/store"
 )

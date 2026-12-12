@@ -8,7 +8,7 @@ import (
 	libregraph "github.com/owncloud/libre-graph-api-go"
 	settingsmsg "github.com/owncloud/ocis/v2/protogen/gen/ocis/messages/settings/v0"
 	settingssvc "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/settings/v0"
-	"github.com/owncloud/reva/v2/pkg/permission"
+	"github.com/owncloud/ocis/v2/reva/pkg/permission"
 	"golang.org/x/sync/errgroup"
 )
 

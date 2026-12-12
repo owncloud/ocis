@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/owncloud/reva/v2/pkg/errtypes"
-	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/node"
+	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/decomposedfs/node"
 )
 
 // fakeBlobstore is a tree.Blobstore that returns a fixed result from Download.

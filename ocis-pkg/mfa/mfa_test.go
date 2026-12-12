@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/mfa"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/test-go/testify/require"
 )
 

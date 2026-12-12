@@ -5,7 +5,7 @@ import (
 
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	libregraph "github.com/owncloud/libre-graph-api-go"
-	"github.com/owncloud/reva/v2/pkg/conversions"
+	"github.com/owncloud/ocis/v2/reva/pkg/conversions"
 )
 
 // PermissionsToCS3ResourcePermissions converts the provided libregraph UnifiedRolePermissions to a cs3 ResourcePermissions

@@ -3,7 +3,7 @@
 package mocks
 
 import (
-	pool "github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
+	pool "github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	mock "github.com/stretchr/testify/mock"
 )
 

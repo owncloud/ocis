@@ -11,7 +11,7 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/oidc"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/router"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/webdav"
-	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
+	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 )

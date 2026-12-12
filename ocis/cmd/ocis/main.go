@@ -5,7 +5,7 @@ import (
 	"os"
 
 	"github.com/owncloud/ocis/v2/ocis/pkg/command"
-	"github.com/owncloud/reva/v2/pkg/diagnostics/pkguse"
+	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
 )
 
 func main() {

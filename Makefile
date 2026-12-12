@@ -195,7 +195,7 @@ endif
 
 .PHONY: test
 test:
-	@go test -v -tags '$(TAGS)' -coverprofile coverage.out ./...
+	@go test -v -tags '$(TAGS)' -coverprofile coverage.out $$(go list ./... | grep -v /reva/tests/integration)
 
 .PHONY: go-coverage
 go-coverage:

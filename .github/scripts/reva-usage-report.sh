@@ -29,11 +29,11 @@ mapfile -t profiles < <(printf '%s\n' "${!dirs[@]}" | sort | awk '$0 == "default
 
 # package classes per profile: real-use (a non-init function ran), init-only, zero
 for p in "${profiles[@]}"; do
-  go tool covdata func -i="${dirs[$p]}" | grep 'owncloud/reva/v2/' > "$out/functions.$p.txt"
+  go tool covdata func -i="${dirs[$p]}" | grep 'owncloud/ocis/v2/reva/' > "$out/functions.$p.txt"
   awk -F'\t+' -v prof="$p" '
   {
     split($1, a, ":"); pkg = a[1]
-    sub(/^github.com\/owncloud\/reva\/v2\//, "", pkg); sub(/\/[^\/]*$/, "", pkg)
+    sub(/^github.com\/owncloud\/ocis\/v2\/reva\//, "", pkg); sub(/\/[^\/]*$/, "", pkg)
     pct = $NF; sub(/%/, "", pct)
     n[pkg]++
     if (pct + 0 > 0) { if ($2 != "init") u[pkg]++; else i[pkg]++ }
@@ -85,8 +85,8 @@ done > "$out/pkguse.tsv"
 
 {
   echo "loader_file,package,class"
-  grep -rn '_ "github.com/owncloud/reva/v2/' vendor/github.com/owncloud/reva/v2 --include=loader.go \
-    | sed -E 's|^vendor/github.com/owncloud/reva/v2/([^:]+):[0-9]+:[[:space:]]*_ "github.com/owncloud/reva/v2/([^"]+)".*|\1 \2|' \
+  grep -rn '_ "github.com/owncloud/ocis/v2/reva/' reva --include=loader.go \
+    | sed -E 's|^reva/([^:]+):[0-9]+:[[:space:]]*_ "github.com/owncloud/ocis/v2/reva/([^"]+)".*|\1 \2|' \
     | awk 'NR == FNR && FNR > 1 { split($0, f, ","); cls[f[1]] = f[2]; next } FNR >= 1 && NF == 2 { print $1 "," $2 "," (($2 in cls) ? cls[$2] : "not-in-coverage") }' "$out/packages.csv" - \
     | sort
 } > "$out/loaders.csv"

@@ -3,7 +3,7 @@ package event
 import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/generators"
 	"github.com/owncloud/ocis/v2/services/storage-users/pkg/config"
-	"github.com/owncloud/reva/v2/pkg/events/stream"
+	"github.com/owncloud/ocis/v2/reva/pkg/events/stream"
 	"go-micro.dev/v4/events"
 )
 
