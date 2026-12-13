@@ -74,7 +74,7 @@ insecure = false   # skip TLS verification (dev boxes only)
 Register the driver at startup by importing the loader:
 
 ```go
-import _ "github.com/owncloud/reva/v2/pkg/storage/fs/loader"
+import _ "github.com/owncloud/ocis/v2/reva/pkg/storage/fs/loader"
 ```
 
 The loader already includes `kiteworks` alongside the other drivers.

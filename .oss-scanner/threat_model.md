@@ -4,7 +4,7 @@
 ownCloud Infinite Scale (oCIS) is a self-hosted file sync and share server written in Go. It runs as one
 binary (`ocis`) made of many services that talk to each other over gRPC, HTTP and NATS. Only the proxy is meant
 to be reachable from outside; behind it, services trust each other. Most storage and sharing logic lives in the
-vendored reva library (`vendor/github.com/owncloud/reva/v2`). The browser UI lives in `web/` (Vue/TypeScript) and
+in-tree reva (`reva/`). The browser UI lives in `web/` (Vue/TypeScript) and
 is served by `services/web`.
 
 ## Attackers we care about
