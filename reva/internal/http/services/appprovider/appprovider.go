@@ -27,7 +27,6 @@ import (
 	"strings"
 
 	appregistry "github.com/cs3org/go-cs3apis/cs3/app/registry/v1beta1"
-	"github.com/owncloud/ocis/v2/reva/pkg/app/registry/micro"
 	providerv1beta1 "github.com/cs3org/go-cs3apis/cs3/auth/provider/v1beta1"
 	gateway "github.com/cs3org/go-cs3apis/cs3/gateway/v1beta1"
 	rpc "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
@@ -36,6 +35,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	ua "github.com/mileusna/useragent"
 	"github.com/mitchellh/mapstructure"
+	"github.com/owncloud/ocis/v2/reva/pkg/app/registry/micro"
 	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/status"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
@@ -47,10 +47,6 @@ import (
 	"github.com/rs/zerolog"
 	"google.golang.org/protobuf/proto"
 )
-
-func init() {
-	global.Register("appprovider", New)
-}
 
 // Config holds the config options for the HTTP appprovider service
 type Config struct {

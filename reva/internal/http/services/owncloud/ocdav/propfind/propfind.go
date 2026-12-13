@@ -33,13 +33,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/owncloud/ocis/v2/reva/pkg/storage"
+
 	gateway "github.com/cs3org/go-cs3apis/cs3/gateway/v1beta1"
 	rpc "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
 	link "github.com/cs3org/go-cs3apis/cs3/sharing/link/v1beta1"
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	typesv1beta1 "github.com/cs3org/go-cs3apis/cs3/types/v1beta1"
 	"github.com/iancoleman/strcase"
-	"github.com/owncloud/ocis/v2/reva/internal/grpc/services/storageprovider"
 	"github.com/owncloud/ocis/v2/reva/internal/http/services/owncloud/ocdav/config"
 	"github.com/owncloud/ocis/v2/reva/internal/http/services/owncloud/ocdav/errors"
 	"github.com/owncloud/ocis/v2/reva/internal/http/services/owncloud/ocdav/net"
@@ -1276,7 +1277,7 @@ func mdToPropResponse(ctx context.Context, pf *XML, md *provider.ResourceInfo, p
 		var checksums strings.Builder
 		if md.Checksum != nil {
 			checksums.WriteString("<oc:checksum>")
-			checksums.WriteString(strings.ToUpper(string(storageprovider.GRPC2PKGXS(md.Checksum.Type))))
+			checksums.WriteString(strings.ToUpper(string(storage.GRPC2PKGXS(md.Checksum.Type))))
 			checksums.WriteString(":")
 			checksums.WriteString(md.Checksum.Sum)
 		}
@@ -1465,7 +1466,7 @@ func mdToPropResponse(ctx context.Context, pf *XML, md *provider.ResourceInfo, p
 					var checksums strings.Builder
 					if md.Checksum != nil {
 						checksums.WriteString("<oc:checksum>")
-						checksums.WriteString(strings.ToUpper(string(storageprovider.GRPC2PKGXS(md.Checksum.Type))))
+						checksums.WriteString(strings.ToUpper(string(storage.GRPC2PKGXS(md.Checksum.Type))))
 						checksums.WriteString(":")
 						checksums.WriteString(md.Checksum.Sum)
 					}

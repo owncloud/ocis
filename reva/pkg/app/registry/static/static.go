@@ -27,17 +27,12 @@ import (
 	"sync"
 
 	registrypb "github.com/cs3org/go-cs3apis/cs3/app/registry/v1beta1"
-	"github.com/owncloud/ocis/v2/reva/pkg/app"
-	"github.com/owncloud/ocis/v2/reva/pkg/app/registry/registry"
-	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/mitchellh/mapstructure"
+	"github.com/owncloud/ocis/v2/reva/pkg/app"
+	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/rs/zerolog/log"
 	orderedmap "github.com/wk8/go-ordered-map"
 )
-
-func init() {
-	registry.Register("static", New)
-}
 
 const defaultPriority = 0
 

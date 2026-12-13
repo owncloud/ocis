@@ -32,7 +32,6 @@ import (
 	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/status"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
-	_ "github.com/owncloud/ocis/v2/reva/pkg/share/manager/loader"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	cs3mocks "github.com/owncloud/ocis/v2/reva/tests/cs3mocks/mocks"
 	"google.golang.org/grpc"

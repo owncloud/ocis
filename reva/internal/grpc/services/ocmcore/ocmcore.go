@@ -44,10 +44,6 @@ import (
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
-func init() {
-	rgrpc.Register("ocmcore", New)
-}
-
 // EventOptions are the configurable options for events
 type EventOptions struct {
 	Endpoint             string `mapstructure:"natsaddress"`

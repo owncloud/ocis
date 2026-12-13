@@ -30,10 +30,6 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/utils/cfg"
 )
 
-func init() {
-	global.Register("sciencemesh", New)
-}
-
 // New returns a new sciencemesh service.
 func New(m map[string]interface{}, _ *zerolog.Logger) (global.Service, error) {
 	var c config

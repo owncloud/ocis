@@ -34,7 +34,6 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/events"
 	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/datatx"
-	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/datatx/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/datatx/metrics"
 	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/datatx/utils/download"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage"
@@ -43,10 +42,6 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/upload"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 )
-
-func init() {
-	registry.Register("simple", New)
-}
 
 type manager struct {
 	conf      *cache.Config

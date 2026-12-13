@@ -19,22 +19,14 @@
 package registry
 
 import (
-	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
 	"github.com/owncloud/ocis/v2/reva/pkg/token"
+	"github.com/owncloud/ocis/v2/reva/pkg/token/manager/jwt"
 )
 
-// NewFunc is the function that token managers
-// should register at init time.
+// NewFunc constructs a driver from its config.
 type NewFunc func(map[string]interface{}) (token.Manager, error)
 
-// NewFuncs is a map containing all the registered token managers.
-var NewFuncs = map[string]NewFunc{}
-
-// Register registers a new token manager new function.
-// Not safe for concurrent use. Safe for use from package init.
-func Register(name string, f NewFunc) {
-	NewFuncs[name] = func(m map[string]interface{}) (token.Manager, error) {
-		pkguse.Record("token/manager", name)
-		return f(m)
-	}
+// NewFuncs maps driver names to their constructors.
+var NewFuncs = map[string]NewFunc{
+	"jwt": jwt.New,
 }

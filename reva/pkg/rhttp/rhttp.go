@@ -46,7 +46,7 @@ import (
 const tracerName = "rhttp"
 
 // New returns a new server
-func New(m interface{}, l zerolog.Logger, tp trace.TracerProvider) (*Server, error) {
+func New(m interface{}, services map[string]global.NewService, middlewares map[string]global.NewMiddleware, l zerolog.Logger, tp trace.TracerProvider) (*Server, error) {
 	conf := &config{}
 	if err := mapstructure.Decode(m, conf); err != nil {
 		return nil, err
@@ -59,6 +59,8 @@ func New(m interface{}, l zerolog.Logger, tp trace.TracerProvider) (*Server, err
 		httpServer:     httpServer,
 		conf:           conf,
 		svcs:           map[string]global.Service{},
+		newServices:    services,
+		newMiddlewares: middlewares,
 		unprotected:    []string{},
 		handlers:       map[string]http.Handler{},
 		log:            l,
@@ -73,6 +75,8 @@ type Server struct {
 	conf           *config
 	listener       net.Listener
 	svcs           map[string]global.Service // map key is svc Prefix
+	newServices    map[string]global.NewService
+	newMiddlewares map[string]global.NewMiddleware
 	unprotected    []string
 	handlers       map[string]http.Handler
 	middlewares    []*middlewareTriple
@@ -179,7 +183,7 @@ type middlewareTriple struct {
 
 func (s *Server) registerMiddlewares() error {
 	middlewares := []*middlewareTriple{}
-	for name, newFunc := range global.NewMiddlewares {
+	for name, newFunc := range s.newMiddlewares {
 		if s.isMiddlewareEnabled(name) {
 			m, prio, err := newFunc(s.conf.Middlewares[name])
 			if err != nil {
@@ -206,7 +210,7 @@ func (s *Server) isMiddlewareEnabled(name string) bool {
 func (s *Server) registerServices() error {
 	for svcName := range s.conf.Services {
 		if s.isServiceEnabled(svcName) {
-			newFunc := global.Services[svcName]
+			newFunc := s.newServices[svcName]
 			svc, err := newFunc(s.conf.Services[svcName], &s.log)
 			if err != nil {
 				err = errors.Wrapf(err, "http service %s could not be started,", svcName)
@@ -228,7 +232,7 @@ func (s *Server) registerServices() error {
 }
 
 func (s *Server) isServiceEnabled(svcName string) bool {
-	_, ok := global.Services[svcName]
+	_, ok := s.newServices[svcName]
 	return ok
 }
 
@@ -320,10 +324,9 @@ func traceHandler(name string, h http.Handler, tp trace.TracerProvider) http.Han
 }
 
 func addProviderAuthMiddleware(conf *config, unprotected []string) (global.Middleware, error) {
-	_, ocmdRegistered := global.Services["ocmd"]
 	_, ocmdEnabled := conf.Services["ocmd"]
 	ocmdPrefix, _ := conf.Services["ocmd"]["prefix"].(string)
-	if ocmdRegistered && ocmdEnabled {
+	if ocmdEnabled {
 		return providerauthorizer.New(conf.Middlewares["providerauthorizer"], unprotected, ocmdPrefix)
 	}
 	return nil, nil

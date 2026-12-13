@@ -39,6 +39,7 @@ import (
 	collaboration "github.com/cs3org/go-cs3apis/cs3/sharing/collaboration/v1beta1"
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	typesv1beta1 "github.com/cs3org/go-cs3apis/cs3/types/v1beta1"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
@@ -47,17 +48,12 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	"github.com/owncloud/ocis/v2/reva/pkg/sharedconf"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
-	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 )
 
 const (
 	_defaultSharesJailEtag = "DECAFC00FEE"
 )
-
-func init() {
-	rgrpc.Register("sharesstorageprovider", NewDefault)
-}
 
 type config struct {
 	GatewayAddr               string `mapstructure:"gateway_addr"`
@@ -760,11 +756,11 @@ func (s *service) Stat(ctx context.Context, req *provider.StatRequest) (*provide
 					SpaceId:   utils.ShareStorageSpaceID,
 					OpaqueId:  utils.ShareStorageSpaceID,
 				},
-				Type:     provider.ResourceType_RESOURCE_TYPE_CONTAINER,
-				Mtime:    mtime,
-				Path:     "/",
-				MimeType: "httpd/unix-directory",
-				Size:     0,
+				Type:          provider.ResourceType_RESOURCE_TYPE_CONTAINER,
+				Mtime:         mtime,
+				Path:          "/",
+				MimeType:      "httpd/unix-directory",
+				Size:          0,
 				PermissionSet: &provider.ResourcePermissions{
 					// TODO
 				},

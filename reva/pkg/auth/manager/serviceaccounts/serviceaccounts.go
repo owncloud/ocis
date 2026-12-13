@@ -8,7 +8,6 @@ import (
 
 	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth"
-	"github.com/owncloud/ocis/v2/reva/pkg/auth/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth/scope"
 	"github.com/pkg/errors"
 )
@@ -24,10 +23,6 @@ type serviceuser struct {
 
 type manager struct {
 	authenticate func(userID, secret string) error
-}
-
-func init() {
-	registry.Register("serviceaccounts", New)
 }
 
 // Configure parses the map conf

@@ -20,21 +20,13 @@ package registry
 
 import (
 	"github.com/owncloud/ocis/v2/reva/pkg/appauth"
-	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
+	"github.com/owncloud/ocis/v2/reva/pkg/appauth/manager/json"
 )
 
-// NewFunc is the function that application auth implementations
-// should register at init time.
+// NewFunc constructs a driver from its config.
 type NewFunc func(map[string]interface{}) (appauth.Manager, error)
 
-// NewFuncs is a map containing all the registered application auth managers.
-var NewFuncs = map[string]NewFunc{}
-
-// Register registers a new application auth manager new function.
-// Not safe for concurrent use. Safe for use from package init.
-func Register(name string, f NewFunc) {
-	NewFuncs[name] = func(m map[string]interface{}) (appauth.Manager, error) {
-		pkguse.Record("appauth/manager", name)
-		return f(m)
-	}
+// NewFuncs maps driver names to their constructors.
+var NewFuncs = map[string]NewFunc{
+	"json": json.New,
 }

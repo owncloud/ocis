@@ -34,7 +34,6 @@ import (
 	typespb "github.com/cs3org/go-cs3apis/cs3/types/v1beta1"
 	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/appauth"
-	"github.com/owncloud/ocis/v2/reva/pkg/appauth/manager/registry"
 	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/pkg/errors"
@@ -43,10 +42,6 @@ import (
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
 )
-
-func init() {
-	registry.Register("json", New)
-}
 
 type config struct {
 	File                    string `mapstructure:"file"`
@@ -86,7 +81,7 @@ func New(m map[string]interface{}) (appauth.Manager, error) {
 	// Re-key buckets written by older versions under UserId.String(), then
 	// purge expired tokens so they don't accumulate over time.
 	changed := manager.migrateLegacyKeys()
-	
+
 	if !c.KeepExpiredTokensOnLoad {
 		manager.purgeExpiredTokens()
 		changed = true

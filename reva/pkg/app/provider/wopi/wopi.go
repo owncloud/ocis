@@ -37,8 +37,9 @@ import (
 	appregistry "github.com/cs3org/go-cs3apis/cs3/app/registry/v1beta1"
 	userpb "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/app"
-	"github.com/owncloud/ocis/v2/reva/pkg/app/provider/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
@@ -47,14 +48,8 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/sharedconf"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/templates"
 	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 )
-
-func init() {
-	registry.Register("wopi", New)
-}
 
 type config struct {
 	IOPSecret                 string `mapstructure:"iop_secret" docs:";The IOP secret used to connect to the wopiserver."`

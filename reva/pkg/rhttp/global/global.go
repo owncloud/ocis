@@ -24,29 +24,13 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// NewMiddlewares contains all the registered new middleware functions.
-var NewMiddlewares = map[string]NewMiddleware{}
-
-// NewMiddleware is the function that HTTP middlewares need to register at init time.
+// NewMiddleware constructs an HTTP middleware from its config.
 type NewMiddleware func(conf map[string]interface{}) (Middleware, int, error)
-
-// RegisterMiddleware registers a new HTTP middleware and its new function.
-func RegisterMiddleware(name string, n NewMiddleware) {
-	NewMiddlewares[name] = n
-}
 
 // Middleware is a middleware http handler.
 type Middleware func(h http.Handler) http.Handler
 
-// Services is a map of service name and its new function.
-var Services = map[string]NewService{}
-
-// Register registers a new HTTP services with name and new function.
-func Register(name string, newFunc NewService) {
-	Services[name] = newFunc
-}
-
-// NewService is the function that HTTP services need to register at init time.
+// NewService constructs an HTTP service from its config.
 type NewService func(conf map[string]interface{}, log *zerolog.Logger) (Service, error)
 
 // Service represents a HTTP service.

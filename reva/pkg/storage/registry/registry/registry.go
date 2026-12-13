@@ -19,22 +19,16 @@
 package registry
 
 import (
-	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/registry/spaces"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/registry/static"
 )
 
-// NewFunc is the function that storage broker implementations
-// should register at init time.
+// NewFunc constructs a driver from its config.
 type NewFunc func(map[string]interface{}) (storage.Registry, error)
 
-// NewFuncs is a map containing all the registered storage backends.
-var NewFuncs = map[string]NewFunc{}
-
-// Register registers a new storage broker new function.
-// Not safe for concurrent use. Safe for use from package init.
-func Register(name string, f NewFunc) {
-	NewFuncs[name] = func(m map[string]interface{}) (storage.Registry, error) {
-		pkguse.Record("storage/registry", name)
-		return f(m)
-	}
+// NewFuncs maps driver names to their constructors.
+var NewFuncs = map[string]NewFunc{
+	"spaces": spaces.NewDefault,
+	"static": static.New,
 }

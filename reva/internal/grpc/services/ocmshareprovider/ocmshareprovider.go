@@ -54,10 +54,6 @@ import (
 	"google.golang.org/grpc"
 )
 
-func init() {
-	rgrpc.Register("ocmshareprovider", New)
-}
-
 type config struct {
 	Driver            string                            `mapstructure:"driver"`
 	Drivers           map[string]map[string]interface{} `mapstructure:"drivers"`

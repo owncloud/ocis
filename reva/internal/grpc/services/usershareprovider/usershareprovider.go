@@ -56,10 +56,6 @@ const (
 	_fieldMaskPathState       = "state"
 )
 
-func init() {
-	rgrpc.Register("usershareprovider", NewDefault)
-}
-
 type config struct {
 	Driver                string                            `mapstructure:"driver"`
 	Drivers               map[string]map[string]interface{} `mapstructure:"drivers"`

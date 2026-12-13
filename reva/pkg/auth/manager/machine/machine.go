@@ -25,12 +25,11 @@ import (
 	authpb "github.com/cs3org/go-cs3apis/cs3/auth/provider/v1beta1"
 	userpb "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
 	rpc "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth"
-	"github.com/owncloud/ocis/v2/reva/pkg/auth/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth/scope"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
-	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 )
 
@@ -44,10 +43,6 @@ var claims = []string{"mail", "uid", "username", "gid", "userid"}
 type manager struct {
 	APIKey      string `mapstructure:"api_key"`
 	GatewayAddr string `mapstructure:"gateway_addr"`
-}
-
-func init() {
-	registry.Register("machine", New)
 }
 
 // Configure parses the map conf

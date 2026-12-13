@@ -24,21 +24,16 @@ import (
 
 	auth "github.com/cs3org/go-cs3apis/cs3/auth/provider/v1beta1"
 	user "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/sharedconf"
 	"github.com/owncloud/ocis/v2/reva/pkg/token"
-	"github.com/owncloud/ocis/v2/reva/pkg/token/manager/registry"
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 )
 
 const defaultExpiration int64 = 86400 // 1 day
 const defaultLeeway int64 = 5         // 5 seconds
-
-func init() {
-	registry.Register("jwt", New)
-}
 
 type config struct {
 	Secret          string `mapstructure:"secret"`

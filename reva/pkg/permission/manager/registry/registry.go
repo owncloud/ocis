@@ -19,22 +19,14 @@
 package registry
 
 import (
-	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
 	"github.com/owncloud/ocis/v2/reva/pkg/permission"
+	"github.com/owncloud/ocis/v2/reva/pkg/permission/manager/demo"
 )
 
-// NewFunc is the function that permission managers
-// should register at init time.
+// NewFunc constructs a driver from its config.
 type NewFunc func(map[string]interface{}) (permission.Manager, error)
 
-// NewFuncs is a map containing all the registered share managers.
-var NewFuncs = map[string]NewFunc{}
-
-// Register registers a new permission manager new function.
-// Not safe for concurrent use. Safe for use from package init.
-func Register(name string, f NewFunc) {
-	NewFuncs[name] = func(m map[string]interface{}) (permission.Manager, error) {
-		pkguse.Record("permission/manager", name)
-		return f(m)
-	}
+// NewFuncs maps driver names to their constructors.
+var NewFuncs = map[string]NewFunc{
+	"demo": demo.New,
 }

@@ -19,22 +19,14 @@
 package registry
 
 import (
-	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
 	"github.com/owncloud/ocis/v2/reva/pkg/group"
+	"github.com/owncloud/ocis/v2/reva/pkg/group/manager/ldap"
 )
 
-// NewFunc is the function that group managers
-// should register at init time.
+// NewFunc constructs a driver from its config.
 type NewFunc func(map[string]interface{}) (group.Manager, error)
 
-// NewFuncs is a map containing all the registered group managers.
-var NewFuncs = map[string]NewFunc{}
-
-// Register registers a new group manager new function.
-// Not safe for concurrent use. Safe for use from package init.
-func Register(name string, f NewFunc) {
-	NewFuncs[name] = func(m map[string]interface{}) (group.Manager, error) {
-		pkguse.Record("group/manager", name)
-		return f(m)
-	}
+// NewFuncs maps driver names to their constructors.
+var NewFuncs = map[string]NewFunc{
+	"ldap": ldap.New,
 }

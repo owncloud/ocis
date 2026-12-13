@@ -25,15 +25,10 @@ import (
 	appprovider "github.com/cs3org/go-cs3apis/cs3/app/provider/v1beta1"
 	appregistry "github.com/cs3org/go-cs3apis/cs3/app/registry/v1beta1"
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
-	"github.com/owncloud/ocis/v2/reva/pkg/app"
-	"github.com/owncloud/ocis/v2/reva/pkg/app/provider/registry"
-	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 	"github.com/mitchellh/mapstructure"
+	"github.com/owncloud/ocis/v2/reva/pkg/app"
+	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 )
-
-func init() {
-	registry.Register("demo", New)
-}
 
 type demoProvider struct {
 	iframeUIProvider string

@@ -24,20 +24,16 @@ import (
 	"sort"
 
 	grouppb "github.com/cs3org/go-cs3apis/cs3/identity/group/v1beta1"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/group"
 	"github.com/owncloud/ocis/v2/reva/pkg/group/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/status"
-	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc"
 )
-
-func init() {
-	rgrpc.Register("groupprovider", New)
-}
 
 type config struct {
 	Driver  string                            `mapstructure:"driver"`

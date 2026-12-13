@@ -32,7 +32,6 @@ import (
 	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/events"
 	"github.com/owncloud/ocis/v2/reva/pkg/events/stream"
-	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc"
 	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	"google.golang.org/grpc"
@@ -41,10 +40,6 @@ import (
 const (
 	defaultPriority = 200
 )
-
-func init() {
-	rgrpc.RegisterUnaryInterceptor("eventsmiddleware", NewUnary)
-}
 
 // NewUnary returns a new unary interceptor that emits events when needed
 // no lint because of the switch statement that should be extendable

@@ -98,7 +98,7 @@ var _ = Describe("gateway", func() {
 				Config: "gateway.toml"},
 			{
 				Name:   "users",
-				Config: "userprovider-json.toml"},
+				Config: "userprovider-memory.toml"},
 			{
 				Name:   "storage",
 				Config: "storageprovider-ocis.toml"},
@@ -176,7 +176,7 @@ var _ = Describe("gateway", func() {
 		BeforeEach(func() {
 			dependencies = []RevadConfig{
 				{Name: "gateway", Config: "gateway-sharded.toml"},
-				{Name: "users", Config: "userprovider-json.toml"},
+				{Name: "users", Config: "userprovider-memory.toml"},
 				{Name: "homestorage", Config: "storageprovider-ocis.toml"},
 				{Name: "storage", Config: "storageprovider-ocis.toml"},
 				{Name: "storage2", Config: "storageprovider-ocis.toml"},
@@ -367,7 +367,7 @@ var _ = Describe("gateway", func() {
 		BeforeEach(func() {
 			dependencies = []RevadConfig{
 				{Name: "gateway", Config: "gateway.toml"},
-				{Name: "users", Config: "userprovider-json.toml"},
+				{Name: "users", Config: "userprovider-memory.toml"},
 				{Name: "storage", Config: "storageprovider-ocis.toml"},
 				{Name: "storage2", Config: "storageprovider-ocis.toml"},
 				{Name: "permissions", Config: "permissions-ocis-ci.toml"},

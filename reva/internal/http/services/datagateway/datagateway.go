@@ -52,10 +52,6 @@ const (
 	TokenTransportHeader = "X-Reva-Transfer"
 )
 
-func init() {
-	global.Register("datagateway", New)
-}
-
 // transferClaims are custom claims for a JWT token to be used between the metadata and data gateways.
 type transferClaims struct {
 	jwt.RegisteredClaims

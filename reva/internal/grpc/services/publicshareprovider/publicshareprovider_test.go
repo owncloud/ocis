@@ -68,9 +68,9 @@ var _ = Describe("PublicShareProvider", func() {
 		// initialize in setup nodes
 		manager = mocks.NewManager(GinkgoT())
 
-		registry.Register("mockManager", func(m map[string]interface{}) (publicshare.Manager, error) {
+		registry.NewFuncs["mockManager"] = func(m map[string]interface{}) (publicshare.Manager, error) {
 			return manager, nil
-		})
+		}
 
 		pool.RemoveSelector("GatewaySelector" + "any")
 		gatewayClient = cs3mocks.NewGatewayAPIClient(GinkgoT())

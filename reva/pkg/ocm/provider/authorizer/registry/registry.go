@@ -19,22 +19,14 @@
 package registry
 
 import (
-	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
 	"github.com/owncloud/ocis/v2/reva/pkg/ocm/provider"
+	"github.com/owncloud/ocis/v2/reva/pkg/ocm/provider/authorizer/json"
 )
 
-// NewFunc is the function that provider authorizers
-// should register at init time.
+// NewFunc constructs a driver from its config.
 type NewFunc func(map[string]interface{}) (provider.Authorizer, error)
 
-// NewFuncs is a map containing all the registered provider authorizers.
-var NewFuncs = map[string]NewFunc{}
-
-// Register registers a new provider authorizer's new function.
-// Not safe for concurrent use. Safe for use from package init.
-func Register(name string, f NewFunc) {
-	NewFuncs[name] = func(m map[string]interface{}) (provider.Authorizer, error) {
-		pkguse.Record("ocm/provider/authorizer", name)
-		return f(m)
-	}
+// NewFuncs maps driver names to their constructors.
+var NewFuncs = map[string]NewFunc{
+	"json": json.New,
 }

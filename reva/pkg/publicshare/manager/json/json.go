@@ -45,7 +45,6 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/publicshare/manager/json/persistence/cs3"
 	"github.com/owncloud/ocis/v2/reva/pkg/publicshare/manager/json/persistence/file"
 	"github.com/owncloud/ocis/v2/reva/pkg/publicshare/manager/json/persistence/memory"
-	"github.com/owncloud/ocis/v2/reva/pkg/publicshare/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/metadata"
 	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
@@ -60,12 +59,6 @@ const (
 	shareField    = "share"
 	passwordField = "password"
 )
-
-func init() {
-	registry.Register("json", NewFile)
-	registry.Register("jsoncs3", NewCS3)
-	registry.Register("jsonmemory", NewMemory)
-}
 
 // dbEntryString safely reads the string value stored under key in a db entry.
 // Entries are read back from persistence as interface{} (map[string]interface{}

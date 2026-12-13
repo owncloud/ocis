@@ -43,7 +43,6 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/publicshare"
-	"github.com/owncloud/ocis/v2/reva/pkg/publicshare/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/indexer"
 	indexerErrors "github.com/owncloud/ocis/v2/reva/pkg/storage/utils/indexer/errors"
@@ -52,10 +51,6 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 )
-
-func init() {
-	registry.Register("cs3", NewDefault)
-}
 
 // Manager implements a publicshare manager using a cs3 storage backend
 type Manager struct {

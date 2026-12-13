@@ -21,12 +21,7 @@ package demo
 import (
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	"github.com/owncloud/ocis/v2/reva/pkg/permission"
-	"github.com/owncloud/ocis/v2/reva/pkg/permission/manager/registry"
 )
-
-func init() {
-	registry.Register("demo", New)
-}
 
 // New returns a new demo permission manager
 func New(c map[string]interface{}) (permission.Manager, error) {

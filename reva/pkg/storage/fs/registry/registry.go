@@ -19,24 +19,22 @@
 package registry
 
 import (
-	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
 	"github.com/owncloud/ocis/v2/reva/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/ocm/storage/received"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/fs/kiteworks"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/fs/ocis"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/fs/s3ng"
 	"github.com/rs/zerolog"
 )
 
-// NewFunc is the function that storage implementations
-// should register at init time.
+// NewFunc constructs a driver from its config.
 type NewFunc func(map[string]interface{}, events.Stream, *zerolog.Logger) (storage.FS, error)
 
-// NewFuncs is a map containing all the registered storage backends.
-var NewFuncs = map[string]NewFunc{}
-
-// Register registers a new storage backend function.
-// Not safe for concurrent use. Safe for use from package init.
-func Register(name string, f NewFunc) {
-	NewFuncs[name] = func(m map[string]interface{}, s events.Stream, l *zerolog.Logger) (storage.FS, error) {
-		pkguse.Record("storage/fs", name)
-		return f(m, s, l)
-	}
+// NewFuncs maps driver names to their constructors.
+var NewFuncs = map[string]NewFunc{
+	"kiteworks":   kiteworks.New,
+	"ocis":        ocis.New,
+	"ocmreceived": ocm.New,
+	"s3ng":        s3ng.New,
 }

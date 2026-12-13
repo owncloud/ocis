@@ -26,24 +26,19 @@ import (
 	authpb "github.com/cs3org/go-cs3apis/cs3/auth/provider/v1beta1"
 	user "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
 	rpc "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/google/uuid"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth"
-	"github.com/owncloud/ocis/v2/reva/pkg/auth/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth/scope"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	"github.com/owncloud/ocis/v2/reva/pkg/sharedconf"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	ldapIdentity "github.com/owncloud/ocis/v2/reva/pkg/utils/ldap"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/google/uuid"
-	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 )
-
-func init() {
-	registry.Register("ldap", New)
-}
 
 type mgr struct {
 	c          *config

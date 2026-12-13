@@ -19,22 +19,14 @@
 package registry
 
 import (
+	"github.com/owncloud/ocis/v2/reva/internal/http/interceptors/auth/token/strategy/header"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth"
-	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
 )
 
-// NewTokenFunc is the function that token strategies
-// should register at init time.
+// NewTokenFunc constructs a driver from its config.
 type NewTokenFunc func(map[string]interface{}) (auth.TokenStrategy, error)
 
-// NewTokenFuncs is a map containing all the registered auth strategies.
-var NewTokenFuncs = map[string]NewTokenFunc{}
-
-// Register registers a new auth strategy  new function.
-// Not safe for concurrent use. Safe for use from package init.
-func Register(name string, f NewTokenFunc) {
-	NewTokenFuncs[name] = func(m map[string]interface{}) (auth.TokenStrategy, error) {
-		pkguse.Record("auth/token", name)
-		return f(m)
-	}
+// NewTokenFuncs maps driver names to their constructors.
+var NewTokenFuncs = map[string]NewTokenFunc{
+	"header": header.New,
 }

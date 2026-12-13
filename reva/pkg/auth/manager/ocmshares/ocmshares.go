@@ -31,7 +31,6 @@ import (
 	types "github.com/cs3org/go-cs3apis/cs3/types/v1beta1"
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth"
-	"github.com/owncloud/ocis/v2/reva/pkg/auth/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth/scope"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
@@ -40,10 +39,6 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/utils/cfg"
 	"github.com/pkg/errors"
 )
-
-func init() {
-	registry.Register("ocmshares", New)
-}
 
 type manager struct {
 	c       *config

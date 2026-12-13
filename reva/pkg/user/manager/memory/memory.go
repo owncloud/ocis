@@ -25,16 +25,11 @@ import (
 
 	userpb "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
 	typespb "github.com/cs3org/go-cs3apis/cs3/types/v1beta1"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/user"
-	"github.com/owncloud/ocis/v2/reva/pkg/user/manager/registry"
-	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 )
-
-func init() {
-	registry.Register("memory", New)
-}
 
 type config struct {
 	// Users holds a map with userid and user

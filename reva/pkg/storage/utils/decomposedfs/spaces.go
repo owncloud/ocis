@@ -34,7 +34,6 @@ import (
 	v1beta11 "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	types "github.com/cs3org/go-cs3apis/cs3/types/v1beta1"
-	"github.com/owncloud/ocis/v2/reva/internal/grpc/services/storageprovider"
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	ocsconv "github.com/owncloud/ocis/v2/reva/pkg/conversions"
 	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
@@ -68,7 +67,7 @@ const (
 
 // CreateStorageSpace creates a storage space
 func (fs *Decomposedfs) CreateStorageSpace(ctx context.Context, req *provider.CreateStorageSpaceRequest) (*provider.CreateStorageSpaceResponse, error) {
-	ctx = storageprovider.WithSpaceType(ctx, "")
+	ctx = storagespace.WithSpaceType(ctx, "")
 	u := ctxpkg.ContextMustGetUser(ctx)
 
 	// "everything is a resource" this is the unique ID for the Space resource.
@@ -198,7 +197,7 @@ func (fs *Decomposedfs) CreateStorageSpace(ctx context.Context, req *provider.Cr
 		return nil, err
 	}
 
-	ctx = storageprovider.WithSpaceType(ctx, req.Type)
+	ctx = storagespace.WithSpaceType(ctx, req.Type)
 
 	if req.Type != _spaceTypePersonal {
 		if err := fs.AddGrant(ctx, &provider.Reference{

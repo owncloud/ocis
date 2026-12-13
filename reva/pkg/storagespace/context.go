@@ -170,3 +170,16 @@ func ContextGetDeleteStorageSpaceResult(ctx context.Context) *storage.DeleteStor
 	}
 	return nil
 }
+
+type spaceTypeKey struct{}
+
+// WithSpaceType stores the space type in the context.
+func WithSpaceType(ctx context.Context, spaceType string) context.Context {
+	return context.WithValue(ctx, spaceTypeKey{}, spaceType)
+}
+
+// SpaceTypeFromContext returns the space type stored by WithSpaceType.
+func SpaceTypeFromContext(ctx context.Context) (string, bool) {
+	spaceType, ok := ctx.Value(spaceTypeKey{}).(string)
+	return spaceType, ok
+}

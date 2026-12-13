@@ -28,20 +28,16 @@ import (
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	registrypb "github.com/cs3org/go-cs3apis/cs3/storage/registry/v1beta1"
 	typespb "github.com/cs3org/go-cs3apis/cs3/types/v1beta1"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/status"
 	sdk "github.com/owncloud/ocis/v2/reva/pkg/sdk/common"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/registry/registry"
-	"github.com/mitchellh/mapstructure"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc"
 )
-
-func init() {
-	rgrpc.Register("storageregistry", New)
-}
 
 type service struct {
 	reg storage.Registry

@@ -20,21 +20,15 @@ package registry
 
 import (
 	"github.com/owncloud/ocis/v2/reva/pkg/app"
-	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
+	"github.com/owncloud/ocis/v2/reva/pkg/app/registry/micro"
+	"github.com/owncloud/ocis/v2/reva/pkg/app/registry/static"
 )
 
-// NewFunc is the function that app provider implementations
-// should register to at init time.
+// NewFunc constructs a driver from its config.
 type NewFunc func(map[string]interface{}) (app.Registry, error)
 
-// NewFuncs is a map containing all the registered app registry backends.
-var NewFuncs = map[string]NewFunc{}
-
-// Register registers a new app registry new function.
-// Not safe for concurrent use. Safe for use from package init.
-func Register(name string, f NewFunc) {
-	NewFuncs[name] = func(m map[string]interface{}) (app.Registry, error) {
-		pkguse.Record("app/registry", name)
-		return f(m)
-	}
+// NewFuncs maps driver names to their constructors.
+var NewFuncs = map[string]NewFunc{
+	"micro":  micro.New,
+	"static": static.New,
 }

@@ -16,7 +16,6 @@ import (
 	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/permission"
 	"github.com/owncloud/ocis/v2/reva/pkg/token/manager/jwt"
-	_ "github.com/owncloud/ocis/v2/reva/pkg/token/manager/loader"
 	cs3mocks "github.com/owncloud/ocis/v2/reva/tests/cs3mocks/mocks"
 	"github.com/stretchr/testify/mock"
 	"go.opentelemetry.io/otel/trace/noop"

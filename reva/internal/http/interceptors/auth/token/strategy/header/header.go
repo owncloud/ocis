@@ -21,14 +21,9 @@ package header
 import (
 	"net/http"
 
-	"github.com/owncloud/ocis/v2/reva/internal/http/interceptors/auth/token/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth"
 	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 )
-
-func init() {
-	registry.Register("header", New)
-}
 
 type strategy struct {
 	header string

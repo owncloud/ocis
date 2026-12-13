@@ -42,7 +42,6 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/status"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	"github.com/owncloud/ocis/v2/reva/pkg/share"
-	_ "github.com/owncloud/ocis/v2/reva/pkg/share/manager/loader"
 	"github.com/owncloud/ocis/v2/reva/pkg/share/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/share/mocks"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
@@ -67,9 +66,9 @@ var _ = Describe("user share provider service", func() {
 	BeforeEach(func() {
 		manager = &mocks.Manager{}
 
-		registry.Register("mockManager", func(m map[string]interface{}) (share.Manager, error) {
+		registry.NewFuncs["mockManager"] = func(m map[string]interface{}) (share.Manager, error) {
 			return manager, nil
-		})
+		}
 		manager.On("UpdateShare", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(&collaborationpb.Share{}, nil)
 
 		gatewayClient = &cs3mocks.GatewayAPIClient{}

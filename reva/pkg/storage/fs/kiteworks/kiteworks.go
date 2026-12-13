@@ -24,13 +24,8 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/events"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/fs/kiteworks/kwlib"
-	"github.com/owncloud/ocis/v2/reva/pkg/storage/fs/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 )
-
-func init() {
-	registry.Register("kiteworks", New)
-}
 
 // Config holds the driver configuration.
 type Config struct {

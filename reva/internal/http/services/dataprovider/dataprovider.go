@@ -36,10 +36,6 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/upload"
 )
 
-func init() {
-	global.Register("dataprovider", New)
-}
-
 type config struct {
 	Prefix             string                            `mapstructure:"prefix" docs:"data;The prefix to be used for this HTTP service"`
 	Driver             string                            `mapstructure:"driver" docs:"localhome;The storage driver to be used."`

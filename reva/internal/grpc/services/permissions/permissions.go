@@ -24,18 +24,14 @@ import (
 
 	permissions "github.com/cs3org/go-cs3apis/cs3/permissions/v1beta1"
 	rpc "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/permission"
 	"github.com/owncloud/ocis/v2/reva/pkg/permission/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc"
-	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc"
 )
-
-func init() {
-	rgrpc.Register("permissions", New)
-}
 
 type config struct {
 	Driver  string                            `mapstructure:"driver" docs:"localhome;The permission driver to be used."`

@@ -19,22 +19,16 @@
 package registry
 
 import (
-	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
 	"github.com/owncloud/ocis/v2/reva/pkg/user"
+	"github.com/owncloud/ocis/v2/reva/pkg/user/manager/ldap"
+	"github.com/owncloud/ocis/v2/reva/pkg/user/manager/memory"
 )
 
-// NewFunc is the function that user managers
-// should register at init time.
+// NewFunc constructs a driver from its config.
 type NewFunc func(map[string]interface{}) (user.Manager, error)
 
-// NewFuncs is a map containing all the registered user managers.
-var NewFuncs = map[string]NewFunc{}
-
-// Register registers a new user manager new function.
-// Not safe for concurrent use. Safe for use from package init.
-func Register(name string, f NewFunc) {
-	NewFuncs[name] = func(m map[string]interface{}) (user.Manager, error) {
-		pkguse.Record("user/manager", name)
-		return f(m)
-	}
+// NewFuncs maps driver names to their constructors.
+var NewFuncs = map[string]NewFunc{
+	"ldap":   ldap.New,
+	"memory": memory.New,
 }

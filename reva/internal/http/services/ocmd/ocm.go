@@ -21,17 +21,13 @@ package ocmd
 import (
 	"net/http"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/global"
 	"github.com/owncloud/ocis/v2/reva/pkg/sharedconf"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils/cfg"
-	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog"
 )
-
-func init() {
-	global.Register("ocmd", New)
-}
 
 type config struct {
 	Prefix                     string `mapstructure:"prefix"`

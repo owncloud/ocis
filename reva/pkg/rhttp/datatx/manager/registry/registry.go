@@ -19,25 +19,21 @@
 package registry
 
 import (
-	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
+	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/datatx/manager/simple"
+	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/datatx/manager/spaces"
+	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/datatx/manager/tus"
 	"github.com/rs/zerolog"
 
 	"github.com/owncloud/ocis/v2/reva/pkg/events"
 	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/datatx"
 )
 
-// NewFunc is the function that data transfer implementations
-// should register at init time.
+// NewFunc constructs a driver from its config.
 type NewFunc func(map[string]interface{}, events.Publisher, *zerolog.Logger) (datatx.DataTX, error)
 
-// NewFuncs is a map containing all the registered data transfers.
-var NewFuncs = map[string]NewFunc{}
-
-// Register registers a new data transfer new function.
-// Not safe for concurrent use. Safe for use from package init.
-func Register(name string, f NewFunc) {
-	NewFuncs[name] = func(m map[string]interface{}, p events.Publisher, l *zerolog.Logger) (datatx.DataTX, error) {
-		pkguse.Record("rhttp/datatx/manager", name)
-		return f(m, p, l)
-	}
+// NewFuncs maps driver names to their constructors.
+var NewFuncs = map[string]NewFunc{
+	"simple": simple.New,
+	"spaces": spaces.New,
+	"tus":    tus.New,
 }

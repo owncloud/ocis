@@ -34,13 +34,8 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/ocm/provider"
-	"github.com/owncloud/ocis/v2/reva/pkg/ocm/provider/authorizer/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils/cfg"
 )
-
-func init() {
-	registry.Register("json", New)
-}
 
 var (
 	ErrNoIP = errtypes.NotSupported("No IP provided")

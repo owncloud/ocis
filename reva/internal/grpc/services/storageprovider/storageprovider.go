@@ -58,10 +58,6 @@ import (
 // name is the Tracer name used to identify this instrumentation library.
 const tracerName = "storageprovider"
 
-func init() {
-	rgrpc.Register("storageprovider", New)
-}
-
 type config struct {
 	Driver              string                            `mapstructure:"driver" docs:"localhome;The storage driver to be used."`
 	Drivers             map[string]map[string]interface{} `mapstructure:"drivers" docs:"url:pkg/storage/fs/localhome/localhome.go"`
@@ -129,7 +125,7 @@ func (s *Service) Register(ss *grpc.Server) {
 func parseXSTypes(xsTypes map[string]uint32) ([]*provider.ResourceChecksumPriority, error) {
 	var types = make([]*provider.ResourceChecksumPriority, 0, len(xsTypes))
 	for xs, prio := range xsTypes {
-		t := PKG2GRPCXS(xs)
+		t := storage.PKG2GRPCXS(xs)
 		if t == provider.ResourceChecksumType_RESOURCE_CHECKSUM_TYPE_INVALID {
 			return nil, errtypes.BadRequest("checksum type is invalid: " + xs)
 		}
@@ -1147,16 +1143,6 @@ func (s *Service) DenyGrant(ctx context.Context, req *provider.DenyGrantRequest)
 	return res, nil
 }
 
-type spaceTypeKey struct{}
-
-func WithSpaceType(ctx context.Context, spaceType string) context.Context {
-	return context.WithValue(ctx, spaceTypeKey{}, spaceType)
-}
-func SpaceTypeFromContext(ctx context.Context) (string, bool) {
-	spaceType, ok := ctx.Value(spaceTypeKey{}).(string)
-	return spaceType, ok
-}
-
 func (s *Service) AddGrant(ctx context.Context, req *provider.AddGrantRequest) (*provider.AddGrantResponse, error) {
 	ctx = ctxpkg.ContextSetLockID(ctx, req.LockId)
 
@@ -1164,7 +1150,7 @@ func (s *Service) AddGrant(ctx context.Context, req *provider.AddGrantRequest) (
 	// FIXME these should be part of the AddGrantRequest object
 	// https://github.com/owncloud/ocis/issues/4312
 	if utils.ExistsInOpaque(req.Opaque, "spacegrant") {
-		ctx = WithSpaceType(ctx, utils.ReadPlainFromOpaque(req.Opaque, "spacetype"))
+		ctx = storagespace.WithSpaceType(ctx, utils.ReadPlainFromOpaque(req.Opaque, "spacetype"))
 	}
 
 	// check grantee type is valid
@@ -1193,7 +1179,7 @@ func (s *Service) UpdateGrant(ctx context.Context, req *provider.UpdateGrantRequ
 	// FIXME these should be part of the AddGrantRequest object
 	// https://github.com/owncloud/ocis/issues/4312
 	if utils.ExistsInOpaque(req.Opaque, "spacegrant") {
-		ctx = WithSpaceType(ctx, utils.ReadPlainFromOpaque(req.Opaque, "spacetype"))
+		ctx = storagespace.WithSpaceType(ctx, utils.ReadPlainFromOpaque(req.Opaque, "spacetype"))
 	}
 
 	// check grantee type is valid
@@ -1224,7 +1210,7 @@ func (s *Service) RemoveGrant(ctx context.Context, req *provider.RemoveGrantRequ
 	// FIXME these should be part of the RemoveGrantRequest object
 	// https://github.com/owncloud/ocis/issues/4312
 	if utils.ExistsInOpaque(req.Opaque, "spacegrant") {
-		ctx = WithSpaceType(ctx, "")
+		ctx = storagespace.WithSpaceType(ctx, "")
 	}
 
 	err := s.Storage.RemoveGrant(ctx, req.Ref, req.Grant)

@@ -37,14 +37,9 @@ import (
 
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/ocm/share"
-	"github.com/owncloud/ocis/v2/reva/pkg/ocm/share/repository/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils/cfg"
 )
-
-func init() {
-	registry.Register("json", New)
-}
 
 // New returns a new authorizer object.
 func New(m map[string]interface{}) (share.Repository, error) {

@@ -33,20 +33,19 @@ import (
 	rpcv1beta1 "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
 	collaboration "github.com/cs3org/go-cs3apis/cs3/sharing/collaboration/v1beta1"
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
+	"github.com/google/uuid"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	"github.com/owncloud/ocis/v2/reva/pkg/share"
-	"github.com/owncloud/ocis/v2/reva/pkg/share/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/indexer"
 	indexerErrors "github.com/owncloud/ocis/v2/reva/pkg/storage/utils/indexer/errors"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/indexer/option"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/metadata"
 	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
-	"github.com/google/uuid"
-	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 	"google.golang.org/genproto/protobuf/field_mask"
 )
@@ -66,10 +65,6 @@ type Manager struct {
 type ReceivedShareMetadata struct {
 	State      collaboration.ShareState `json:"state"`
 	MountPoint *provider.Reference      `json:"mountpoint"`
-}
-
-func init() {
-	registry.Register("cs3", NewDefault)
 }
 
 type config struct {

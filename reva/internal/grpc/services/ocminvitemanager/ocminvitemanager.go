@@ -44,10 +44,6 @@ import (
 	"google.golang.org/grpc"
 )
 
-func init() {
-	rgrpc.Register("ocminvitemanager", New)
-}
-
 type config struct {
 	Driver            string                            `mapstructure:"driver"`
 	Drivers           map[string]map[string]interface{} `mapstructure:"drivers"`

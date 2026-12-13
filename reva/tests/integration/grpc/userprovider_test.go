@@ -242,12 +242,12 @@ var _ = Describe("user providers", func() {
 		})
 	}
 
-	Describe("the json userprovider", func() {
+	Describe("the memory userprovider", func() {
 		BeforeEach(func() {
 			dependencies = []RevadConfig{
 				{
 					Name:   "users",
-					Config: "userprovider-json.toml",
+					Config: "userprovider-memory.toml",
 				},
 			}
 			existingIdp = "http://localhost:20080"
@@ -255,22 +255,6 @@ var _ = Describe("user providers", func() {
 
 		assertFindUsersResponses()
 		assertGetUserResponses()
-		assertGetUserByClaimResponses()
-	})
-
-	Describe("the demo userprovider", func() {
-		BeforeEach(func() {
-			dependencies = []RevadConfig{
-				{
-					Name:   "users",
-					Config: "userprovider-demo.toml",
-				},
-			}
-			existingIdp = "http://localhost:9998"
-		})
-
-		assertGetUserResponses()
-		assertFindUsersResponses()
 		assertGetUserByClaimResponses()
 	})
 

@@ -54,10 +54,6 @@ import (
 // name is the Tracer name used to identify this instrumentation library.
 const tracerName = "ocdav"
 
-func init() {
-	global.Register("ocdav", New)
-}
-
 type svc struct {
 	c                *config.Config
 	webDavHandler    *WebDavHandler

@@ -35,16 +35,11 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/events"
 	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/datatx"
-	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/datatx/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/datatx/metrics"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage"
 	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 	"github.com/owncloud/ocis/v2/reva/pkg/upload"
 )
-
-func init() {
-	registry.Register("tus", New)
-}
 
 type TusConfig struct {
 	CorsEnabled          bool   `mapstructure:"cors_enabled"`

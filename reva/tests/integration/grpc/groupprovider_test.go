@@ -241,22 +241,6 @@ var _ = Describe("group providers", func() {
 		})
 	}
 
-	Describe("the json groupprovider", func() {
-		BeforeEach(func() {
-			dependencies = []RevadConfig{
-				{
-					Name:   "groups",
-					Config: "groupprovider-json.toml",
-				},
-			}
-			existingIdp = "http://localhost:20080"
-		})
-
-		assertFindGroupsResponses()
-		assertGetGroupResponses()
-		assertGetGroupByClaimResponses()
-	})
-
 	Describe("the ldap groupprovider", func() {
 		runldap := os.Getenv("RUN_LDAP_TESTS")
 		BeforeEach(func() {

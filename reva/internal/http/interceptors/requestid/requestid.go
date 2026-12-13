@@ -21,17 +21,13 @@ package requestid
 import (
 	"net/http"
 
-	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/global"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/global"
 )
 
 const (
 	defaultPriority = 100
 )
-
-func init() {
-	global.RegisterMiddleware("requestid", New)
-}
 
 // New returns a new HTTP middleware that adds the X-Request-ID to the context
 func New(m map[string]interface{}) (global.Middleware, int, error) {

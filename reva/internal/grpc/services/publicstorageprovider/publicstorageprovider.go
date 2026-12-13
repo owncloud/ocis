@@ -33,6 +33,7 @@ import (
 	ocm "github.com/cs3org/go-cs3apis/cs3/sharing/ocm/v1beta1"
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	typesv1beta1 "github.com/cs3org/go-cs3apis/cs3/types/v1beta1"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
@@ -41,7 +42,6 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
-	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog"
 	"go.opentelemetry.io/otel/attribute"
@@ -52,10 +52,6 @@ import (
 
 // name is the Tracer name used to identify this instrumentation library.
 const tracerName = "publicstorageprovider"
-
-func init() {
-	rgrpc.Register("publicstorageprovider", New)
-}
 
 type config struct {
 	GatewayAddr string `mapstructure:"gateway_addr"`

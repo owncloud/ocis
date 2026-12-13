@@ -21,7 +21,6 @@ package prometheus
 import (
 	"context"
 
-	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"google.golang.org/grpc"
@@ -30,10 +29,6 @@ import (
 const (
 	defaultPriority = 100
 )
-
-func init() {
-	rgrpc.RegisterUnaryInterceptor("prometheus", NewUnary)
-}
 
 // NewUnary returns a new unary interceptor
 // that counts grpc calls.

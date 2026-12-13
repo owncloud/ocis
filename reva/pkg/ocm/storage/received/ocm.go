@@ -49,15 +49,10 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/router"
 	"github.com/owncloud/ocis/v2/reva/pkg/sharedconf"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage"
-	"github.com/owncloud/ocis/v2/reva/pkg/storage/fs/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils/cfg"
 )
-
-func init() {
-	registry.Register("ocmreceived", New)
-}
 
 type driver struct {
 	c       *config

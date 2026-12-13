@@ -28,18 +28,13 @@ import (
 
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	registrypb "github.com/cs3org/go-cs3apis/cs3/storage/registry/v1beta1"
+	"github.com/mitchellh/mapstructure"
 	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/sharedconf"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage"
-	"github.com/owncloud/ocis/v2/reva/pkg/storage/registry/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/templates"
-	"github.com/mitchellh/mapstructure"
 )
-
-func init() {
-	registry.Register("static", New)
-}
 
 var bracketRegex = regexp.MustCompile(`\[(.*?)\]`)
 

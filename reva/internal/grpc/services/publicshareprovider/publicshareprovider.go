@@ -54,10 +54,6 @@ import (
 
 const getUserCtxErrMsg = "error getting user from context"
 
-func init() {
-	rgrpc.Register("publicshareprovider", NewDefault)
-}
-
 type config struct {
 	Driver                         string                            `mapstructure:"driver"`
 	Drivers                        map[string]map[string]interface{} `mapstructure:"drivers"`

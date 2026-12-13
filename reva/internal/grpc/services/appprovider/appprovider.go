@@ -28,6 +28,8 @@ import (
 	registrypb "github.com/cs3org/go-cs3apis/cs3/app/registry/v1beta1"
 	rpc "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
 	types "github.com/cs3org/go-cs3apis/cs3/types/v1beta1"
+	"github.com/juliangruber/go-intersect"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/app"
 	"github.com/owncloud/ocis/v2/reva/pkg/app/provider/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
@@ -37,15 +39,9 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	"github.com/owncloud/ocis/v2/reva/pkg/sharedconf"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
-	"github.com/juliangruber/go-intersect"
-	"github.com/mitchellh/mapstructure"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc"
 )
-
-func init() {
-	rgrpc.Register("appprovider", New)
-}
 
 type service struct {
 	provider   app.Provider

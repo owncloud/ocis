@@ -19,22 +19,18 @@
 package registry
 
 import (
-	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
 	"github.com/owncloud/ocis/v2/reva/pkg/publicshare"
+	"github.com/owncloud/ocis/v2/reva/pkg/publicshare/manager/cs3"
+	"github.com/owncloud/ocis/v2/reva/pkg/publicshare/manager/json"
 )
 
-// NewFunc is the function that share managers
-// should register at init time.
+// NewFunc constructs a driver from its config.
 type NewFunc func(map[string]interface{}) (publicshare.Manager, error)
 
-// NewFuncs is a map containing all the registered share managers.
-var NewFuncs = map[string]NewFunc{}
-
-// Register registers a new share manager new function.
-// Not safe for concurrent use. Safe for use from package init.
-func Register(name string, f NewFunc) {
-	NewFuncs[name] = func(m map[string]interface{}) (publicshare.Manager, error) {
-		pkguse.Record("publicshare/manager", name)
-		return f(m)
-	}
+// NewFuncs maps driver names to their constructors.
+var NewFuncs = map[string]NewFunc{
+	"cs3":        cs3.NewDefault,
+	"json":       json.NewFile,
+	"jsoncs3":    json.NewCS3,
+	"jsonmemory": json.NewMemory,
 }

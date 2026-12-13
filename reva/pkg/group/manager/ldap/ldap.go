@@ -25,21 +25,16 @@ import (
 
 	grouppb "github.com/cs3org/go-cs3apis/cs3/identity/group/v1beta1"
 	userpb "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
-	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
-	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
-	"github.com/owncloud/ocis/v2/reva/pkg/group"
-	"github.com/owncloud/ocis/v2/reva/pkg/group/manager/registry"
-	"github.com/owncloud/ocis/v2/reva/pkg/utils"
-	ldapIdentity "github.com/owncloud/ocis/v2/reva/pkg/utils/ldap"
 	"github.com/go-ldap/ldap/v3"
 	"github.com/google/uuid"
 	"github.com/mitchellh/mapstructure"
+	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
+	"github.com/owncloud/ocis/v2/reva/pkg/group"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
+	ldapIdentity "github.com/owncloud/ocis/v2/reva/pkg/utils/ldap"
 	"github.com/pkg/errors"
 )
-
-func init() {
-	registry.Register("ldap", New)
-}
 
 type manager struct {
 	c          *config

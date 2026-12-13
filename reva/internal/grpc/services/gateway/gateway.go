@@ -42,10 +42,6 @@ const (
 	_spaceTypeVirtual  = "virtual"
 )
 
-func init() {
-	rgrpc.Register("gateway", New)
-}
-
 type config struct {
 	AuthRegistryEndpoint          string `mapstructure:"authregistrysvc"`
 	ApplicationAuthEndpoint       string `mapstructure:"applicationauthsvc"`

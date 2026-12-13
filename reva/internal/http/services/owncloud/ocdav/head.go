@@ -27,11 +27,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/owncloud/ocis/v2/reva/pkg/storage"
+
 	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 
 	rpc "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
-	"github.com/owncloud/ocis/v2/reva/internal/grpc/services/storageprovider"
 	"github.com/owncloud/ocis/v2/reva/internal/http/services/owncloud/ocdav/errors"
 	"github.com/owncloud/ocis/v2/reva/internal/http/services/owncloud/ocdav/net"
 	"github.com/owncloud/ocis/v2/reva/internal/http/services/owncloud/ocdav/spacelookup"
@@ -88,7 +89,7 @@ func (s *svc) handleHead(ctx context.Context, w http.ResponseWriter, r *http.Req
 	w.Header().Set(net.HeaderOCFileID, storagespace.FormatResourceID(info.Id))
 	w.Header().Set(net.HeaderOCETag, info.Etag)
 	if info.Checksum != nil {
-		w.Header().Set(net.HeaderOCChecksum, fmt.Sprintf("%s:%s", strings.ToUpper(string(storageprovider.GRPC2PKGXS(info.Checksum.Type))), info.Checksum.Sum))
+		w.Header().Set(net.HeaderOCChecksum, fmt.Sprintf("%s:%s", strings.ToUpper(string(storage.GRPC2PKGXS(info.Checksum.Type))), info.Checksum.Sum))
 	}
 	t := utils.TSToTime(info.Mtime).UTC()
 	lastModifiedString := t.Format(time.RFC1123Z)

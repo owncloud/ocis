@@ -25,17 +25,12 @@ import (
 	authpb "github.com/cs3org/go-cs3apis/cs3/auth/provider/v1beta1"
 	user "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
 	rpcv1beta1 "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth"
-	"github.com/owncloud/ocis/v2/reva/pkg/auth/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
-	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 )
-
-func init() {
-	registry.Register("appauth", New)
-}
 
 type manager struct {
 	GatewayAddr string `mapstructure:"gateway_addr"`

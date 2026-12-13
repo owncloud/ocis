@@ -214,7 +214,7 @@ func start(mainConf map[string]interface{}, servers map[string]grace.Server, lis
 
 func getGRPCServer(conf interface{}, l *zerolog.Logger, tp trace.TracerProvider) (*rgrpc.Server, error) {
 	sub := l.With().Str("pkg", "rgrpc").Logger()
-	s, err := rgrpc.NewServer(conf, sub, tp)
+	s, err := rgrpc.NewServer(conf, grpcServices, grpcInterceptors, sub, tp)
 	if err != nil {
 		err = errors.Wrap(err, "main: error creating grpc server")
 		return nil, err
@@ -224,7 +224,7 @@ func getGRPCServer(conf interface{}, l *zerolog.Logger, tp trace.TracerProvider)
 
 func getHTTPServer(conf interface{}, l *zerolog.Logger, tp trace.TracerProvider) (*rhttp.Server, error) {
 	sub := l.With().Str("pkg", "rhttp").Logger()
-	s, err := rhttp.New(conf, sub, tp)
+	s, err := rhttp.New(conf, httpServices, httpMiddlewares, sub, tp)
 	if err != nil {
 		err = errors.Wrap(err, "main: error creating http server")
 		return nil, err

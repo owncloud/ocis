@@ -31,7 +31,6 @@ import (
 	types "github.com/cs3org/go-cs3apis/cs3/types/v1beta1"
 	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth"
-	"github.com/owncloud/ocis/v2/reva/pkg/auth/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth/scope"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/natsauth"
@@ -43,10 +42,6 @@ import (
 	"github.com/pkg/errors"
 	microstore "go-micro.dev/v4/store"
 )
-
-func init() {
-	registry.Register("publicshares", New)
-}
 
 type manager struct {
 	c   *config

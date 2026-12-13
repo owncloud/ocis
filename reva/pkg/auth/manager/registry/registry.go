@@ -20,21 +20,23 @@ package registry
 
 import (
 	"github.com/owncloud/ocis/v2/reva/pkg/auth"
-	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
+	"github.com/owncloud/ocis/v2/reva/pkg/auth/manager/appauth"
+	"github.com/owncloud/ocis/v2/reva/pkg/auth/manager/ldap"
+	"github.com/owncloud/ocis/v2/reva/pkg/auth/manager/machine"
+	"github.com/owncloud/ocis/v2/reva/pkg/auth/manager/ocmshares"
+	"github.com/owncloud/ocis/v2/reva/pkg/auth/manager/publicshares"
+	"github.com/owncloud/ocis/v2/reva/pkg/auth/manager/serviceaccounts"
 )
 
-// NewFunc is the function that auth implementations
-// should register to at init time.
+// NewFunc constructs a driver from its config.
 type NewFunc func(map[string]interface{}) (auth.Manager, error)
 
-// NewFuncs is a map containing all the registered auth managers.
-var NewFuncs = map[string]NewFunc{}
-
-// Register registers a new auth manager new function.
-// Not safe for concurrent use. Safe for use from package init.
-func Register(name string, f NewFunc) {
-	NewFuncs[name] = func(m map[string]interface{}) (auth.Manager, error) {
-		pkguse.Record("auth/manager", name)
-		return f(m)
-	}
+// NewFuncs maps driver names to their constructors.
+var NewFuncs = map[string]NewFunc{
+	"appauth":         appauth.New,
+	"ldap":            ldap.New,
+	"machine":         machine.New,
+	"ocmshares":       ocmshares.New,
+	"publicshares":    publicshares.New,
+	"serviceaccounts": serviceaccounts.New,
 }

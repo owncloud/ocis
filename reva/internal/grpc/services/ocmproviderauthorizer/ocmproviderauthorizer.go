@@ -22,20 +22,16 @@ import (
 	"context"
 
 	ocmprovider "github.com/cs3org/go-cs3apis/cs3/ocm/provider/v1beta1"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/ocm/provider"
 	"github.com/owncloud/ocis/v2/reva/pkg/ocm/provider/authorizer/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/status"
-	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc"
 )
-
-func init() {
-	rgrpc.Register("ocmproviderauthorizer", New)
-}
 
 type config struct {
 	Driver  string                            `mapstructure:"driver"`

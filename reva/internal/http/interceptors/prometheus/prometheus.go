@@ -30,10 +30,6 @@ const (
 	defaultPriority = 100
 )
 
-func init() {
-	global.RegisterMiddleware("prometheus", New)
-}
-
 // New returns a new HTTP middleware that counts requests for prometheus metrics
 func New(m map[string]interface{}) (global.Middleware, int, error) {
 	namespace := m["namespace"].(string)

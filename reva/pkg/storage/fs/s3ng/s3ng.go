@@ -23,15 +23,10 @@ import (
 
 	"github.com/owncloud/ocis/v2/reva/pkg/events"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage"
-	"github.com/owncloud/ocis/v2/reva/pkg/storage/fs/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/fs/s3ng/blobstore"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/decomposedfs"
 	"github.com/rs/zerolog"
 )
-
-func init() {
-	registry.Register("s3ng", New)
-}
 
 // New returns an implementation to of the storage.FS interface that talk to
 // a local filesystem.

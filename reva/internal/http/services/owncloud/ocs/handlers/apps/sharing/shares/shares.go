@@ -40,16 +40,17 @@ import (
 	link "github.com/cs3org/go-cs3apis/cs3/sharing/link/v1beta1"
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	types "github.com/cs3org/go-cs3apis/cs3/types/v1beta1"
+	"github.com/go-chi/chi/v5"
 	"github.com/owncloud/ocis/v2/reva/pkg/conversions"
 	"github.com/owncloud/ocis/v2/reva/pkg/password"
 	"github.com/owncloud/ocis/v2/reva/pkg/permission"
-	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	ocm "github.com/cs3org/go-cs3apis/cs3/sharing/ocm/v1beta1"
 	ocmv1beta1 "github.com/cs3org/go-cs3apis/cs3/sharing/ocm/v1beta1"
+	"github.com/jellydator/ttlcache/v2"
 	"github.com/owncloud/ocis/v2/reva/internal/http/services/owncloud/ocs/config"
 	"github.com/owncloud/ocis/v2/reva/internal/http/services/owncloud/ocs/response"
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
@@ -57,13 +58,10 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/publicshare"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	"github.com/owncloud/ocis/v2/reva/pkg/share"
-	sharecache "github.com/owncloud/ocis/v2/reva/pkg/share/cache"
-	warmupreg "github.com/owncloud/ocis/v2/reva/pkg/share/cache/warmup/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/cache"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/templates"
 	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
-	"github.com/jellydator/ttlcache/v2"
 	"github.com/pkg/errors"
 )
 
@@ -116,13 +114,6 @@ type passwordEnforced struct {
 	EnforcedForUploadOnly      bool
 }
 
-func getCacheWarmupManager(c *config.Config) (sharecache.Warmup, error) {
-	if f, ok := warmupreg.NewFuncs[c.CacheWarmupDriver]; ok {
-		return f(c.CacheWarmupDrivers[c.CacheWarmupDriver])
-	}
-	return nil, fmt.Errorf("driver not found: %s", c.CacheWarmupDriver)
-}
-
 // GatewayClientGetter is the function being used to retrieve a gateway client instance
 type GatewayClientGetter func() (gateway.GatewayAPIClient, error)
 
@@ -150,13 +141,6 @@ func (h *Handler) Init(c *config.Config) error {
 		return fmt.Errorf("stat cache: %w", err)
 	}
 	h.statCache = cache.GetStatCache(c.StatCacheConfig)
-	if c.CacheWarmupDriver != "" {
-		cwm, err := getCacheWarmupManager(c)
-		if err != nil {
-			return err
-		}
-		go h.startCacheWarmup(cwm)
-	}
 	h.getClient = h.getPoolClient
 	return nil
 }
@@ -168,18 +152,6 @@ func (h *Handler) InitWithGetter(c *config.Config, clientGetter GatewayClientGet
 		log.Fatal(err)
 	}
 	h.getClient = clientGetter
-}
-
-func (h *Handler) startCacheWarmup(c sharecache.Warmup) {
-	time.Sleep(2 * time.Second)
-	infos, err := c.GetResourceInfos()
-	if err != nil {
-		return
-	}
-	for _, r := range infos {
-		key := h.statCache.GetKey(r.Owner, &provider.Reference{ResourceId: r.Id}, []string{}, []string{})
-		_ = h.statCache.PushToCache(key, r)
-	}
 }
 
 func (h *Handler) extractReference(r *http.Request) (*provider.Reference, error) {

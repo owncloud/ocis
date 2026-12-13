@@ -21,26 +21,20 @@ package userprovider
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"sort"
 
 	userpb "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
-	"github.com/owncloud/ocis/v2/reva/pkg/plugin"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/status"
 	"github.com/owncloud/ocis/v2/reva/pkg/user"
 	"github.com/owncloud/ocis/v2/reva/pkg/user/manager/registry"
-	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc"
 )
-
-func init() {
-	rgrpc.Register("userprovider", New)
-}
 
 type config struct {
 	Driver  string                            `mapstructure:"driver"`
@@ -63,29 +57,11 @@ func parseConfig(m map[string]interface{}) (*config, error) {
 	return c, nil
 }
 
-func getDriver(c *config) (user.Manager, *plugin.RevaPlugin, error) {
-	p, err := plugin.Load("userprovider", c.Driver)
-	if err == nil {
-		manager, ok := p.Plugin.(user.Manager)
-		if !ok {
-			return nil, nil, fmt.Errorf("could not assert the loaded plugin")
-		}
-		pluginConfig := filepath.Base(c.Driver)
-		err = manager.Configure(c.Drivers[pluginConfig])
-		if err != nil {
-			return nil, nil, err
-		}
-		return manager, p, nil
-	} else if _, ok := err.(errtypes.NotFound); ok {
-		// plugin not found, fetch the driver from the in-memory registry
-		if f, ok := registry.NewFuncs[c.Driver]; ok {
-			mgr, err := f(c.Drivers[c.Driver])
-			return mgr, nil, err
-		}
-	} else {
-		return nil, nil, err
+func getDriver(c *config) (user.Manager, error) {
+	if f, ok := registry.NewFuncs[c.Driver]; ok {
+		return f(c.Drivers[c.Driver])
 	}
-	return nil, nil, errtypes.NotFound(fmt.Sprintf("driver %s not found for user manager", c.Driver))
+	return nil, errtypes.NotFound(fmt.Sprintf("driver %s not found for user manager", c.Driver))
 }
 
 // New returns a new UserProviderServiceServer.
@@ -94,13 +70,12 @@ func New(m map[string]interface{}, ss *grpc.Server, _ *zerolog.Logger) (rgrpc.Se
 	if err != nil {
 		return nil, err
 	}
-	userManager, plug, err := getDriver(c)
+	userManager, err := getDriver(c)
 	if err != nil {
 		return nil, err
 	}
 	svc := &service{
 		usermgr: userManager,
-		plugin:  plug,
 	}
 
 	return svc, nil
@@ -108,13 +83,9 @@ func New(m map[string]interface{}, ss *grpc.Server, _ *zerolog.Logger) (rgrpc.Se
 
 type service struct {
 	usermgr user.Manager
-	plugin  *plugin.RevaPlugin
 }
 
 func (s *service) Close() error {
-	if s.plugin != nil {
-		s.plugin.Kill()
-	}
 	return nil
 }
 

@@ -21,25 +21,19 @@ package authprovider
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 
 	provider "github.com/cs3org/go-cs3apis/cs3/auth/provider/v1beta1"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
-	"github.com/owncloud/ocis/v2/reva/pkg/plugin"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/status"
-	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc"
 )
-
-func init() {
-	rgrpc.Register("authprovider", New)
-}
 
 type config struct {
 	AuthManager  string                            `mapstructure:"auth_manager"`
@@ -55,7 +49,6 @@ func (c *config) init() {
 type service struct {
 	authmgr auth.Manager
 	conf    *config
-	plugin  *plugin.RevaPlugin
 }
 
 func parseConfig(m map[string]interface{}) (*config, error) {
@@ -68,31 +61,14 @@ func parseConfig(m map[string]interface{}) (*config, error) {
 	return c, nil
 }
 
-func getAuthManager(manager string, m map[string]map[string]interface{}) (auth.Manager, *plugin.RevaPlugin, error) {
+func getAuthManager(manager string, m map[string]map[string]interface{}) (auth.Manager, error) {
 	if manager == "" {
-		return nil, nil, errtypes.InternalError("authsvc: driver not configured for auth manager")
+		return nil, errtypes.InternalError("authsvc: driver not configured for auth manager")
 	}
-	p, err := plugin.Load("authprovider", manager)
-	if err == nil {
-		authManager, ok := p.Plugin.(auth.Manager)
-		if !ok {
-			return nil, nil, fmt.Errorf("could not assert the loaded plugin")
-		}
-		pluginConfig := filepath.Base(manager)
-		err = authManager.Configure(m[pluginConfig])
-		if err != nil {
-			return nil, nil, err
-		}
-		return authManager, p, nil
-	} else if _, ok := err.(errtypes.NotFound); ok {
-		if f, ok := registry.NewFuncs[manager]; ok {
-			authmgr, err := f(m[manager])
-			return authmgr, nil, err
-		}
-	} else {
-		return nil, nil, err
+	if f, ok := registry.NewFuncs[manager]; ok {
+		return f(m[manager])
 	}
-	return nil, nil, errtypes.NotFound(fmt.Sprintf("authsvc: driver %s not found for auth manager", manager))
+	return nil, errtypes.NotFound(fmt.Sprintf("authsvc: driver %s not found for auth manager", manager))
 }
 
 // New returns a new AuthProviderServiceServer.
@@ -102,7 +78,7 @@ func New(m map[string]interface{}, ss *grpc.Server, _ *zerolog.Logger) (rgrpc.Se
 		return nil, err
 	}
 
-	authManager, plug, err := getAuthManager(c.AuthManager, c.AuthManagers)
+	authManager, err := getAuthManager(c.AuthManager, c.AuthManagers)
 	if err != nil {
 		return nil, err
 	}
@@ -110,16 +86,12 @@ func New(m map[string]interface{}, ss *grpc.Server, _ *zerolog.Logger) (rgrpc.Se
 	svc := &service{
 		conf:    c,
 		authmgr: authManager,
-		plugin:  plug,
 	}
 
 	return svc, nil
 }
 
 func (s *service) Close() error {
-	if s.plugin != nil {
-		s.plugin.Kill()
-	}
 	return nil
 }
 

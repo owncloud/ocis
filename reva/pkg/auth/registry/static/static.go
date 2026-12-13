@@ -22,16 +22,11 @@ import (
 	"context"
 
 	registrypb "github.com/cs3org/go-cs3apis/cs3/auth/registry/v1beta1"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/auth"
-	"github.com/owncloud/ocis/v2/reva/pkg/auth/registry/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/sharedconf"
-	"github.com/mitchellh/mapstructure"
 )
-
-func init() {
-	registry.Register("static", New)
-}
 
 type config struct {
 	Rules map[string]string `mapstructure:"rules"`

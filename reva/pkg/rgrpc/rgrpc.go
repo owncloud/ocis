@@ -59,37 +59,10 @@ const (
 	_minKeepalivePingInterval = 5 * time.Second
 )
 
-// UnaryInterceptors is a map of registered unary grpc interceptors.
-var UnaryInterceptors = map[string]NewUnaryInterceptor{}
-
-// StreamInterceptors is a map of registered streaming grpc interceptor
-var StreamInterceptors = map[string]NewStreamInterceptor{}
-
-// NewUnaryInterceptor is the type that unary interceptors need to register.
+// NewUnaryInterceptor constructs a unary interceptor from its config.
 type NewUnaryInterceptor func(m map[string]interface{}) (grpc.UnaryServerInterceptor, int, error)
 
-// NewStreamInterceptor is the type that stream interceptors need to register.
-type NewStreamInterceptor func(m map[string]interface{}) (grpc.StreamServerInterceptor, int, error)
-
-// RegisterUnaryInterceptor registers a new unary interceptor.
-func RegisterUnaryInterceptor(name string, newFunc NewUnaryInterceptor) {
-	UnaryInterceptors[name] = newFunc
-}
-
-// RegisterStreamInterceptor registers a new stream interceptor.
-func RegisterStreamInterceptor(name string, newFunc NewStreamInterceptor) {
-	StreamInterceptors[name] = newFunc
-}
-
-// Services is a map of service name and its new function.
-var Services = map[string]NewService{}
-
-// Register registers a new gRPC service with name and new function.
-func Register(name string, newFunc NewService) {
-	Services[name] = newFunc
-}
-
-// NewService is the function that gRPC services need to register at init time.
+// NewService constructs a gRPC service from its config.
 // It returns an io.Closer to close the service and a list of service endpoints that need to be unprotected.
 type NewService func(conf map[string]interface{}, ss *grpc.Server, log *zerolog.Logger) (Service, error)
 
@@ -104,12 +77,6 @@ type unaryInterceptorTriple struct {
 	Name        string
 	Priority    int
 	Interceptor grpc.UnaryServerInterceptor
-}
-
-type streamInterceptorTriple struct {
-	Name        string
-	Priority    int
-	Interceptor grpc.StreamServerInterceptor
 }
 
 type tlsSettings struct {
@@ -147,10 +114,12 @@ type Server struct {
 	log            zerolog.Logger
 	tracerProvider trace.TracerProvider
 	services       map[string]Service
+	newServices    map[string]NewService
+	interceptors   map[string]NewUnaryInterceptor
 }
 
 // NewServer returns a new Server.
-func NewServer(m interface{}, log zerolog.Logger, tp trace.TracerProvider) (*Server, error) {
+func NewServer(m interface{}, services map[string]NewService, interceptors map[string]NewUnaryInterceptor, log zerolog.Logger, tp trace.TracerProvider) (*Server, error) {
 	var err error
 	conf := &config{}
 	if err := mapstructure.Decode(m, conf); err != nil {
@@ -189,7 +158,7 @@ func NewServer(m interface{}, log zerolog.Logger, tp trace.TracerProvider) (*Ser
 		conf.TLSSettings.tlsConfig = &tls.Config{Certificates: []tls.Certificate{cert}}
 	}
 
-	server := &Server{conf: conf, log: log, tracerProvider: tp, services: map[string]Service{}}
+	server := &Server{conf: conf, log: log, tracerProvider: tp, services: map[string]Service{}, newServices: services, interceptors: interceptors}
 
 	return server, nil
 }
@@ -221,7 +190,7 @@ func (s *Server) isInterceptorEnabled(name string) bool {
 }
 
 func (s *Server) isServiceEnabled(svcName string) bool {
-	for key := range Services {
+	for key := range s.newServices {
 		if key == svcName {
 			return true
 		}
@@ -232,7 +201,7 @@ func (s *Server) isServiceEnabled(svcName string) bool {
 func (s *Server) registerServices() error {
 	for svcName := range s.conf.Services {
 		if s.isServiceEnabled(svcName) {
-			newFunc := Services[svcName]
+			newFunc := s.newServices[svcName]
 			svc, err := newFunc(s.conf.Services[svcName], s.s, &s.log)
 			if err != nil {
 				return errors.Wrapf(err, "rgrpc: grpc service %s could not be started,", svcName)
@@ -322,7 +291,7 @@ func (s *Server) Address() string {
 
 func (s *Server) getInterceptors(unprotected []string) ([]grpc.ServerOption, error) {
 	unaryTriples := []*unaryInterceptorTriple{}
-	for name, newFunc := range UnaryInterceptors {
+	for name, newFunc := range s.interceptors {
 		if s.isInterceptorEnabled(name) {
 			inter, prio, err := newFunc(s.conf.Interceptors[name])
 			if err != nil {
@@ -365,27 +334,6 @@ func (s *Server) getInterceptors(unprotected []string) ([]grpc.ServerOption, err
 
 	unaryChain := grpc_middleware.ChainUnaryServer(unaryInterceptors...)
 
-	streamTriples := []*streamInterceptorTriple{}
-	for name, newFunc := range StreamInterceptors {
-		if s.isInterceptorEnabled(name) {
-			inter, prio, err := newFunc(s.conf.Interceptors[name])
-			if err != nil {
-				err = errors.Wrapf(err, "rgrpc: error creating streaming interceptor: %s,", name)
-				return nil, err
-			}
-			triple := &streamInterceptorTriple{
-				Name:        name,
-				Priority:    prio,
-				Interceptor: inter,
-			}
-			streamTriples = append(streamTriples, triple)
-		}
-	}
-	// sort stream triples
-	sort.SliceStable(streamTriples, func(i, j int) bool {
-		return streamTriples[i].Priority < streamTriples[j].Priority
-	})
-
 	authStream, err := auth.NewStream(s.conf.Interceptors["auth"], unprotected, s.tracerProvider)
 	if err != nil {
 		return nil, errors.Wrap(err, "rgrpc: error creating stream auth interceptor")
@@ -401,10 +349,6 @@ func (s *Server) getInterceptors(unprotected []string) ([]grpc.ServerOption, err
 		authStream,
 	}
 
-	for _, t := range streamTriples {
-		streamInterceptors = append(streamInterceptors, t.Interceptor)
-		s.log.Info().Msgf("rgrpc: chaining grpc streaming interceptor %s with priority %d", t.Name, t.Priority)
-	}
 	streamChain := grpc_middleware.ChainStreamServer(streamInterceptors...)
 
 	opts := []grpc.ServerOption{

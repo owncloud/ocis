@@ -24,7 +24,6 @@ import (
 	"strings"
 
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
-	"github.com/owncloud/ocis/v2/reva/internal/grpc/services/storageprovider"
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
@@ -242,7 +241,7 @@ func (fs *Decomposedfs) RemoveGrant(ctx context.Context, ref *provider.Reference
 }
 
 func isShareGrant(ctx context.Context) bool {
-	_, ok := storageprovider.SpaceTypeFromContext(ctx)
+	_, ok := storagespace.SpaceTypeFromContext(ctx)
 	return !ok
 }
 
@@ -333,7 +332,7 @@ func (fs *Decomposedfs) storeGrant(ctx context.Context, n *node.Node, g *provide
 	_, span := tracer.Start(ctx, "storeGrant")
 	defer span.End()
 	// if is a grant to a space root, the receiver needs the space type to update the indexes
-	spaceType, ok := storageprovider.SpaceTypeFromContext(ctx)
+	spaceType, ok := storagespace.SpaceTypeFromContext(ctx)
 	if !ok {
 		// this is not a grant on a space root we are just adding a share
 		spaceType = spaceTypeShare

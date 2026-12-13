@@ -21,6 +21,9 @@ package ocs
 import (
 	"net/http"
 
+	"github.com/go-chi/chi/v5"
+	"github.com/jellydator/ttlcache/v2"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/internal/http/services/owncloud/ocs/config"
 	"github.com/owncloud/ocis/v2/reva/internal/http/services/owncloud/ocs/handlers/apps/sharing/sharees"
 	"github.com/owncloud/ocis/v2/reva/internal/http/services/owncloud/ocs/handlers/apps/sharing/shares"
@@ -31,15 +34,8 @@ import (
 	"github.com/owncloud/ocis/v2/reva/internal/http/services/owncloud/ocs/response"
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/global"
-	"github.com/go-chi/chi/v5"
-	"github.com/jellydator/ttlcache/v2"
-	"github.com/mitchellh/mapstructure"
 	"github.com/rs/zerolog"
 )
-
-func init() {
-	global.Register("ocs", New)
-}
 
 type svc struct {
 	c                  *config.Config

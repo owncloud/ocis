@@ -21,16 +21,12 @@ package wellknown
 import (
 	"net/http"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/global"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils/cfg"
-	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog"
 )
-
-func init() {
-	global.Register("wellknown", New)
-}
 
 type svc struct {
 	router chi.Router

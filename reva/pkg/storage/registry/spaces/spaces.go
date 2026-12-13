@@ -42,15 +42,10 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	"github.com/owncloud/ocis/v2/reva/pkg/sharedconf"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage"
-	pkgregistry "github.com/owncloud/ocis/v2/reva/pkg/storage/registry/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	"google.golang.org/grpc"
 )
-
-func init() {
-	pkgregistry.Register("spaces", NewDefault)
-}
 
 type spaceConfig struct {
 	// MountPoint determines where a space is mounted. Can be a regex

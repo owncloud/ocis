@@ -20,21 +20,13 @@ package registry
 
 import (
 	"github.com/owncloud/ocis/v2/reva/pkg/auth"
-	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
+	"github.com/owncloud/ocis/v2/reva/pkg/auth/registry/static"
 )
 
-// NewFunc is the function that auth registry implementations
-// should register at init time.
+// NewFunc constructs a driver from its config.
 type NewFunc func(map[string]interface{}) (auth.Registry, error)
 
-// NewFuncs is a map containing all the registered auth registries.
-var NewFuncs = map[string]NewFunc{}
-
-// Register registers a new auth registry new function.
-// Not safe for concurrent use. Safe for use from package init.
-func Register(name string, f NewFunc) {
-	NewFuncs[name] = func(m map[string]interface{}) (auth.Registry, error) {
-		pkguse.Record("auth/registry", name)
-		return f(m)
-	}
+// NewFuncs maps driver names to their constructors.
+var NewFuncs = map[string]NewFunc{
+	"static": static.New,
 }

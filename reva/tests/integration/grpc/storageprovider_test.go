@@ -31,7 +31,6 @@ import (
 	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage"
-	"github.com/owncloud/ocis/v2/reva/pkg/storage/fs/nextcloud"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/fs/ocis"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/fs/registry"
 	jwt "github.com/owncloud/ocis/v2/reva/pkg/token/manager/jwt"
@@ -63,10 +62,6 @@ func createFS(provider string, revads map[string]*Revad) (storage.FS, error) {
 		conf["root"] = revads["storage"].StorageRoot
 		conf["permissionssvc"] = revads["permissions"].GrpcAddress
 		f = ocis.New
-	case "nextcloud":
-		conf["endpoint"] = "http://localhost:8080/apps/sciencemesh/"
-		conf["mock_http"] = true
-		f = nextcloud.New
 	}
 	return f(conf, nil, nil)
 }
@@ -184,8 +179,6 @@ var _ = Describe("storage providers", func() {
 			switch provider {
 			case "ocis":
 				Expect(len(listRes.Infos)).To(Equal(1)) // subdir
-			case "nextcloud":
-				Expect(len(listRes.Infos)).To(Equal(1)) // subdir
 			default:
 				Fail("unknown provider")
 			}
@@ -292,9 +285,7 @@ var _ = Describe("storage providers", func() {
 			// TODO: FIXME both cases should work for all providers
 
 			Expect(res.Status.Code).To(Equal(rpcv1beta1.Code_CODE_OK))
-			if provider != "nextcloud" {
-				Expect(res.Path).To(Equal(subdirPath))
-			}
+			Expect(res.Path).To(Equal(subdirPath))
 		})
 	}
 
@@ -368,8 +359,6 @@ var _ = Describe("storage providers", func() {
 	assertUploads := func(provider string) {
 		It("returns upload URLs for simple and tus", func() {
 			fileRef := ref(provider, filePath)
-			// a fixed mtime, so the nextcloud mock's exact-body matching can match the
-			// TouchFile the coordinator makes
 			res, err := providerClient.InitiateFileUpload(ctx, &storagep.InitiateFileUploadRequest{
 				Ref:    fileRef,
 				Opaque: utils.AppendPlainToOpaque(nil, "X-OC-Mtime", "1234567890"),
@@ -725,9 +714,6 @@ var _ = Describe("storage providers", func() {
 					content2 := []byte("22")
 
 					vRef := ref(provider, versionedFilePath)
-					if provider == "nextcloud" {
-						vRef.ResourceId = &storagep.ResourceId{StorageId: user.Id.OpaqueId}
-					}
 
 					_, err = fs.CreateStorageSpace(ctx, &storagep.CreateStorageSpaceRequest{
 						Owner: user,
@@ -745,13 +731,6 @@ var _ = Describe("storage providers", func() {
 		})
 
 	}
-
-	suite("nextcloud", []RevadConfig{
-		{
-			Name:   "storage",
-			Config: "storageprovider-nextcloud.toml",
-		},
-	})
 
 	suite("ocis", []RevadConfig{
 		{

@@ -46,7 +46,6 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/share/manager/jsoncs3/receivedsharecache"
 	"github.com/owncloud/ocis/v2/reva/pkg/share/manager/jsoncs3/sharecache"
 	"github.com/owncloud/ocis/v2/reva/pkg/share/manager/jsoncs3/shareid"
-	"github.com/owncloud/ocis/v2/reva/pkg/share/manager/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/metadata" // nolint:staticcheck // we need the legacy package to convert V1 to V2 messages
 	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 	revatrace "github.com/owncloud/ocis/v2/reva/pkg/trace"
@@ -142,10 +141,6 @@ const defaultStaleForgetAfter = time.Hour
 // finds many new stale shares does not run many sweeps. A pod forgets an entry
 // at most one sweep interval later than staleForgetAfter.
 const staleSweepsPerForget = 60
-
-func init() {
-	registry.Register("jsoncs3", NewDefault)
-}
 
 var (
 	_registeredEvents = []events.Unmarshaller{

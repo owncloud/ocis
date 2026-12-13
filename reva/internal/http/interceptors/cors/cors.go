@@ -19,18 +19,14 @@
 package cors
 
 import (
-	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/global"
 	"github.com/mitchellh/mapstructure"
+	"github.com/owncloud/ocis/v2/reva/pkg/rhttp/global"
 	"github.com/rs/cors"
 )
 
 const (
 	defaultPriority = 200
 )
-
-func init() {
-	global.RegisterMiddleware("cors", New)
-}
 
 type config struct {
 	AllowCredentials   bool     `mapstructure:"allow_credentials"`

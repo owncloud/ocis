@@ -32,6 +32,8 @@ import (
 	rpc "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 
+	"github.com/gdexlab/go-render/render"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/internal/http/services/archiver/manager"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
@@ -41,8 +43,6 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/downloader"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/walker"
 	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
-	"github.com/gdexlab/go-render/render"
-	"github.com/mitchellh/mapstructure"
 	"github.com/rs/zerolog"
 )
 
@@ -66,10 +66,6 @@ type Config struct {
 	MaxNumFiles    int64    `mapstructure:"max_num_files"`
 	MaxSize        int64    `mapstructure:"max_size"`
 	AllowedFolders []string `mapstructure:"allowed_folders"`
-}
-
-func init() {
-	global.Register("archiver", New)
 }
 
 // New creates a new archiver service

@@ -34,11 +34,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/owncloud/ocis/v2/reva/pkg/storage"
+
 	userpb "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	types "github.com/cs3org/go-cs3apis/cs3/types/v1beta1"
 	"github.com/google/uuid"
-	"github.com/owncloud/ocis/v2/reva/internal/grpc/services/storageprovider"
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
@@ -820,9 +821,9 @@ func (n *Node) AsResourceInfo(ctx context.Context, rp *provider.ResourcePermissi
 	if _, ok := mdKeysMap[ChecksumsKey]; (nodeType == provider.ResourceType_RESOURCE_TYPE_FILE) && (returnAllMetadata || ok) {
 		// TODO which checksum was requested? sha1 adler32 or md5? for now hardcode sha1?
 		// TODO make ResourceInfo carry multiple checksums
-		n.readChecksumIntoResourceChecksum(ctx, storageprovider.XSSHA1, ri)
-		n.readChecksumIntoOpaque(ctx, storageprovider.XSMD5, ri)
-		n.readChecksumIntoOpaque(ctx, storageprovider.XSAdler32, ri)
+		n.readChecksumIntoResourceChecksum(ctx, storage.XSSHA1, ri)
+		n.readChecksumIntoOpaque(ctx, storage.XSMD5, ri)
+		n.readChecksumIntoOpaque(ctx, storage.XSAdler32, ri)
 	}
 	// quota
 	// FIXME move to fieldmask
@@ -871,7 +872,7 @@ func (n *Node) readChecksumIntoResourceChecksum(ctx context.Context, algo string
 	switch {
 	case err == nil:
 		ri.Checksum = &provider.ResourceChecksum{
-			Type: storageprovider.PKG2GRPCXS(algo),
+			Type: storage.PKG2GRPCXS(algo),
 			Sum:  hex.EncodeToString(v),
 		}
 	case metadata.IsAttrUnset(err):

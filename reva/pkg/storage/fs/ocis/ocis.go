@@ -24,15 +24,10 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/events"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/fs/ocis/blobstore"
-	"github.com/owncloud/ocis/v2/reva/pkg/storage/fs/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/decomposedfs"
 	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/decomposedfs/options"
 	"github.com/rs/zerolog"
 )
-
-func init() {
-	registry.Register("ocis", New)
-}
 
 // New returns an implementation to of the storage.FS interface that talk to
 // a local filesystem.

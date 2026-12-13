@@ -34,7 +34,6 @@ import (
 	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/ocm/invite"
-	"github.com/owncloud/ocis/v2/reva/pkg/ocm/invite/repository/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils/cfg"
 	"github.com/owncloud/ocis/v2/reva/pkg/utils/list"
@@ -55,10 +54,6 @@ type manager struct {
 
 type config struct {
 	File string `mapstructure:"file"`
-}
-
-func init() {
-	registry.Register("json", New)
 }
 
 func (c *config) ApplyDefaults() {

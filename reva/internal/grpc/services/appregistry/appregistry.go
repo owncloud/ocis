@@ -24,18 +24,14 @@ import (
 	"google.golang.org/grpc"
 
 	registrypb "github.com/cs3org/go-cs3apis/cs3/app/registry/v1beta1"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/ocis/v2/reva/pkg/app"
 	"github.com/owncloud/ocis/v2/reva/pkg/app/registry/registry"
 	"github.com/owncloud/ocis/v2/reva/pkg/errtypes"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc"
 	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/status"
-	"github.com/mitchellh/mapstructure"
 	"github.com/rs/zerolog"
 )
-
-func init() {
-	rgrpc.Register("appregistry", New)
-}
 
 type svc struct {
 	reg app.Registry

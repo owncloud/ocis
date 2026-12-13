@@ -84,14 +84,6 @@ done > "$out/pkguse.tsv"
 } > "$out/pkguse.csv"
 
 {
-  echo "loader_file,package,class"
-  grep -rn '_ "github.com/owncloud/ocis/v2/reva/' reva --include=loader.go \
-    | sed -E 's|^reva/([^:]+):[0-9]+:[[:space:]]*_ "github.com/owncloud/ocis/v2/reva/([^"]+)".*|\1 \2|' \
-    | awk 'NR == FNR && FNR > 1 { split($0, f, ","); cls[f[1]] = f[2]; next } FNR >= 1 && NF == 2 { print $1 "," $2 "," (($2 in cls) ? cls[$2] : "not-in-coverage") }' "$out/packages.csv" - \
-    | sort
-} > "$out/loaders.csv"
-
-{
   echo "## reva usage"
   echo
   echo "Profiles: ${profiles[*]}"

@@ -20,15 +20,9 @@ package micro
 
 import (
 	"strings"
-
-	"github.com/owncloud/ocis/v2/reva/pkg/app/registry/registry"
 )
 
 const defaultPriority = "0"
-
-func init() {
-	registry.Register("micro", New)
-}
 
 type mimeTypeConfig struct {
 	MimeType      string `mapstructure:"mime_type"`

@@ -19,22 +19,14 @@
 package registry
 
 import (
-	"github.com/owncloud/ocis/v2/reva/pkg/diagnostics/pkguse"
 	"github.com/owncloud/ocis/v2/reva/pkg/ocm/invite"
+	"github.com/owncloud/ocis/v2/reva/pkg/ocm/invite/repository/json"
 )
 
-// NewFunc is the function that invite repositories
-// should register at init time.
+// NewFunc constructs a driver from its config.
 type NewFunc func(map[string]interface{}) (invite.Repository, error)
 
-// NewFuncs is a map containing all the registered invite repositories.
-var NewFuncs = map[string]NewFunc{}
-
-// Register registers a new invite repository new function.
-// Not safe for concurrent use. Safe for use from package init.
-func Register(name string, f NewFunc) {
-	NewFuncs[name] = func(m map[string]interface{}) (invite.Repository, error) {
-		pkguse.Record("ocm/invite/repository", name)
-		return f(m)
-	}
+// NewFuncs maps driver names to their constructors.
+var NewFuncs = map[string]NewFunc{
+	"json": json.New,
 }
