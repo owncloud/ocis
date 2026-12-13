@@ -14,7 +14,6 @@
 package nkeys
 
 import (
-	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"io"
@@ -33,7 +32,7 @@ func CreatePair(prefix PrefixByte) (KeyPair, error) {
 	return CreatePairWithRand(prefix, nil)
 }
 
-// CreatePair will create a KeyPair based on the rand reader and a type/prefix byte. rand can be nil.
+// CreatePairWithRand will create a KeyPair based on the rand reader and a type/prefix byte. rr can be nil.
 func CreatePairWithRand(prefix PrefixByte, rr io.Reader) (KeyPair, error) {
 	if prefix == PrefixByteCurve {
 		return CreateCurveKeysWithRand(rr)
@@ -62,7 +61,8 @@ func (pair *kp) keys() (ed25519.PublicKey, ed25519.PrivateKey, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return ed25519.GenerateKey(bytes.NewReader(raw))
+	priv := ed25519.NewKeyFromSeed(raw)
+	return priv.Public().(ed25519.PublicKey), priv, nil
 }
 
 // Wipe will randomize the contents of the seed key
@@ -83,10 +83,8 @@ func (pair *kp) PublicKey() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	pub, _, err := ed25519.GenerateKey(bytes.NewReader(raw))
-	if err != nil {
-		return "", err
-	}
+	priv := ed25519.NewKeyFromSeed(raw)
+	pub := priv.Public().(ed25519.PublicKey)
 	pk, err := Encode(public, pub)
 	if err != nil {
 		return "", err
