@@ -3,9 +3,7 @@
 ## Size and scope of a fix
 - As narrow as possible: fix the root cause, no refactoring or unrelated cleanup.
 - If the same check is missing in several handlers, fix it in the shared helper or middleware they use.
-- If the bug is in vendored reva (`vendor/github.com/owncloud/reva/v2`), say so clearly and make the patch
-  against the reva file paths. We apply it in https://github.com/owncloud/reva and then bump it in oCIS, so do
-  not mix reva and oCIS changes in one patch.
+- If the bug is in reva (`reva/`), say so clearly.
 
 ## Code style
 - Go: formatted with `gofmt -s`. Follow the style of the surrounding code. Comments only where the code is not
