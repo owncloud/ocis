@@ -1,0 +1,34 @@
+name: 'Install pnpm via corepack'
+description: >
+  Runs corepack prepare with up to 3 retries and an infra-error annotation on network failure.
+
+inputs:
+  version:
+    description: 'pnpm version to install (e.g. "10.28.1")'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Enable pnpm ${{ inputs.version }}
+      shell: bash
+      env:
+        PNPM_VERSION: ${{ inputs.version }}
+      run: |
+        corepack enable
+        for attempt in 1 2 3; do
+          if corepack prepare "pnpm@${PNPM_VERSION}" --activate 2>&1 | tee /tmp/corepack.log; then
+            exit 0
+          fi
+          if grep -qiE "Internal Error.*registry|ECONNRESET|ETIMEDOUT|ENOTFOUND|fetch failed|network error" /tmp/corepack.log; then
+            echo "::warning title=corepack infrastructure::corepack prepare pnpm@${PNPM_VERSION} attempt $attempt failed with network error"
+            if [ "$attempt" -eq 3 ]; then
+              touch /tmp/corepack-infra-failure
+              echo "::error title=Infrastructure Failure::corepack prepare pnpm@${PNPM_VERSION} failed after 3 attempts — transient npm registry error. Re-run the job to recover."
+              exit 1
+            fi
+          else
+            [ "$attempt" -eq 3 ] && exit 1
+          fi
+          sleep $((attempt * 15))
+        done
