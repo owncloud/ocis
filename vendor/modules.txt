@@ -635,9 +635,10 @@ github.com/go-redis/redis/v8/internal/util
 ## explicit; go 1.23.0
 github.com/go-resty/resty/v2
 github.com/go-resty/resty/v2/shellescape
-# github.com/go-sql-driver/mysql v1.10.2
-## explicit; go 1.24.0
+# github.com/go-sql-driver/mysql v1.11.0
+## explicit; go 1.25.0
 github.com/go-sql-driver/mysql
+github.com/go-sql-driver/mysql/internal/compression
 # github.com/go-task/slim-sprig v0.0.0-20230315185526-52ccab3ef572
 ## explicit; go 1.13
 github.com/go-task/slim-sprig
@@ -802,7 +803,7 @@ github.com/hashicorp/go-plugin/runner
 # github.com/hashicorp/yamux v0.1.2
 ## explicit; go 1.20
 github.com/hashicorp/yamux
-# github.com/huandu/xstrings v1.6.6
+# github.com/huandu/xstrings v1.6.7
 ## explicit; go 1.12
 github.com/huandu/xstrings
 # github.com/iancoleman/strcase v0.3.0
@@ -1311,7 +1312,7 @@ github.com/orcaman/concurrent-map
 # github.com/owncloud/libre-graph-api-go v1.0.5-0.20260216101009-eeac018af245
 ## explicit; go 1.18
 github.com/owncloud/libre-graph-api-go
-# github.com/owncloud/reva/v2 v2.0.0-20261201110845-6d55d2e3ce94
+# github.com/owncloud/reva/v2 v2.0.0-20261214091328-3bd48ab1dc91
 ## explicit; go 1.27.3
 github.com/owncloud/reva/v2/cmd/revad/internal/grace
 github.com/owncloud/reva/v2/cmd/revad/runtime
@@ -1645,6 +1646,7 @@ github.com/owncloud/reva/v2/pkg/storage/utils/indexer
 github.com/owncloud/reva/v2/pkg/storage/utils/indexer/errors
 github.com/owncloud/reva/v2/pkg/storage/utils/indexer/index
 github.com/owncloud/reva/v2/pkg/storage/utils/indexer/option
+github.com/owncloud/reva/v2/pkg/storage/utils/keyedmutex
 github.com/owncloud/reva/v2/pkg/storage/utils/localfs
 github.com/owncloud/reva/v2/pkg/storage/utils/metadata
 github.com/owncloud/reva/v2/pkg/storage/utils/sync

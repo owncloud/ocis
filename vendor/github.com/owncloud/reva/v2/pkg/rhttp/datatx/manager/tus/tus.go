@@ -23,7 +23,6 @@ import (
 	"net/http"
 	"path"
 	"regexp"
-	"strings"
 
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	"github.com/mitchellh/mapstructure"
@@ -192,12 +191,10 @@ func (m *manager) Handler(coord upload.Coordinator, _ storage.FS) (http.Handler,
 			if cs := r.Header.Get(net.HeaderUploadChecksum); cs != "" && r.ContentLength > 0 {
 				id := path.Base(r.URL.Path)
 				if up, err := coord.GetUpload(r.Context(), id); err == nil {
-					if info, err := up.GetInfo(r.Context()); err == nil &&
-						info.Offset == 0 && r.ContentLength == info.Size {
-						if setter, ok := up.(checksumSetter); ok {
-							parts := strings.SplitN(cs, " ", 2)
-							if len(parts) == 2 {
-								_ = setter.SetChecksum(r.Context(), strings.ToLower(parts[0])+" "+parts[1])
+					if info, err := up.GetInfo(r.Context()); err == nil {
+						if checksum, ok := upload.WholeFileChecksum(cs, info.Offset, r.ContentLength, info.Size); ok {
+							if setter, ok := up.(checksumSetter); ok {
+								_ = setter.SetChecksum(r.Context(), checksum)
 							}
 						}
 					}
