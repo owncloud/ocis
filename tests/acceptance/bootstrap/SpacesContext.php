@@ -823,12 +823,13 @@ class SpacesContext implements Context {
 	}
 
 	/**
-	 * @When /^user "([^"]*)" (?:creates|tries to create) a space "([^"]*)" of type "([^"]*)" with quota "([^"]*)" using the Graph API$/
-	 * @When /^user "([^"]*)" (?:creates|tries to create) a space "([^"]*)" of type "([^"]*)" with the default quota using the Graph API$/
+	 * @When /^user "([^"]*)" (?:creates|tries to create) a space "([^"]*)" of type "([^"]*)"(| in vault)? with quota "([^"]*)" using the Graph API$/
+	 * @When /^user "([^"]*)" (?:creates|tries to create) a space "([^"]*)" of type "([^"]*)"(| in vault)? with the default quota using the Graph API$/
 	 *
 	 * @param string $user
 	 * @param string $spaceName
 	 * @param string $spaceType
+	 * @param string $isVault
 	 * @param int|null $quota
 	 *
 	 * @return void
@@ -840,15 +841,30 @@ class SpacesContext implements Context {
 		string $user,
 		string $spaceName,
 		string $spaceType,
+		string $isVault,
 		?int $quota = null,
 	): void {
+		$isVault = trim($isVault) === "in vault";
 		$space = ["name" => $spaceName, "driveType" => $spaceType, "quota" => ["total" => $quota]];
 		$body = json_encode($space);
+
+		$password = $this->featureContext->getPasswordForUser($user);
+		$headers = [];
+		$authUser = $user;
+		if (KeycloakHelper::isTestingWithKeycloak()) {
+			$accessToken = $this->featureContext->getOcisUserToken($user)['token']['accessToken'];
+			$headers['Authorization'] = 'Bearer ' . $accessToken;
+			$authUser = null;
+			$password = null;
+		}
+
 		$response = GraphHelper::createSpace(
 			$this->featureContext->getBaseUrl(),
-			$user,
-			$this->featureContext->getPasswordForUser($user),
+			$authUser,
+			$password,
 			$body,
+			$headers,
+			$isVault,
 		);
 		$this->featureContext->setResponse($response);
 		if ($response->getStatusCode() === 201) {
