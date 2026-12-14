@@ -14,7 +14,6 @@ import {
   ClipboardMode,
   useClipboardStore,
   useConfigStore,
-  useMessages,
   useResourcesStore
 } from '../../piniaStores'
 import {
@@ -25,16 +24,17 @@ import {
 } from '../../../helpers'
 import { storeToRefs } from 'pinia'
 import { usePasteWorker } from '../../webWorkers/pasteWorker'
+import { useRefreshSizesAfterTransfer } from '../helpers/useRefreshSizesAfterTransfer'
 
 export const useFileActionsPaste = () => {
   const router = useRouter()
   const clientService = useClientService()
   const { getMatchingSpace } = useGetMatchingSpace()
   const { $gettext, $ngettext } = useGettext()
-  const { showErrorMessage } = useMessages()
   const clipboardStore = useClipboardStore()
   const configStore = useConfigStore()
   const { startWorker } = usePasteWorker()
+  const { refreshSizesAfterTransfer } = useRefreshSizesAfterTransfer()
 
   const resourcesStore = useResourcesStore()
   const { currentFolder } = storeToRefs(resourcesStore)
@@ -113,6 +113,9 @@ export const useFileActionsPaste = () => {
         return
       }
 
+      // the quota has changed even if the user has opened another folder meanwhile
+      await refreshSizesAfterTransfer({ space: targetSpace, folderId: originalCurrentFolderId })
+
       // user has navigated to another location meanwhile -> no need to update store
       if (unref(currentFolder) && originalCurrentFolderId !== unref(currentFolder).id) {
         return
@@ -168,10 +171,7 @@ export const useFileActionsPaste = () => {
   })
 
   const handler = async ({ space: targetSpace }: FileActionOptions) => {
-    if (!unref(isCrossModePasteAllowed)) {
-      showErrorMessage({
-        title: $gettext('Pasting from Vault into the default mode is not supported.')
-      })
+    if (clipboardStore.clearVaultClipboardOutsideVault()) {
       return
     }
 

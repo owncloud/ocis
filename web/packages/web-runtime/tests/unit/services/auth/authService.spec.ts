@@ -2,8 +2,10 @@ import {
   CapabilityStore,
   ConfigStore,
   useAuthStore,
+  useClipboardStore,
   useConfigStore,
-  useMessages
+  useMessages,
+  useUserStore
 } from '@ownclouders/web-pkg'
 import { mock } from 'vitest-mock-extended'
 import { Router } from 'vue-router'
@@ -11,7 +13,12 @@ import { Ability } from '@ownclouders/web-client'
 import { AuthService } from '../../../../src/services/auth/authService'
 import { vaultStepUpFailedKey } from '../../../../src/helpers/vaultStepUp'
 import { UserManager } from '../../../../src/services/auth/userManager'
-import { RouteLocation, createRouter, createTestingPinia } from '@ownclouders/web-test-helpers'
+import {
+  RouteLocation,
+  createRouter,
+  createTestingPinia,
+  getComposableWrapper
+} from '@ownclouders/web-test-helpers'
 import { User } from 'oidc-client-ts'
 import { Language } from 'vue3-gettext'
 
@@ -242,6 +249,29 @@ describe('AuthService', () => {
       } finally {
         Object.values(consoleSpies).forEach((spy) => spy.mockRestore())
       }
+    })
+  })
+
+  describe('resetStateAfterUserLogout', () => {
+    it('clears the clipboard including the vault clipboard marker', () => {
+      getComposableWrapper(() => {
+        const authService = new AuthService()
+        authService.initialize(
+          useConfigStore(),
+          null,
+          null,
+          null,
+          null,
+          useUserStore(),
+          useAuthStore(),
+          null,
+          null
+        )
+
+        authService['resetStateAfterUserLogout']()
+
+        expect(useClipboardStore().clearClipboard).toHaveBeenCalledWith()
+      })
     })
   })
 

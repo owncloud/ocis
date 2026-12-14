@@ -37,7 +37,7 @@ export default defineComponent({
   -webkit-appearance: none;
   border: none;
   background-color: var(--oc-color-swatch-brand-default);
-  color: var(--oc-color-swatch-primary-contrast);
+  color: var(--oc-color-swatch-brand-contrast);
   font: inherit;
   padding: 0.25em 0.5em;
 }
