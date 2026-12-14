@@ -222,7 +222,7 @@ export default {
       },
       set(mode) {
         if (mode.id === 'default-mode') {
-          clearClipboard()
+          clearClipboard({ keepVaultMarker: true })
         }
         if (mode?.route && mode.route !== window.location.pathname) {
           window.location.href = mode.route

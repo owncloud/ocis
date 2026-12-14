@@ -573,7 +573,9 @@ class SpacesContext implements Context {
 	 * @throws GuzzleException
 	 */
 	public function getEtagOfASpace(string $user, string $spaceName): string {
-		return $this->getSpaceByName($user, $spaceName)["root"]["eTag"];
+		// the eTag can contain double quotes (e.g. for files),
+		// escape them so the value is sage inside JSON schema string
+		return \str_replace('"', '\"', $this->getSpaceByName($user, $spaceName)["root"]["eTag"]);
 	}
 
 	/**

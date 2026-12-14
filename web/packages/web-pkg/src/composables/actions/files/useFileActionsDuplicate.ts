@@ -14,12 +14,14 @@ import { storeToRefs } from 'pinia'
 import { getResourcesAtTarget, ResourceTransfer, TransferType } from '../../../helpers/resource'
 import { useClientService } from '../../clientService'
 import { usePasteWorker } from '../../webWorkers/pasteWorker'
+import { useRefreshSizesAfterTransfer } from '../helpers/useRefreshSizesAfterTransfer'
 
 export const useFileActionsDuplicate = () => {
   const router = useRouter()
   const { $pgettext, $gettext, $ngettext } = useGettext()
   const clientService = useClientService()
   const { startWorker } = usePasteWorker()
+  const { refreshSizesAfterTransfer } = useRefreshSizesAfterTransfer()
 
   const resourcesStore = useResourcesStore()
   const { currentFolder } = storeToRefs(resourcesStore)
@@ -60,6 +62,9 @@ export const useFileActionsDuplicate = () => {
       if (!resourcesAtTarget.length) {
         return
       }
+
+      // the quota has changed even if the user has opened another folder meanwhile
+      await refreshSizesAfterTransfer({ space: targetSpace, folderId: originalCurrentFolderId })
 
       // user has navigated to another location meanwhile -> no need to update store
       if (unref(currentFolder) && originalCurrentFolderId !== unref(currentFolder).id) {
