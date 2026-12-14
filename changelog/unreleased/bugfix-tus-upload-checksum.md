@@ -9,4 +9,4 @@ specification are accepted, as are hex encoded ones. The checksum is only
 verified for uploads sent in a single request, because the header of a
 chunk does not describe the whole file.
 
-https://github.com/owncloud/ocis/pull/13666
+https://github.com/owncloud/ocis/pull/13757
