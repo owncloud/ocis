@@ -27,11 +27,13 @@ changelog/            changelog entries (calens)
 ```bash
 make generate                              # generate assets; needed before the first build
 make -C ocis build                         # binary at ./ocis/bin/ocis
-IDM_CREATE_DEMO_USERS=true ./ocis/bin/ocis init && ./ocis/bin/ocis server
+./ocis/bin/ocis init --insecure true      # without --insecure, init waits for a prompt on stdin
+IDM_CREATE_DEMO_USERS=true ./ocis/bin/ocis server
 
 make -C services/<service> test            # unit tests for one service
 make -C services/<service> golangci-lint   # lint one service
-make -C services/<service> generate        # regenerate mocks, assets, l10n for one service
+make -C services/<service> generate        # regenerate mocks and assets for one service
+make -C services/<service> l10n-read       # update the translation template after changing l10n strings
 make check-env-var-annotations             # validate env var struct tags
 make changelog-lint                        # validate changelog titles
 ```
@@ -47,24 +49,30 @@ CI or the maintainers check each of these. A pull request that misses one gets a
 
 - Open pull requests against `master` only. **Never open a pull request against a `stable-*` branch.**
   Maintainers do all backports.
-- Rebase onto the latest `master` before you ask for review. The repository requires linear history,
-  so no merge commits.
+- Rebase only to resolve conflicts. Pull requests are squash-merged, so the branch does not have to be
+  up to date with `master`. Every push dismisses existing approvals and restarts the acceptance tests.
 
-### Commits
+### PR title and commits
 
-- **Conventional Commits** (checked by CI): `type(scope): short description`
-  - Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`, `build`, `perf`
-  - Scope: the service or package affected, e.g. `fix(graph): handle empty group name`
-  - At most 72 characters in the first line, imperative mood ("add", not "added").
-  - Do not add the PR number; GitHub appends it on merge.
-- **Signed commits** (required by branch protection): sign with GPG or SSH (`git commit -S`).
+Pull requests are **squash-merged**. The PR title becomes the commit title on `master` and the entry in
+the generated release notes; the individual commits on your branch do not land on `master`.
+
+- **PR title** (checked by CI): follow [COMMIT_CONVENTION.md](COMMIT_CONVENTION.md). Write the description
+  so that an administrator understands what changed without opening the pull request.
+- **Commits** (checked by CI): Conventional Commits as well, see [COMMIT_CONVENTION.md](COMMIT_CONVENTION.md).
 - **DCO sign-off** (checked by the DCO app): every commit needs a `Signed-off-by:` trailer that matches
   the commit author. Use `git commit -s`. To fix existing commits, run `git rebase --signoff master`.
+- **Signed commits:** please sign your commits with GPG or SSH (`git commit -S`).
 
 ### Changelog entry
 
 Every change to production code needs a file in `changelog/unreleased/`. Changes that only touch
 tests, CI or docs need none. Name the file after the change, e.g. `bugfix-graph-empty-group-name.md`.
+
+You need both the changelog entry and a good PR title. They feed different documents: the changelog
+entry goes into the detailed changelog for administrators (generated with calens), and the PR title
+becomes a one-line entry in the release notes (generated with git-cliff, see
+[COMMIT_CONVENTION.md](COMMIT_CONVENTION.md)).
 
 ```markdown
 Bugfix: Handle empty group names in the graph service
@@ -84,19 +92,20 @@ https://github.com/owncloud/ocis/pull/12345
   open the pull request.
 - Use `Change:` for anything that changes behaviour for existing installations: a new default, a removed
   option, a different API response. Say what an administrator has to do.
+- `Security:` is reserved for maintainers. Do not use it, and do not change existing `Security:` entries.
 
 ### Configuration and environment variables
 
 Every config struct field with an `env:` tag needs a `desc:` and an `introductionVersion:`:
 
 ```go
-MaxItems int `yaml:"max_items" env:"GRAPH_MAX_ITEMS" desc:"Maximum number of items returned by a list request." introductionVersion:"9.1.0"`
+MaxItems int `yaml:"max_items" env:"GRAPH_MAX_ITEMS" desc:"Maximum number of items returned by a list request." introductionVersion:"%%NEXT%%"`
 ```
 
 - `desc:` is a full sentence of at least 10 characters. The admin documentation is generated from it.
-- `introductionVersion:` is the **next unreleased version** of oCIS, i.e. the next release that will be
-  cut from `master`. If you are unsure which version that is, ask in the pull request. Do not guess it
-  from the latest tag.
+- `introductionVersion:` **Use `%%NEXT%%` unless you are sure what the next version is.** The
+  placeholder is replaced with the actual version when the release is prepared. Never guess a version
+  number from the latest tag or the target branch.
 - Never change the `introductionVersion` of an existing variable. If you add a variable name to an
   existing field (`env:"OCIS_X;GRAPH_X"`), keep the existing value.
 - To deprecate a variable, add `deprecationVersion`, `removalVersion`, `deprecationInfo` and, if there
@@ -132,36 +141,20 @@ Fill in the template in `.github/pull_request_template.md`:
 - Link the issue the pull request fixes. For a new feature, discuss it in an issue first.
 - Explain the motivation, and how you tested the change.
 - State whether the change is breaking.
+- If you change behaviour or configuration, update `services/<service>/README.md`.
 
 ## Design expectations
 
-Reviewers look at these. Address them in the code, or explain in the pull request why they don't apply.
+oCIS runs as a single binary and as a scaled deployment. Code that works in one can fail in the other.
 
-- **Several replicas.** Every service can run with several replicas behind a load balancer. Don't rely
-  on in-process state or caches being the same across instances, and don't assume a read sees a write
-  that another replica just made.
-- **Rolling updates.** Old and new versions run side by side during an upgrade. Keep on-disk data,
-  stored metadata, KV entries and event payloads readable by both, or document the migration.
-- **Failure handling.** Dependencies (gateway, storage, NATS, LDAP, the identity provider) can be slow
-  or fail.
-  - Every outgoing call needs a deadline. Retries need backoff.
-  - A transient error must never trigger a destructive or irreversible action, such as deleting data
-    or removing permissions.
-  - Authorization decisions fail closed.
-- **Scale.** Avoid unbounded fan-out (one call per user, share or file in a loop), I/O while holding a
-  lock, and listing everything when you need only one item.
-- **Non-default configurations.** The code has to work with the built-in IdP, IDM and NATS as well as
-  with external identity providers and LDAP. Check the config switches that gate your code path, e.g.
-  role assignment, claim mapping, autoprovisioning and disabled personal spaces.
-- **Client contract.** WebDAV properties, permission strings, OCS responses and Graph fields are used
-  by the web, desktop and mobile clients. Adding fields is fine. Renaming, removing or changing the
-  meaning of a field is a breaking change: call it out in the pull request and in a `Change:` entry.
-- **Logging and errors.** Use structured logging (zerolog) with appropriate levels. Never log or return
-  secrets, tokens or personal data. Wrap errors with context, and map them to correct status codes
-  (not found is not a 500).
-- **Documentation.** User-facing service docs live in `services/<service>/README.md`. Update them when
-  you change behaviour or configuration. The admin documentation is maintained in
-  [owncloud/docs.owncloud.com](https://github.com/owncloud/docs.owncloud.com).
+- **Several replicas.** Don't rely on in-process state or caches being the same across instances.
+- **Rolling updates.** Old and new versions run side by side. Keep on-disk data, KV entries and event
+  payloads readable by both.
+- **Failures.** Give every outgoing call a deadline. Never take a destructive action, or grant access,
+  because a dependency returned an error. Avoid unbounded fan-out and I/O while holding a lock.
+- **Client contract.** Renaming, removing or changing the meaning of a WebDAV, OCS or Graph field
+  breaks clients. Call it out in the pull request and in a `Change:` entry.
+- **Logs and errors.** Never log or return secrets, tokens or personal data.
 
 ## Public repository
 
@@ -171,8 +164,10 @@ pull requests and issues.
 - **Security vulnerabilities:** do not open an issue or pull request. Report them as described in
   [SECURITY.md](SECURITY.md).
 - Do not include details about specific installations or organisations: hostnames, tenant or customer
-  names, user names, internal ticket references, logs from production systems. Describe the problem
-  in technical terms, with a generic reproduction.
+  names, user names, logs from production systems. Describe the problem in technical terms, with a
+  generic reproduction.
+- A ticket key after the colon in the PR title is fine (see [COMMIT_CONVENTION.md](COMMIT_CONVENTION.md)).
+  Do not put ticket keys in code, comments, the PR description or log messages.
 - Never commit credentials, tokens, private keys or `.env` files.
 
 ## Getting help
