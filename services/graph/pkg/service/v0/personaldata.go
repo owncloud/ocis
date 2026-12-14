@@ -18,10 +18,10 @@ import (
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	ehmsg "github.com/owncloud/ocis/v2/protogen/gen/ocis/messages/eventhistory/v0"
 	ehsvc "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/eventhistory/v0"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
-	"github.com/owncloud/reva/v2/pkg/events"
-	"github.com/owncloud/reva/v2/pkg/rhttp"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/rhttp"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 )
 
 var (

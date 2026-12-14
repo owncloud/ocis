@@ -18,11 +18,11 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/roles"
 	"github.com/owncloud/ocis/v2/services/auth-app/pkg/config"
 	settings "github.com/owncloud/ocis/v2/services/settings/pkg/service/v0"
-	"github.com/owncloud/reva/v2/pkg/appctx"
-	"github.com/owncloud/reva/v2/pkg/auth/scope"
-	ctxpkg "github.com/owncloud/reva/v2/pkg/ctx"
-	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/owncloud/ocis/v2/reva/pkg/appctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/auth/scope"
+	ctxpkg "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	"google.golang.org/grpc/metadata"
 )
 

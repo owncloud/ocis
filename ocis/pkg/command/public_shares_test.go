@@ -5,8 +5,8 @@ import (
 
 	link "github.com/cs3org/go-cs3apis/cs3/sharing/link/v1beta1"
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
-	"github.com/owncloud/reva/v2/pkg/publicshare/manager/json/persistence"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/owncloud/ocis/v2/reva/pkg/publicshare/manager/json/persistence"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 )
 
 // encodeEntry builds a persistence entry the same way the reva json public-share

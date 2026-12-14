@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/owncloud/reva/v2/pkg/autoprop"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/autoprop"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	microstore "go-micro.dev/v4/store"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"

@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/lookup"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/decomposedfs/lookup"
 	"github.com/shamaton/msgpack/v2"
 	"github.com/test-go/testify/require"
 )

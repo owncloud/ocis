@@ -17,8 +17,8 @@ import (
 	"github.com/owncloud/ocis/v2/services/ocdav/pkg/config/parser"
 	"github.com/owncloud/ocis/v2/services/ocdav/pkg/logging"
 	"github.com/owncloud/ocis/v2/services/ocdav/pkg/server/debug"
-	"github.com/owncloud/reva/v2/pkg/micro/ocdav"
-	"github.com/owncloud/reva/v2/pkg/sharedconf"
+	"github.com/owncloud/ocis/v2/reva/pkg/micro/ocdav"
+	"github.com/owncloud/ocis/v2/reva/pkg/sharedconf"
 	"github.com/urfave/cli/v2"
 )
 

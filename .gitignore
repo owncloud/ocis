@@ -70,3 +70,5 @@ CLAUDE.md
 .claude/
 GEMINI.md
 .agents/
+# reva unit test scratch dir
+/reva/tmp/

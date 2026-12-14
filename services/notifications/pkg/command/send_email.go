@@ -5,8 +5,8 @@ import (
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/generators"
 	"github.com/owncloud/ocis/v2/services/notifications/pkg/config"
-	"github.com/owncloud/reva/v2/pkg/events"
-	"github.com/owncloud/reva/v2/pkg/events/stream"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/events/stream"
 	"github.com/pkg/errors"
 	"github.com/urfave/cli/v2"
 )

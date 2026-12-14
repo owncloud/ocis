@@ -10,8 +10,8 @@ import (
 	"github.com/owncloud/ocis/v2/services/thumbnails/pkg/service/grpc/v0/decorators"
 	"github.com/owncloud/ocis/v2/services/thumbnails/pkg/thumbnail/imgsource"
 	"github.com/owncloud/ocis/v2/services/thumbnails/pkg/thumbnail/storage"
-	"github.com/owncloud/reva/v2/pkg/bytesize"
-	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
+	"github.com/owncloud/ocis/v2/reva/pkg/bytesize"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 )
 
 // NewService initializes the grpc service and server.

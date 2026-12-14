@@ -20,10 +20,10 @@ import (
 	"github.com/owncloud/ocis/v2/services/webdav/pkg/net"
 	"github.com/owncloud/ocis/v2/services/webdav/pkg/prop"
 	"github.com/owncloud/ocis/v2/services/webdav/pkg/propfind"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
-	"github.com/owncloud/reva/v2/pkg/storagespace"
-	"github.com/owncloud/reva/v2/pkg/tags"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
+	"github.com/owncloud/ocis/v2/reva/pkg/tags"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 )
 
 const (

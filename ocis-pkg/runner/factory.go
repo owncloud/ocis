@@ -8,7 +8,7 @@ import (
 
 	ogrpc "github.com/owncloud/ocis/v2/ocis-pkg/service/grpc"
 	ohttp "github.com/owncloud/ocis/v2/ocis-pkg/service/http"
-	"github.com/owncloud/reva/v2/cmd/revad/runtime"
+	"github.com/owncloud/ocis/v2/reva/cmd/revad/runtime"
 	"google.golang.org/grpc"
 )
 

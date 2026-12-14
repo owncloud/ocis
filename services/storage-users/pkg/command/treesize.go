@@ -15,9 +15,9 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/config/configlog"
 	"github.com/owncloud/ocis/v2/services/storage-users/pkg/config"
 	"github.com/owncloud/ocis/v2/services/storage-users/pkg/config/parser"
-	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/lookup"
-	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/metadata/prefixes"
-	"github.com/owncloud/reva/v2/pkg/storagespace"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/decomposedfs/lookup"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/decomposedfs/metadata/prefixes"
+	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 	"github.com/shamaton/msgpack/v2"
 	"github.com/urfave/cli/v2"
 )

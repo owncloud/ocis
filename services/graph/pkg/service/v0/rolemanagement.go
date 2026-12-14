@@ -11,7 +11,7 @@ import (
 	"github.com/owncloud/ocis/v2/services/graph/pkg/errorcode"
 	l10n_pkg "github.com/owncloud/ocis/v2/services/graph/pkg/l10n"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/unifiedrole"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 )
 
 // GetRoleDefinitions a list of permission roles than can be used when sharing with users or groups

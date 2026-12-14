@@ -4,8 +4,8 @@ import (
 	"fmt"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/config/defaults"
-	"github.com/owncloud/reva/v2/pkg/natsauth"
-	revastore "github.com/owncloud/reva/v2/pkg/store"
+	"github.com/owncloud/ocis/v2/reva/pkg/natsauth"
+	revastore "github.com/owncloud/ocis/v2/reva/pkg/store"
 )
 
 func MissingMachineAuthApiKeyError(service string) error {

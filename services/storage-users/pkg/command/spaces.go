@@ -14,8 +14,8 @@ import (
 	zlog "github.com/owncloud/ocis/v2/ocis-pkg/log"
 	"github.com/owncloud/ocis/v2/services/storage-users/pkg/config"
 	"github.com/owncloud/ocis/v2/services/storage-users/pkg/config/parser"
-	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	"github.com/urfave/cli/v2"
 )
 

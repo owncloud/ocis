@@ -15,7 +15,7 @@ import (
 	"github.com/owncloud/ocis/v2/services/auth-bearer/pkg/logging"
 	"github.com/owncloud/ocis/v2/services/auth-bearer/pkg/revaconfig"
 	"github.com/owncloud/ocis/v2/services/auth-bearer/pkg/server/debug"
-	"github.com/owncloud/reva/v2/cmd/revad/runtime"
+	"github.com/owncloud/ocis/v2/reva/cmd/revad/runtime"
 	"github.com/urfave/cli/v2"
 )
 

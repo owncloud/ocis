@@ -12,11 +12,11 @@ import (
 	libregraph "github.com/owncloud/libre-graph-api-go"
 	searchsvc "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/search/v0"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/errorcode"
-	revaCtx "github.com/owncloud/reva/v2/pkg/ctx"
-	"github.com/owncloud/reva/v2/pkg/events"
-	"github.com/owncloud/reva/v2/pkg/storagespace"
-	"github.com/owncloud/reva/v2/pkg/tags"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	revaCtx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
+	"github.com/owncloud/ocis/v2/reva/pkg/tags"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	"go-micro.dev/v4/metadata"
 )
 

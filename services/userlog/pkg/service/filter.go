@@ -9,7 +9,7 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/middleware"
 	settingssvc "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/settings/v0"
 	"github.com/owncloud/ocis/v2/services/settings/pkg/store/defaults"
-	"github.com/owncloud/reva/v2/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
 	micrometadata "go-micro.dev/v4/metadata"
 )
 

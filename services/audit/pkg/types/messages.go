@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/owncloud/reva/v2/pkg/events"
-	"github.com/owncloud/reva/v2/pkg/storagespace"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
 )
 
 // short identifiers for audit actions

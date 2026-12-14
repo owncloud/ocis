@@ -31,10 +31,10 @@ import (
 	"github.com/owncloud/ocis/v2/services/graph/pkg/identity/schoolinfo"
 	ocissettingssvc "github.com/owncloud/ocis/v2/services/settings/pkg/service/v0"
 	"github.com/owncloud/ocis/v2/services/settings/pkg/store/defaults"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
-	"github.com/owncloud/reva/v2/pkg/events"
-	"github.com/owncloud/reva/v2/pkg/rgrpc/status"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/status"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 )
 
 // GetMe implements the Service interface.

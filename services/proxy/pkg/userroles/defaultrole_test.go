@@ -10,7 +10,7 @@ import (
 	settingssvc "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/settings/v0"
 	graphmocks "github.com/owncloud/ocis/v2/services/graph/mocks"
 	settingsService "github.com/owncloud/ocis/v2/services/settings/pkg/service/v0"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	"github.com/stretchr/testify/mock"
 )
 

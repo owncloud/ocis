@@ -20,8 +20,8 @@ import (
 	"github.com/owncloud/ocis/v2/services/eventhistory/pkg/metrics"
 	"github.com/owncloud/ocis/v2/services/eventhistory/pkg/server/debug"
 	"github.com/owncloud/ocis/v2/services/eventhistory/pkg/server/grpc"
-	"github.com/owncloud/reva/v2/pkg/events/stream"
-	"github.com/owncloud/reva/v2/pkg/store"
+	"github.com/owncloud/ocis/v2/reva/pkg/events/stream"
+	"github.com/owncloud/ocis/v2/reva/pkg/store"
 )
 
 // Server is the entrypoint for the server command.
