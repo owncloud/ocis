@@ -7,7 +7,7 @@ import (
 	. "github.com/onsi/gomega"
 	libregraph "github.com/owncloud/libre-graph-api-go"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/linktype"
-	"github.com/owncloud/reva/v2/pkg/storage/utils/grants"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/grants"
 )
 
 var _ = Describe("LinktypeFromPermission", func() {

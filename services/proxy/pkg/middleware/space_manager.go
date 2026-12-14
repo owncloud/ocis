@@ -14,10 +14,10 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	"github.com/owncloud/ocis/v2/ocis-pkg/oidc"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/config"
-	"github.com/owncloud/reva/v2/pkg/conversions"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
-	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/owncloud/ocis/v2/reva/pkg/conversions"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 

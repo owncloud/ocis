@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	thumbnailssvc "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/thumbnails/v0"
-	"github.com/owncloud/reva/v2/pkg/autoprop"
+	"github.com/owncloud/ocis/v2/reva/pkg/autoprop"
 	"google.golang.org/grpc/metadata"
 )
 

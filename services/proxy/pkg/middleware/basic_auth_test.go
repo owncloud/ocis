@@ -14,9 +14,9 @@ import (
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/user/backend"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/user/backend/mocks"
 	userRoleMocks "github.com/owncloud/ocis/v2/services/proxy/pkg/userroles/mocks"
-	"github.com/owncloud/reva/v2/pkg/auth/scope"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
-	"github.com/owncloud/reva/v2/pkg/token/manager/jwt"
+	"github.com/owncloud/ocis/v2/reva/pkg/auth/scope"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
+	"github.com/owncloud/ocis/v2/reva/pkg/token/manager/jwt"
 )
 
 var _ = Describe("Authenticating requests", Label("BasicAuthenticator"), func() {

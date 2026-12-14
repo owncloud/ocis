@@ -6,8 +6,8 @@
 - One root cause per report.
 
 ## What every report should state
-- The oCIS commit you tested and whether the code is in oCIS itself or in vendored reva
-  (`vendor/github.com/owncloud/reva/v2`), with file paths and function names.
+- The oCIS commit you tested and whether the code is in oCIS itself or in reva
+  (`reva/`), with file paths and function names.
 - The attacker's starting position (unauthenticated, public link holder, normal user, federated peer) and the
   configuration needed, especially anything that differs from the default.
 - The externally reachable entry point through the proxy (HTTP method and path, such as

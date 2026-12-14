@@ -8,9 +8,9 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/generators"
 	"github.com/owncloud/ocis/v2/services/postprocessing/pkg/config"
 	"github.com/owncloud/ocis/v2/services/postprocessing/pkg/config/parser"
-	"github.com/owncloud/reva/v2/pkg/events"
-	"github.com/owncloud/reva/v2/pkg/events/stream"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/events/stream"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	"github.com/urfave/cli/v2"
 )
 

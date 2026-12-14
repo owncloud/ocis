@@ -14,8 +14,8 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/tracing"
 	"github.com/owncloud/ocis/v2/services/thumbnails/pkg/config"
 	thumbnailerErrors "github.com/owncloud/ocis/v2/services/thumbnails/pkg/errors"
-	"github.com/owncloud/reva/v2/pkg/bytesize"
-	"github.com/owncloud/reva/v2/pkg/rhttp"
+	"github.com/owncloud/ocis/v2/reva/pkg/bytesize"
+	"github.com/owncloud/ocis/v2/reva/pkg/rhttp"
 	"github.com/pkg/errors"
 )
 

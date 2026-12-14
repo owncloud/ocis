@@ -10,9 +10,9 @@ import (
 	user "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
 	permissions "github.com/cs3org/go-cs3apis/cs3/permissions/v1beta1"
 	rpc "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
-	"github.com/owncloud/reva/v2/pkg/permission"
-	"github.com/owncloud/reva/v2/pkg/utils"
-	cs3mocks "github.com/owncloud/reva/v2/tests/cs3mocks/mocks"
+	"github.com/owncloud/ocis/v2/reva/pkg/permission"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
+	cs3mocks "github.com/owncloud/ocis/v2/reva/tests/cs3mocks/mocks"
 	"github.com/stretchr/testify/mock"
 	"google.golang.org/grpc"
 )

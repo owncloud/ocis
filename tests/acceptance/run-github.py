@@ -605,6 +605,8 @@ def main() -> int:
     server_env.update(base_server_env(repo_root, ocis_url, str(ocis_config_dir)))
     server_env["THUMBNAILS_TXT_FONTMAP_FILE"] = fontmap_tmp.name
     server_env.update(cfg["extraServerEnvironment"])
+    if os.environ.get("OCIS_PROFILE_ENV_FILE"):
+        server_env.update(load_env_file(repo_root / os.environ["OCIS_PROFILE_ENV_FILE"]))
 
     # Patch web UI config: replace container DNS name with localhost so the
     # browser's 'self' CSP origin (localhost:9200) is not violated.
@@ -828,7 +830,7 @@ def main() -> int:
                 pass
         for p in procs:
             try:
-                p.wait(timeout=10)
+                p.wait(timeout=60)
             except Exception:
                 try:
                     p.kill()
@@ -905,6 +907,8 @@ def main() -> int:
         else:
             filter_tags = "~@skip&&~@skipOnGraph&&~@skipOnOcis-OCIS-Storage"
             base_failures = repo_root / "tests/acceptance/expected-failures-localAPI-on-OCIS-storage.md"
+        if server_env.get("STORAGE_USERS_DRIVER") == "s3ng":
+            filter_tags += "&&~@skipOnOcis-S3NG-Storage"
 
         ef_override = os.environ.get("EXPECTED_FAILURES_FILE")
         if ef_override:

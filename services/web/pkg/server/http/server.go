@@ -5,7 +5,7 @@ import (
 	"path"
 
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
-	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 	"go-micro.dev/v4"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/cors"

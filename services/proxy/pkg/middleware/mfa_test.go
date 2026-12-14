@@ -11,7 +11,7 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	"github.com/owncloud/ocis/v2/ocis-pkg/oidc"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/config"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/stretchr/testify/assert"
 	"go-micro.dev/v4/store"
 )

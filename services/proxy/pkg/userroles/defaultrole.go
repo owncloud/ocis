@@ -4,7 +4,7 @@ import (
 	"context"
 
 	cs3 "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 )
 
 type defaultRoleAssigner struct {

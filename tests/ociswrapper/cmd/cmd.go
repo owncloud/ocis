@@ -2,6 +2,9 @@ package cmd
 
 import (
 	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
 
 	"ociswrapper/common"
 	ocis "ociswrapper/ocis"
@@ -41,6 +44,15 @@ func serveCmd() *cobra.Command {
 				go ocis.Start(nil)
 			}
 			go wrapper.Start(cmd.Flag("port").Value.String())
+
+			// stop oCIS cleanly so its coverage counters and reva usage dump get written
+			go func() {
+				sigs := make(chan os.Signal, 1)
+				signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT)
+				<-sigs
+				ocis.Stop()
+				os.Exit(0)
+			}()
 		},
 	}
 

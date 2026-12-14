@@ -8,7 +8,7 @@ import (
 	"github.com/owncloud/ocis/v2/services/thumbnails/pkg/config"
 	"github.com/owncloud/ocis/v2/services/thumbnails/pkg/thumbnail/imgsource"
 	"github.com/owncloud/ocis/v2/services/thumbnails/pkg/thumbnail/storage"
-	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
 )
 
 // Option defines a single option function.

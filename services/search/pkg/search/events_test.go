@@ -11,7 +11,7 @@ import (
 	"github.com/owncloud/ocis/v2/services/search/pkg/config"
 	"github.com/owncloud/ocis/v2/services/search/pkg/search"
 	searchMocks "github.com/owncloud/ocis/v2/services/search/pkg/search/mocks"
-	"github.com/owncloud/reva/v2/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
 	"github.com/stretchr/testify/mock"
 	mEvents "go-micro.dev/v4/events"
 )

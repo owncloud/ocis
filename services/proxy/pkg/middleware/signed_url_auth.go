@@ -17,7 +17,7 @@ import (
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/config"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/user/backend"
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/userroles"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	microstore "go-micro.dev/v4/store"
 	"golang.org/x/crypto/pbkdf2"
 )

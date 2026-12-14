@@ -9,7 +9,7 @@ import (
 	storageprovider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	types "github.com/cs3org/go-cs3apis/cs3/types/v1beta1"
 	libregraph "github.com/owncloud/libre-graph-api-go"
-	cs3mocks "github.com/owncloud/reva/v2/tests/cs3mocks/mocks"
+	cs3mocks "github.com/owncloud/ocis/v2/reva/tests/cs3mocks/mocks"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )

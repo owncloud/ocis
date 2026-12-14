@@ -6,8 +6,8 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/owncloud/reva/v2/pkg/events/stream"
-	"github.com/owncloud/reva/v2/pkg/store"
+	"github.com/owncloud/ocis/v2/reva/pkg/events/stream"
+	"github.com/owncloud/ocis/v2/reva/pkg/store"
 	"github.com/urfave/cli/v2"
 	microstore "go-micro.dev/v4/store"
 

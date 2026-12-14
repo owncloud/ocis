@@ -7,7 +7,7 @@ import (
 	ehmsg "github.com/owncloud/ocis/v2/protogen/gen/ocis/messages/eventhistory/v0"
 	"github.com/owncloud/ocis/v2/services/notifications/pkg/channels"
 	"github.com/owncloud/ocis/v2/services/notifications/pkg/email"
-	"github.com/owncloud/reva/v2/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
 	"github.com/rs/zerolog"
 )
 

@@ -14,7 +14,7 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/service/http"
 	"github.com/owncloud/ocis/v2/ocis-pkg/version"
 	svc "github.com/owncloud/ocis/v2/services/sse/pkg/service"
-	"github.com/owncloud/reva/v2/pkg/events"
+	"github.com/owncloud/ocis/v2/reva/pkg/events"
 	"go-micro.dev/v4"
 )
 

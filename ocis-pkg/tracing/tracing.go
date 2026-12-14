@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	rtrace "github.com/owncloud/reva/v2/pkg/trace"
+	rtrace "github.com/owncloud/ocis/v2/reva/pkg/trace"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/jaeger"

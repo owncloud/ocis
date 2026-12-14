@@ -16,7 +16,7 @@ import (
 	"github.com/owncloud/ocis/v2/services/proxy/pkg/config"
 	backendmocks "github.com/owncloud/ocis/v2/services/proxy/pkg/user/backend/mocks"
 	userrolesmocks "github.com/owncloud/ocis/v2/services/proxy/pkg/userroles/mocks"
-	revactx "github.com/owncloud/reva/v2/pkg/ctx"
+	revactx "github.com/owncloud/ocis/v2/reva/pkg/ctx"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"

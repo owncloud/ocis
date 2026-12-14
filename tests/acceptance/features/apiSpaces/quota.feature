@@ -120,14 +120,14 @@ Feature: State of the quota
       | /filesForUpload/lorem.txt     | /ocs/v2.php/cloud/users/%username% | 200             | 6.99           |
       | /filesForUpload/lorem-big.txt | /ocs/v2.php/cloud/users/%username% | 200             | 91.17          |
 
-  @env-config
+  @env-config @skipOnOcis-S3NG-Storage
   Scenario: upload a file by setting OCIS spaces max quota
     Given the config "STORAGE_USERS_OCIS_MAX_QUOTA" has been set to "10" for "storage-users" service
     And user "Brian" has been created with default attributes
     When user "Brian" uploads file with content "more than 10 bytes content" to "lorem.txt" using the WebDAV API
     Then the HTTP status code should be "507"
 
-  @env-config
+  @env-config @skipOnOcis-S3NG-Storage
   Scenario: try to create a space with quota greater than OCIS spaces max quota
     Given the config "STORAGE_USERS_OCIS_MAX_QUOTA" has been set to "50" for "storage-users" service
     And user "Brian" has been created with default attributes

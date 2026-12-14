@@ -11,8 +11,8 @@ import (
 	"github.com/jellydator/ttlcache/v3"
 	libregraph "github.com/owncloud/libre-graph-api-go"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/errorcode"
-	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
-	revautils "github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/todo/pool"
+	revautils "github.com/owncloud/ocis/v2/reva/pkg/utils"
 )
 
 // IdentityCache implements a simple ttl based cache for looking up users and groups by ID

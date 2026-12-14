@@ -6,11 +6,11 @@ import (
 	"fmt"
 
 	link "github.com/cs3org/go-cs3apis/cs3/sharing/link/v1beta1"
-	"github.com/owncloud/reva/v2/pkg/publicshare/manager/json/persistence"
-	pcs3 "github.com/owncloud/reva/v2/pkg/publicshare/manager/json/persistence/cs3"
-	pfile "github.com/owncloud/reva/v2/pkg/publicshare/manager/json/persistence/file"
-	metadatacs3 "github.com/owncloud/reva/v2/pkg/storage/utils/metadata"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/owncloud/ocis/v2/reva/pkg/publicshare/manager/json/persistence"
+	pcs3 "github.com/owncloud/ocis/v2/reva/pkg/publicshare/manager/json/persistence/cs3"
+	pfile "github.com/owncloud/ocis/v2/reva/pkg/publicshare/manager/json/persistence/file"
+	metadatacs3 "github.com/owncloud/ocis/v2/reva/pkg/storage/utils/metadata"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 	"github.com/urfave/cli/v2"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/config"

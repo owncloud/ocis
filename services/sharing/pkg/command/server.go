@@ -17,7 +17,7 @@ import (
 	"github.com/owncloud/ocis/v2/services/sharing/pkg/logging"
 	"github.com/owncloud/ocis/v2/services/sharing/pkg/revaconfig"
 	"github.com/owncloud/ocis/v2/services/sharing/pkg/server/debug"
-	"github.com/owncloud/reva/v2/cmd/revad/runtime"
+	"github.com/owncloud/ocis/v2/reva/cmd/revad/runtime"
 	"github.com/urfave/cli/v2"
 )
 

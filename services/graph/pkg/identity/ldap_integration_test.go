@@ -22,7 +22,7 @@ import (
 	libregraph "github.com/owncloud/libre-graph-api-go"
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/config"
-	connldap "github.com/owncloud/reva/v2/pkg/utils/ldap"
+	connldap "github.com/owncloud/ocis/v2/reva/pkg/utils/ldap"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

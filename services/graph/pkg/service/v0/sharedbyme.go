@@ -5,8 +5,8 @@ import (
 
 	"github.com/go-chi/render"
 	libregraph "github.com/owncloud/libre-graph-api-go"
-	"github.com/owncloud/reva/v2/pkg/storagespace"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 
 	"github.com/owncloud/ocis/v2/services/graph/pkg/errorcode"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/middleware"

@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go"
-	"github.com/owncloud/reva/v2/pkg/events/stream"
-	revastore "github.com/owncloud/reva/v2/pkg/store"
+	"github.com/owncloud/ocis/v2/reva/pkg/events/stream"
+	revastore "github.com/owncloud/ocis/v2/reva/pkg/store"
 )
 
 // NewNatsCheck checks the reachability of a nats server.

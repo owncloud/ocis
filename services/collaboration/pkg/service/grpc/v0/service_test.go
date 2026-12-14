@@ -15,9 +15,9 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/owncloud/reva/v2/pkg/rgrpc/status"
-	"github.com/owncloud/reva/v2/pkg/utils"
-	cs3mocks "github.com/owncloud/reva/v2/tests/cs3mocks/mocks"
+	"github.com/owncloud/ocis/v2/reva/pkg/rgrpc/status"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
+	cs3mocks "github.com/owncloud/ocis/v2/reva/tests/cs3mocks/mocks"
 	"github.com/stretchr/testify/mock"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"

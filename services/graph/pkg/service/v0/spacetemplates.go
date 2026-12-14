@@ -14,9 +14,9 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/l10n"
 	l10n_pkg "github.com/owncloud/ocis/v2/services/graph/pkg/l10n"
 	"github.com/owncloud/ocis/v2/services/graph/pkg/middleware"
-	"github.com/owncloud/reva/v2/pkg/storage/utils/metadata"
-	"github.com/owncloud/reva/v2/pkg/storagespace"
-	"github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/owncloud/ocis/v2/reva/pkg/storage/utils/metadata"
+	"github.com/owncloud/ocis/v2/reva/pkg/storagespace"
+	"github.com/owncloud/ocis/v2/reva/pkg/utils"
 )
 
 var (
