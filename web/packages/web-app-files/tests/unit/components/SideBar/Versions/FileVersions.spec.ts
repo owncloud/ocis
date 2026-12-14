@@ -120,7 +120,12 @@ describe('FileVersions', () => {
             await revertVersionButton.at(0).trigger('click')
             await wrapper.vm.$nextTick()
 
-            expect(updateResourceField).toHaveBeenCalledTimes(2)
+            expect(updateResourceField).toHaveBeenCalledTimes(3)
+            expect(updateResourceField).toHaveBeenCalledWith({
+              id: '1',
+              field: 'etag',
+              value: 'new'
+            })
           })
           it('should restore focus to the activated version after the list reloads', async () => {
             const sidebar = document.createElement('div')
@@ -168,7 +173,7 @@ function getMountedWrapper({
   mountType = mount,
   space = undefined,
   versions = defaultVersions,
-  resource = mock<Resource>({ id: '1', size: 0, mdate: '' }),
+  resource = mock<Resource>({ id: '1', size: 0, mdate: '', etag: 'old' }),
   attachTo = undefined
 }: {
   mountType?: typeof mount
@@ -183,7 +188,9 @@ function getMountedWrapper({
     ...defaultComponentMocks(),
     downloadFile
   }
-  mocks.$clientService.webdav.getFileInfo.mockResolvedValue(mock<Resource>({ id: '1' }))
+  mocks.$clientService.webdav.getFileInfo.mockResolvedValue(
+    mock<Resource>({ id: '1', etag: 'new' })
+  )
 
   return {
     wrapper: mountType(FileVersions, {

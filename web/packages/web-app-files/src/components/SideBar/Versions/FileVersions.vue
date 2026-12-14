@@ -114,7 +114,7 @@ const revertToVersion = async (version: Resource, index: number) => {
   sidebar?.setAttribute('data-focus-return-version', version.name)
   sidebar?.setAttribute('data-focus-return-index', index.toString())
 
-  const fieldsToUpdate = ['size', 'mdate'] as const
+  const fieldsToUpdate = ['size', 'mdate', 'etag'] as const
   for (const field of fieldsToUpdate) {
     if (Object.prototype.hasOwnProperty.call(unref(resource), field)) {
       updateResourceField({
