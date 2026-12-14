@@ -1,3 +1,8 @@
 {
-  "extends": "@ownclouders/tsconfig"
+  "extends": "@ownclouders/tsconfig",
+  "compilerOptions": {
+    // the vite and vitest configs import each other with explicit `.ts` extensions, as vite's native config loader requires
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  }
 }

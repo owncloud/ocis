@@ -1323,7 +1323,9 @@ class FeatureContext extends BehatVariablesContext {
 	 * @return void
 	 */
 	public function userSendsHTTPMethodToUrl(string $user, string $verb, string $url): void {
-		$user = $this->getActualUsername($user);
+		$user = $user === 'Admin'
+		? $this->getAdminUsername()
+		: $this->getActualUsername($user);
 		$endpoint = $this->substituteInLineCodes($url, $user);
 		$this->setResponse($this->sendingToWithDirectUrlAsUser($user, $verb, $endpoint));
 	}

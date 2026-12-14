@@ -94,6 +94,7 @@ import { UnsavedChangesModal } from '../Modals'
 import { formatFileSize, getSharedDriveItem, isResourceMatchingFileType } from '../../helpers'
 import toNumber from 'lodash-es/toNumber'
 import { useAuthService } from '../../composables/authContext/useAuthService'
+import { useRefreshSpaceUsage } from '../../composables/spaces/useRefreshSpaceUsage'
 
 interface Props {
   applicationId: string
@@ -128,6 +129,7 @@ const resourcesStore = useResourcesStore()
 const sharesStore = useSharesStore()
 const authService = useAuthService()
 const appStore = useAppStore()
+const { refreshSpaceUsage } = useRefreshSpaceUsage()
 
 const { actions: openWithAppActions } = useFileActionsOpenWithApp({
   appId: applicationId
@@ -462,6 +464,9 @@ const saveFileTask = useTask(function* () {
     serverContent.value = newContent
     currentETag.value = putFileContentsResponse.etag
     resourcesStore.upsertResource(putFileContentsResponse)
+    // saving changes the used quota of the space, e.g. shown in the user menu. Not awaited, so
+    // closing the editor or downloading the file doesn't wait for it.
+    refreshSpaceUsage(unref(space)).catch((error) => console.error(error))
   } catch (e) {
     switch (e.statusCode) {
       case 401:

@@ -177,6 +177,28 @@ const loadVersionsTask = useTask(function* (signal, resource: Resource) {
   versions.value = yield clientService.webdav.listFileVersions(resource.id, { signal })
 })
 
+// shared resources look different, hence we need to fetch the actual resource.
+// Restartable so that the response of an outdated selection can never overwrite the current one.
+const loadResourceTask = useTask(function* (signal, resource: Resource) {
+  try {
+    const webDavResource: Resource = yield clientService.webdav.getFileInfo(
+      space,
+      { path: resource.path },
+      { signal }
+    )
+
+    // make sure props from the share (=resource) are available on the merged resource
+    loadedResource.value = {
+      ...webDavResource,
+      ...resource,
+      tags: webDavResource.tags // tags are always [] in Graph API, hence take them from webdav
+    }
+  } catch (error) {
+    loadedResource.value = resource
+    console.error(error)
+  }
+}).restartable()
+
 const loadSharesTask = useTask(function* (signal, resource: Resource) {
   try {
     sharesStore.setLoading(true)
@@ -360,15 +382,20 @@ watch(
   () => [...unref(panelContext).items, isOpen],
   async () => {
     if (!isOpen) {
+      loadResourceTask.cancelAll()
+      isMetaDataLoading.value = false
       sharesStore.pruneShares()
       loadedResource.value = null
       return
     }
     if (unref(panelContext).items?.length !== 1) {
       // don't load additional metadata for empty or multi-select contexts
+      loadResourceTask.cancelAll()
+      isMetaDataLoading.value = false
       return
     }
     const resource = unref(panelContext).items[0]
+    loadResourceTask.cancelAll()
     isMetaDataLoading.value = true
     if (canListShares({ space, resource })) {
       try {
@@ -388,24 +415,12 @@ watch(
       return
     }
 
-    // shared resources look different, hence we need to fetch the actual resource here
     try {
-      const webDavResource = await clientService.webdav.getFileInfo(space, {
-        path: resource.path
-      })
-
-      // make sure props from the share (=resource) are available on the merged resource
-      const mergedResource = {
-        ...webDavResource,
-        ...resource,
-        tags: webDavResource.tags // tags are always [] in Graph API, hence take them from webdav
-      }
-      loadedResource.value = mergedResource
-    } catch (error) {
-      loadedResource.value = resource
-      console.error(error)
+      await loadResourceTask.perform(resource)
+      isMetaDataLoading.value = false
+    } catch {
+      // cancelled by a newer selection, which takes care of the loading state
     }
-    isMetaDataLoading.value = false
   },
   {
     deep: true,

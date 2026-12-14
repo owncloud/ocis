@@ -1,5 +1,5 @@
 <template>
-  <span :key="`oc-switch-${checked.toString()}`" class="oc-switch">
+  <span class="oc-switch">
     <span :id="labelId" v-text="label" />
     <button
       data-testid="oc-switch-btn"

@@ -25,6 +25,7 @@ const selectors = {
   notUserAvatar: 'oc-avatar-item-stub.files-collaborators-collaborator-indicator',
   collaboratorName: '.files-collaborators-collaborator-name',
   collaboratorRole: '.files-collaborators-collaborator-role',
+  collaboratorRoleIcon: '.files-collaborators-collaborator-role-icon',
   shareInheritanceIndicators: '.files-collaborators-collaborator-shared-via',
   expirationDateIcon: '[data-testid="recipient-info-expiration-date"]',
   externalContextHelper: '.files-collaborators-collaborator-name-wrapper .oc-contextual-helper'
@@ -114,6 +115,25 @@ describe('Collaborator ListItem component', () => {
     it('hides interactive elements when not modifiable', () => {
       const { wrapper } = createWrapper({ modifiable: false })
       expect(wrapper.find(selectors.collaboratorRole).exists()).toBeFalsy()
+    })
+    it('shows the role icon on the dropdown when modifiable', () => {
+      const { wrapper } = createWrapper({ modifiable: true })
+      const roleDropdown = wrapper.findComponent<typeof RoleDropdown>('role-dropdown-stub')
+      expect(roleDropdown.props('showIcon')).toBeTruthy()
+    })
+    it('shows the role icon next to the role text when not modifiable', () => {
+      const share = getShareMock({ shareType: ShareTypes.user.value })
+      share.role = mock<ShareRole>({ description: '', displayName: 'Can view', icon: 'eye' })
+      const { wrapper } = createWrapper({ modifiable: false, share })
+      const roleIcon = wrapper.find(selectors.collaboratorRoleIcon)
+      expect(roleIcon.exists()).toBeTruthy()
+      expect(roleIcon.attributes('name')).toEqual('eye')
+    })
+    it('does not show a role icon next to the role text when the role has no icon', () => {
+      const share = getShareMock({ shareType: ShareTypes.user.value })
+      share.role = mock<ShareRole>({ description: '', displayName: 'Can view', icon: '' })
+      const { wrapper } = createWrapper({ modifiable: false, share })
+      expect(wrapper.find(selectors.collaboratorRoleIcon).exists()).toBeFalsy()
     })
   })
   describe('share inheritance indicators', () => {

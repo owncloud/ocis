@@ -60,6 +60,7 @@ type Graph struct {
 	identityEducationBackend identity.EducationBackend
 	roleService              RoleService
 	guestRoleMapping         []guestRoleMapping
+	schoolRoleMapping        []schoolRoleMapping
 	permissionsService       Permissions
 	valueService             settingssvc.ValueService
 	specialDriveItemsCache   *ttlcache.Cache[string, any]

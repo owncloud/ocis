@@ -1,13 +1,9 @@
 import { unref } from 'vue'
 import { storeToRefs } from 'pinia'
-import {
-  isPersonalSpaceResource,
-  isProjectSpaceResource,
-  isSpaceResource,
-  SpaceResource
-} from '@ownclouders/web-client'
+import { isSpaceResource, SpaceResource } from '@ownclouders/web-client'
 import { useClientService } from '../../clientService'
-import { useResourcesStore, useSharesStore, useSpacesStore, useUserStore } from '../../piniaStores'
+import { useResourcesStore } from '../../piniaStores'
+import { useRefreshSpaceUsage } from '../../spaces/useRefreshSpaceUsage'
 
 /**
  * Copying or moving resources into a folder (duplicate, paste) changes the used quota of the
@@ -21,24 +17,8 @@ import { useResourcesStore, useSharesStore, useSpacesStore, useUserStore } from 
 export const useRefreshSizesAfterTransfer = () => {
   const clientService = useClientService()
   const resourcesStore = useResourcesStore()
-  const spacesStore = useSpacesStore()
-  const sharesStore = useSharesStore()
-  const userStore = useUserStore()
   const { currentFolder } = storeToRefs(resourcesStore)
-
-  const refreshSpaceUsage = async (space: SpaceResource) => {
-    // the same spaces as after an upload: public links and shares have no drive to fetch
-    const isOwnPersonalSpace = isPersonalSpaceResource(space) && space.isOwner(userStore.user)
-    if (!isProjectSpaceResource(space) && !isOwnPersonalSpace) {
-      return
-    }
-
-    const updatedSpace = await clientService.graphAuthenticated.drives.getDrive(
-      space.id,
-      sharesStore.graphRoles
-    )
-    spacesStore.updateSpaceUsage(updatedSpace)
-  }
+  const { refreshSpaceUsage } = useRefreshSpaceUsage()
 
   const refreshFolderSize = async (space: SpaceResource, folderId: string) => {
     const folder = unref(currentFolder)

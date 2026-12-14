@@ -25,6 +25,7 @@ const getClientServiceMock = () => {
 }
 const v4uuid = '00000000-0000-0000-0000-000000000000'
 vi.mock('uuid', () => ({ v4: () => v4uuid }))
+vi.mock('../../../src/http')
 vi.mock('@ownclouders/web-client', async (importOriginal) => ({
   ...(await importOriginal<any>()),
   graph: vi.fn(),
@@ -42,7 +43,6 @@ describe('ClientService', () => {
       expect(clientService.httpAuthenticated).toBeInstanceOf(HttpClient)
     })
     it('initializes the http client with baseUrl and static headers', () => {
-      vi.mock('../../../src/http')
       const mocky = vi.mocked(HttpClient)
       getClientServiceMock()
 
@@ -60,7 +60,6 @@ describe('ClientService', () => {
       expect(clientService.httpUnAuthenticated).toBeInstanceOf(HttpClient)
     })
     it('initializes the http client with baseUrl and static headers', () => {
-      vi.mock('../../../src/http')
       const mocky = vi.mocked(HttpClient)
       getClientServiceMock()
 

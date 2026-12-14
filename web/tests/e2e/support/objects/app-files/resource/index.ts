@@ -106,10 +106,21 @@ export class Resource {
     await this.#page.goto(startUrl)
   }
 
-  async delete(args: Omit<po.deleteResourceArgs, 'page'>): Promise<void> {
+  async delete(
+    args: Omit<po.deleteResourceArgs, 'page'> & { navigateBackToStartURl?: boolean }
+  ): Promise<void> {
+    const { navigateBackToStartURl = true, ...deleteArgs } = args
     const startUrl = this.#page.url()
-    await po.deleteResource({ ...args, page: this.#page })
-    await this.#page.goto(startUrl)
+    await po.deleteResource({ ...deleteArgs, page: this.#page })
+    // navigating back via page.goto() reloads the page and dismisses the in-memory delete toast,
+    // so callers that interact with the toast (e.g. undo delete) pass navigateBackToStartURl: false
+    if (navigateBackToStartURl) {
+      await this.#page.goto(startUrl)
+    }
+  }
+
+  async undoDelete(args: Omit<po.undoDeleteArgs, 'page'>): Promise<void> {
+    await po.undoDelete({ ...args, page: this.#page })
   }
 
   async open(): Promise<void> {}

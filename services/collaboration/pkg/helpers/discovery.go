@@ -1,13 +1,16 @@
 package helpers
 
 import (
+	"context"
 	"crypto/tls"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/beevik/etree"
+	"github.com/cenkalti/backoff/v5"
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	"github.com/owncloud/ocis/v2/services/collaboration/pkg/config"
 	"github.com/pkg/errors"
@@ -20,6 +23,9 @@ func GetAppURLs(cfg *config.Config, logger log.Logger) (map[string]map[string]st
 	wopiAppUrl := cfg.App.Addr + "/hosting/discovery"
 
 	httpClient := http.Client{
+		// Bound a single request so a WOPI app that accepts the connection
+		// but never replies cannot block startup forever.
+		Timeout: 10 * time.Second,
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{
 				MinVersion:         tls.VersionTLS12,
@@ -58,8 +64,48 @@ func GetAppURLs(cfg *config.Config, logger log.Logger) (map[string]map[string]st
 		return nil, errors.Wrap(err, "error parsing wopi discovery response")
 	}
 
+	if len(appURLs) == 0 {
+		logger.Error().
+			Str("WopiAppUrl", wopiAppUrl).
+			Msg("WopiDiscovery: no usable app URLs found in discovery response")
+		return nil, errors.New("no usable app URLs found in discovery response")
+	}
+
 	// We won't log anything if successful
 	return appURLs, nil
+}
+
+// GetAppURLsWithRetry retries GetAppURLs with exponential backoff until it
+// succeeds or DiscoveryRetryMaxElapsed is exhausted, so a WOPI app that is
+// still booting (connection errors, 404, 502) does not fail startup.
+// A DiscoveryRetryMaxElapsed of 0 disables retrying (single attempt).
+func GetAppURLsWithRetry(ctx context.Context, cfg *config.Config, logger log.Logger) (map[string]map[string]string, error) {
+	operation := func() (map[string]map[string]string, error) {
+		return GetAppURLs(cfg, logger)
+	}
+
+	if cfg.App.DiscoveryRetryMaxElapsed <= 0 {
+		return operation()
+	}
+
+	b := backoff.NewExponentialBackOff()
+	if cfg.App.DiscoveryRetryBaseDelay > 0 {
+		b.InitialInterval = cfg.App.DiscoveryRetryBaseDelay
+	}
+	if cfg.App.DiscoveryRetryMaxDelay > 0 {
+		b.MaxInterval = cfg.App.DiscoveryRetryMaxDelay
+	}
+
+	return backoff.Retry(ctx, operation,
+		backoff.WithBackOff(b),
+		backoff.WithMaxElapsedTime(cfg.App.DiscoveryRetryMaxElapsed),
+		backoff.WithNotify(func(err error, d time.Duration) {
+			logger.Warn().
+				Err(err).
+				Dur("WaitingTime", d).
+				Msg("WopiDiscovery: WOPI app isn't ready yet. Retrying")
+		}),
+	)
 }
 
 // parseWopiDiscovery parses the response of the "/hosting/discovery" endpoint
@@ -71,6 +117,9 @@ func parseWopiDiscovery(body io.Reader) (map[string]map[string]string, error) {
 		return nil, err
 	}
 	root := doc.SelectElement("wopi-discovery")
+	if root == nil {
+		return nil, errors.New("wopi-discovery element not found in the XML body")
+	}
 
 	for _, netzone := range root.SelectElements("net-zone") {
 

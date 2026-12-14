@@ -1,6 +1,6 @@
 import { loadDesignSystem, pages, loadTranslations, supportedLanguages } from './defaults'
 import { router } from './router'
-import { PortalTarget, useThemeStore, useVault } from '@ownclouders/web-pkg'
+import { PortalTarget, useClipboardStore, useThemeStore, useVault } from '@ownclouders/web-pkg'
 import { createHead } from '@unhead/vue/client'
 import { abilitiesPlugin } from '@casl/vue'
 import { createMongoAbility } from '@casl/ability'
@@ -247,6 +247,8 @@ export const bootstrapApp = async (configurationPath: string, appsReadyCallback:
       sharesStore.setGraphRoles(graphRoleDefinitions)
 
       configStore.setIsInVault(isInVault)
+      // the clipboard is emptied when leaving the vault, tell the user once why
+      app.runWithContext(() => useClipboardStore().clearVaultClipboardOutsideVault())
       clientService.reinitializeGraphClient(isInVault)
       clientService.reinitializeOcsClient(isInVault)
 

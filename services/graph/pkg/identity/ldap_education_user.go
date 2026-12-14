@@ -322,7 +322,10 @@ func (i *LDAP) educationUserToAddRequest(user libregraph.EducationUser) (*ldap.A
 }
 
 func (i *LDAP) createEducationUserModelFromLDAP(e *ldap.Entry) *libregraph.EducationUser {
-	user := i.createUserModelFromLDAP(e)
+	// Education users are never shown a school role/home school attribute, so this never needs a
+	// schoolinfo.Collector; context.Background() keeps the attribute list the same as before this
+	// path started taking a context.
+	user := i.createUserModelFromLDAP(context.Background(), e)
 	return i.userToEducationUser(*user, e)
 }
 

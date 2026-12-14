@@ -125,7 +125,7 @@
     <div class="oc-flex oc-flex-between oc-flex-middle oc-mb-l oc-mt-s">
       <role-dropdown
         mode="create"
-        :show-icon="isRunningOnEos"
+        show-icon
         class="role-selection-dropdown"
         :is-external="isExternalShareRoleType"
         @option-change="collaboratorRoleChanged"

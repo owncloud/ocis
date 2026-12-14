@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ownCloud Infinite Scale – Setup</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ownCloud Infinite Scale</h1>
+    <p id="intro">Set up your own cloud in a few steps.</p>
+  </header>
+
+  <form id="setup" novalidate>
+    <section class="card" id="step-runtime">
+      <h2>1. How to run</h2>
+      <p id="docker-missing" class="hint" hidden>Docker is not installed on this computer.</p>
+      <fieldset>
+        <legend>How should oCIS run?</legend>
+        <label class="choice"><input type="radio" name="runtime" value="docker">
+          <span><strong>With Docker</strong> – all features (recommended)<br>
+          <small id="docker-hint">Office editing, full-text search, antivirus and the vault run in containers.</small></span></label>
+        <label class="choice"><input type="radio" name="runtime" value="binary">
+          <span><strong>Without Docker</strong> – basic<br>
+          <small>oCIS with HTTPS and email notifications, running as a background service. No office editing, search, antivirus or vault.<span id="sudo-hint" hidden> On Linux the installer must run with sudo.</span></small></span></label>
+      </fieldset>
+    </section>
+
+    <section class="card" id="step-access">
+      <h2>2. Access</h2>
+      <fieldset>
+        <legend>How will people reach your cloud?</legend>
+        <label class="choice"><input type="radio" name="access" value="internet">
+          <span><strong>From the internet</strong>, with my own domain name<br>
+          <small>Gets a free HTTPS certificate from Let's Encrypt automatically.</small></span></label>
+        <label class="choice"><input type="radio" name="access" value="local">
+          <span><strong>Only in my home or office network</strong><br>
+          <small>Your browser shows a security warning the first time – that is normal in a home network, and the connection is still encrypted. <a href="#cert-help" class="more">Why?</a></small></span></label>
+        <label class="choice"><input type="radio" name="access" value="proxy">
+          <span><strong>Through my own web server</strong> (nginx, Apache, Caddy …)<br>
+          <small>Your web server already handles HTTPS. oCIS only listens on this computer, and you get a ready-to-use nginx configuration.</small></span></label>
+      </fieldset>
+      <div data-show="access=internet">
+        <label for="domain-internet">Domain name</label>
+        <input id="domain-internet" data-field="domain" placeholder="cloud.example.com" autocomplete="off">
+        <p class="hint">The domain must already point to this server (a DNS "A" record), and ports 80 and 443 must be reachable from the internet.</p>
+        <label for="email">Email for certificate expiry notices <span class="opt">(optional)</span></label>
+        <input id="email" name="email" type="email" placeholder="you@example.com">
+      </div>
+      <div data-show="access=local">
+        <label for="domain-local">Address of this computer</label>
+        <input id="domain-local" data-field="domain" autocomplete="off">
+        <p class="hint">Others in your network open the cloud with this address. Detected: <code id="detected"></code></p>
+        <details id="cert-help" class="explain">
+          <summary>About the security warning</summary>
+          <p>Official HTTPS certificates are only given to addresses on the internet. In a home network, the cloud makes its own certificate instead. Your browser does not know it yet, so the first time it shows a warning such as <em>"Your connection is not private"</em>.</p>
+          <p>That is expected: choose <strong>Advanced</strong> and then <strong>Continue</strong> (or <strong>Accept the risk</strong>). The connection is still encrypted. With office editing, do the same once for the office address that is shown at the end.</p>
+        </details>
+      </div>
+      <div data-show="access=proxy">
+        <div class="row">
+          <div><label for="domain-proxy">Public address (domain name)</label>
+            <input id="domain-proxy" data-field="domain" placeholder="cloud.example.com" autocomplete="off"></div>
+          <div class="narrow"><label for="proxyHttpsPort">HTTPS port</label>
+            <input id="proxyHttpsPort" type="number" min="1" max="65535" value="443"></div>
+        </div>
+        <p class="hint">The address people open, served by your web server with its own certificate.</p>
+        <p class="hint">The installer checks your web server's HTTPS certificate itself. If you have none yet, the nginx steps at the end show how to get one.</p>
+      </div>
+    </section>
+
+    <section class="card" id="step-features">
+      <h2>3. Features</h2>
+      <p class="hint" data-show="runtime=binary">Without Docker, office editing, full-text search, antivirus and the vault are not available.</p>
+      <div data-show="runtime=docker">
+      <fieldset>
+        <legend>Edit documents in the browser? <small>(about 2 GB extra memory)</small></legend>
+        <label class="choice inline"><input type="radio" name="office" value="none"> No</label>
+        <label class="choice inline"><input type="radio" name="office" value="collabora"> Collabora Online</label>
+        <label class="choice inline"><input type="radio" name="office" value="onlyoffice"> OnlyOffice</label>
+      </fieldset>
+      <label class="check"><input type="checkbox" name="search"> <span><strong>Full-text search</strong> – search inside documents, not only file names <small>(~1 GB)</small></span></label>
+      <label class="check"><input type="checkbox" name="antivirus"> <span><strong>Antivirus</strong> – scan uploads with ClamAV <small>(~1.5 GB)</small></span></label>
+      <label class="check"><input type="checkbox" name="vault"> <span><strong>Vault</strong> – extra-protected storage that needs multi-factor login. Adds Keycloak for login <small>(~1 GB)</small></span></label>
+      </div>
+      <label class="check"><input type="checkbox" name="mail"> <span><strong>Email notifications</strong> – needs an existing mail server</span></label>
+      <div data-show="mail" class="nested">
+        <div class="row">
+          <div><label for="smtpHost">Mail server (SMTP host)</label><input id="smtpHost" name="smtpHost" placeholder="smtp.example.com"></div>
+          <div class="narrow"><label for="smtpPort">Port</label><input id="smtpPort" name="smtpPort" type="number" min="1" max="65535"></div>
+        </div>
+        <label for="smtpEncryption">Encryption</label>
+        <select id="smtpEncryption" name="smtpEncryption">
+          <option value="starttls">STARTTLS (usually port 587)</option>
+          <option value="ssltls">SSL/TLS (usually port 465)</option>
+          <option value="none">None</option>
+        </select>
+        <label for="smtpSender">Sender</label>
+        <input id="smtpSender" name="smtpSender" placeholder="ownCloud &lt;noreply@example.com&gt;">
+        <div class="row">
+          <div><label for="smtpUsername">Username <span class="opt">(empty if none)</span></label><input id="smtpUsername" name="smtpUsername" autocomplete="off"></div>
+          <div><label for="smtpPassword">Password</label><input id="smtpPassword" name="smtpPassword" type="password" autocomplete="new-password"></div>
+        </div>
+      </div>
+      <div data-show="!vault">
+        <label for="accountEditLink">Link for the "Edit" button on the account page <span class="opt">(optional)</span></label>
+        <input id="accountEditLink" name="accountEditLink" type="url" placeholder="https://accounts.example.com">
+      </div>
+      <p data-show="vault" class="hint">The account page's "Edit" button will open Keycloak's account settings, where users set up multi-factor login.</p>
+    </section>
+
+    <section class="card" id="step-advanced">
+      <h2>4. Technical details</h2>
+      <fieldset>
+        <legend>Which oCIS version?</legend>
+        <label class="choice"><input type="radio" name="channel" value="stable">
+          <span><strong>Stable</strong> (recommended)<br>
+          <small>The newest tested release. Updates bring fixes, but stay on the same major version.</small></span></label>
+        <label class="choice" data-show="runtime=docker"><input type="radio" name="channel" value="latest">
+          <span><strong>Latest</strong> – for testing only<br>
+          <small>The daily development build of the main branch: the newest features, but it can break any day. Never use it for important data.</small></span></label>
+        <p class="hint" data-show="runtime=binary">Without Docker, only the stable version is available – the daily development build is only published for Docker.</p>
+      </fieldset>
+      <fieldset data-show="runtime=docker access!=proxy">
+        <legend>How should Traefik, the HTTPS proxy, be set up?</legend>
+        <label class="choice"><input type="radio" name="proxy" value="file">
+          <span><strong>Config file, no Docker socket</strong> (recommended)<br>
+          <small>Safer: the proxy that faces the internet gets no control over Docker. <a href="https://doc.traefik.io/traefik/reference/install-configuration/providers/others/file/" target="_blank" rel="noopener">How Traefik reads a config file</a></small></span></label>
+        <label class="choice"><input type="radio" name="proxy" value="docker">
+          <span><strong>Container labels with the Docker socket</strong><br>
+          <small>Same as the oCIS examples. The proxy can control Docker on this server. Read about the risk: <a href="https://docs.docker.com/engine/security/#docker-daemon-attack-surface" target="_blank" rel="noopener">Docker</a> · <a href="https://doc.traefik.io/traefik/reference/install-configuration/providers/docker/#docker-api-access" target="_blank" rel="noopener">Traefik</a></small></span></label>
+      </fieldset>
+      <fieldset data-show="access!=proxy">
+        <legend>Ports</legend>
+        <p class="hint">Keep the defaults unless another program already uses a port – the check below tells you.</p>
+        <div class="row ports">
+          <div data-show="access=local"><label for="httpPort">HTTP</label><input id="httpPort" name="httpPort" type="number" min="1" max="65535"></div>
+          <div><label for="httpsPort">HTTPS</label><input id="httpsPort" name="httpsPort" type="number" min="1" max="65535"></div>
+          <div data-show="office=collabora"><label for="collaboraPort">Collabora</label><input id="collaboraPort" name="collaboraPort" type="number" min="1" max="65535"></div>
+          <div data-show="office=onlyoffice"><label for="onlyofficePort">OnlyOffice</label><input id="onlyofficePort" name="onlyofficePort" type="number" min="1" max="65535"></div>
+          <div data-show="vault"><label for="keycloakPort">Keycloak</label><input id="keycloakPort" name="keycloakPort" type="number" min="1" max="65535"></div>
+        </div>
+        <p class="hint" data-show="access=internet">Let's Encrypt always uses port 80. With an HTTPS port other than 443, the address includes the port, e.g. <code>https://cloud.example.com:8443</code>.</p>
+      </fieldset>
+      <label for="dataDir">Where should your files be stored on this computer?</label>
+      <input id="dataDir" name="dataDir" aria-describedby="dataDirHint dataDirPath">
+      <p class="hint" id="dataDirHint">A normal folder on this computer, not inside Docker. oCIS keeps your files and its own settings there, and they stay when oCIS is updated or the containers are removed. For another drive, enter a full path, e.g. <code id="dataDirExample"></code>.</p>
+      <p class="hint" id="dataDirPath" aria-live="polite">Your files will be stored in: <code id="dataDirResolved"></code></p>
+      <div id="admin-password-field">
+        <label for="adminPassword">Password of the user 'admin' (optional)</label>
+        <input id="adminPassword" name="adminPassword" type="password" autocomplete="new-password" minlength="8" aria-describedby="adminPasswordHint">
+        <p class="hint" id="adminPasswordHint">At least 8 characters. Leave it empty and the installer generates a secure password and shows it at the end.</p>
+      </div>
+    </section>
+
+    <section class="card" id="step-check">
+      <h2>5. Check and install</h2>
+      <div id="errors" class="errors" role="alert" hidden></div>
+      <ul id="checks" class="checks" aria-live="polite"></ul>
+      <div class="actions">
+        <button type="button" id="btn-check" class="secondary">Check this computer</button>
+        <button type="submit" id="btn-install" disabled>Install</button>
+      </div>
+    </section>
+  </form>
+
+  <section class="card" id="progress" hidden>
+    <h2 id="progress-title">Installing…</h2>
+    <p class="hint">The first start downloads several GB and can take a few minutes. You can keep this page open.</p>
+    <pre id="log" aria-live="polite"></pre>
+    <div id="install-error" class="errors" role="alert" hidden></div>
+    <div class="actions"><button type="button" id="btn-back" class="secondary" hidden>Back to settings</button></div>
+  </section>
+
+  <section class="card" id="done" hidden>
+    <h2 tabindex="-1">Your cloud is ready</h2>
+    <dl>
+      <dt>Open</dt><dd><a id="res-url" target="_blank" rel="noopener"></a></dd>
+      <dt>User</dt><dd><code id="res-user"></code></dd>
+      <dt>Password</dt><dd id="res-password"></dd>
+    </dl>
+    <div id="res-selfsigned" class="notes" hidden>
+      <p>The first time, your browser shows a security warning (<em>"Your connection is not private"</em>). That is expected: choose <strong>Advanced</strong>, then <strong>Continue</strong>. The connection is still encrypted.</p>
+      <p id="res-office-cert" hidden>Do the same once for the office editor, or documents do not open: open <a id="res-office-url" target="_blank" rel="noopener"></a> and continue.</p>
+    </div>
+    <p id="res-keycloak" class="hint" hidden></p>
+    <div id="res-nginx" class="notes" hidden>
+      <h3>Next step: set up your web server</h3>
+      <p>oCIS runs, but your web server does not forward to it yet. The nginx configuration is in <code id="res-nginx-path"></code>. Follow the steps at the top of that file and reload nginx. Then run <code>ocis-installer apply</code> once more: it checks your web server and connects the office apps.</p>
+    </div>
+    <div id="res-nginx-changed" class="notes" hidden>
+      <h3>Copy the nginx configuration again</h3>
+      <p>The nginx configuration changed (for example a new office port). Copy it to nginx and reload, then run <code>ocis-installer apply</code> once more:</p>
+      <pre id="res-nginx-cmd"></pre>
+    </div>
+    <p id="res-nginx-ok" class="hint" hidden>Your web server forwards to oCIS. nginx configuration: <code id="res-nginx-ok-path"></code></p>
+    <ul id="res-notes" class="notes"></ul>
+    <p class="hint">To change settings later, run the installer again. Settings are stored in <code id="res-dir"></code>.</p>
+    <div class="actions"><button type="button" id="btn-finish">Finish and close the setup page</button></div>
+  </section>
+</main>
+</body>
+</html>

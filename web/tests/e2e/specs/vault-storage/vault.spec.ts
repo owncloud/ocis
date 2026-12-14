@@ -59,4 +59,32 @@ test.describe('Vault Mode', { tag: '@predefined-users' }, () => {
 
     await ui.userLogsOut({ stepUser: 'Alice' })
   })
+
+  test('Switching from Vault to Drive mode warns that the clipboard was cleared', async () => {
+    await ui.userSwitchesToVaultMode({ stepUser: 'Alice' })
+    await ui.userIsRedirectedToAuthenticatorPage({ stepUser: 'Alice' })
+    await ui.userAuthenticatesWithOTP({ stepUser: 'Alice', deviceName: 'test' })
+    await ui.userIsInVaultMode({ stepUser: 'Alice' })
+
+    await ui.userCreatesResources({
+      stepUser: 'Alice',
+      resources: [{ name: 'secret.txt', type: 'txtFile', content: 'some content' }]
+    })
+    await ui.userCopiesResourceWithKeyboard({ stepUser: 'Alice', resource: 'secret.txt' })
+
+    await ui.userSwitchesToDriveMode({ stepUser: 'Alice' })
+    await ui.userIsInDriveMode({ stepUser: 'Alice' })
+
+    await ui.userShouldSeeClipboardClearedWarning({ stepUser: 'Alice' })
+
+    // nothing is left to paste
+    await ui.userPastesWithKeyboard({ stepUser: 'Alice' })
+    await ui.userShouldNotSeeTheResources({
+      listType: 'files list',
+      stepUser: 'Alice',
+      resources: ['secret.txt']
+    })
+
+    await ui.userLogsOut({ stepUser: 'Alice' })
+  })
 })

@@ -67,7 +67,7 @@ func Server(cfg *config.Config) *cli.Command {
 				return err
 			}
 
-			appUrls, err := helpers.GetAppURLs(cfg, logger)
+			appUrls, err := helpers.GetAppURLsWithRetry(ctx, cfg, logger)
 			if err != nil {
 				return err
 			}

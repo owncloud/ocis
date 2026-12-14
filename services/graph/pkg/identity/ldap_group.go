@@ -46,7 +46,7 @@ func (i *LDAP) GetGroup(ctx context.Context, nameOrID string, queryParam url.Val
 		g.Members = make([]libregraph.User, 0, len(members))
 		if len(members) > 0 {
 			for _, ue := range members {
-				if u := i.createUserModelFromLDAP(ue); u != nil {
+				if u := i.createUserModelFromLDAP(ctx, ue); u != nil {
 					g.Members = append(g.Members, *u)
 				}
 			}
@@ -131,7 +131,7 @@ func (i *LDAP) GetGroups(ctx context.Context, oreq *godata.GoDataRequest) ([]*li
 			g.Members = make([]libregraph.User, 0, len(members))
 			if len(members) > 0 {
 				for _, ue := range members {
-					if u := i.createUserModelFromLDAP(ue); u != nil {
+					if u := i.createUserModelFromLDAP(ctx, ue); u != nil {
 						g.Members = append(g.Members, *u)
 					}
 				}
@@ -168,7 +168,7 @@ func (i *LDAP) GetGroupMembers(ctx context.Context, groupID string, req *godata.
 		return nil, err
 	}
 	for _, member := range memberEntries {
-		if u := i.createUserModelFromLDAP(member); u != nil {
+		if u := i.createUserModelFromLDAP(ctx, member); u != nil {
 			if slices.Contains(exp, "memberOf") {
 				userGroups, err := i.getGroupsForUser(member.DN)
 				if err != nil {
@@ -349,7 +349,7 @@ func (i *LDAP) AddMembersToGroup(ctx context.Context, groupID string, memberIDs 
 
 	var newMemberDN []string
 	for _, memberID := range memberIDs {
-		me, err := i.getLDAPUserByID(memberID)
+		me, err := i.getLDAPUserByID(ctx, memberID)
 		if err != nil {
 			return err
 		}
@@ -420,7 +420,7 @@ func (i *LDAP) RemoveMemberFromGroup(ctx context.Context, groupID string, member
 		return errorcode.New(errorcode.NotAllowed, "group is read-only")
 	}
 
-	me, err := i.getLDAPUserByID(memberID)
+	me, err := i.getLDAPUserByID(ctx, memberID)
 	if err != nil {
 		logger.Debug().Str("backend", "ldap").Str("memberID", memberID).Msg("Error looking up group member")
 		return err

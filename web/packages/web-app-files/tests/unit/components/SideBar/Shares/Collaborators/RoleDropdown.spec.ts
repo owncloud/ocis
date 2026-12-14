@@ -8,7 +8,8 @@ import { User } from '@ownclouders/web-client/graph/generated'
 const selectors = {
   recipientRoleBtn: '.files-recipient-role-select-btn',
   roleButton: '.files-recipient-role-drop-btn',
-  filesPermissionActionsList: '.files-permission-actions-list'
+  filesPermissionActionsList: '.files-permission-actions-list',
+  selectedRoleIcon: '.files-recipient-role-select-btn oc-icon-stub.oc-mr-s'
 }
 
 describe('RoleDropdown', () => {
@@ -33,6 +34,43 @@ describe('RoleDropdown', () => {
     })
     expect(wrapper.find(selectors.recipientRoleBtn).exists()).toBeTruthy()
     expect(wrapper.find(selectors.filesPermissionActionsList).exists()).toBeTruthy()
+  })
+  it('does not render a role icon for custom permissions, which have no icon', () => {
+    const { wrapper } = getWrapper({
+      mountType: shallowMount,
+      existingSharePermissions: ['read', 'update'],
+      showIcon: true
+    })
+    expect(wrapper.find(selectors.selectedRoleIcon).exists()).toBeFalsy()
+  })
+  it('renders the role icon if showIcon is given and the role has an icon', () => {
+    const { wrapper } = getWrapper({
+      mountType: shallowMount,
+      existingShareRole: mock<ShareRole>({ displayName: 'Can edit', icon: 'pencil' }),
+      showIcon: true
+    })
+    expect(wrapper.find(selectors.selectedRoleIcon).attributes('name')).toEqual('pencil')
+  })
+  it('shows the full role name as tooltip on the button', () => {
+    const { tooltip } = getWrapper({
+      mountType: shallowMount,
+      existingShareRole: mock<ShareRole>({
+        displayName: 'Can edit with trashbin, versions and show invitees'
+      })
+    })
+    expect(tooltip.mock.calls[0][1].value).toEqual(
+      'Can edit with trashbin, versions and show invitees'
+    )
+  })
+  it('shows the locked message as tooltip if the resource is locked', () => {
+    const { tooltip } = getWrapper({
+      mountType: shallowMount,
+      existingShareRole: mock<ShareRole>({ displayName: 'Can edit' }),
+      isLocked: true
+    })
+    expect(tooltip.mock.calls[0][1].value).toEqual(
+      'Resource is temporarily locked, unable to manage share'
+    )
   })
   it('does not render a button if only one role is available', () => {
     const { wrapper } = getWrapper({
@@ -71,6 +109,8 @@ function getWrapper({
   existingShareRole = null,
   existingSharePermissions = null,
   isExternal = false,
+  isLocked = false,
+  showIcon = false,
   availableInternalShareRoles = [
     mock<ShareRole>({ displayName: 'Can view', description: '' }),
     mock<ShareRole>({ displayName: 'Can edit', description: '' })
@@ -81,17 +121,24 @@ function getWrapper({
   existingShareRole?: ShareRole
   existingSharePermissions?: string[]
   isExternal?: boolean
+  isLocked?: boolean
+  showIcon?: boolean
   availableInternalShareRoles?: ShareRole[]
   availableExternalShareRoles?: ShareRole[]
 } = {}) {
+  const tooltip = vi.fn()
   return {
+    tooltip,
     wrapper: mountType(RoleDropdown, {
       props: {
         existingShareRole,
         existingSharePermissions: existingSharePermissions ?? [],
-        isExternal
+        isExternal,
+        isLocked,
+        showIcon
       },
       global: {
+        directives: { OcTooltip: tooltip },
         plugins: [
           ...defaultPlugins({
             piniaOptions: { userState: { user: { onPremisesSamAccountName: 'name' } as User } }

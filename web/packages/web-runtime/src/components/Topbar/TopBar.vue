@@ -222,7 +222,7 @@ export default {
       },
       set(mode) {
         if (mode.id === 'default-mode') {
-          clearClipboard()
+          clearClipboard({ keepVaultMarker: true })
         }
         if (mode?.route && mode.route !== window.location.pathname) {
           window.location.href = mode.route
@@ -295,7 +295,7 @@ export default {
   @media (min-width: $oc-breakpoint-small-default) {
     column-gap: 10px;
     grid-template-columns: max-content 9fr 1fr;
-    grid-template-rows: 1;
+    grid-template-rows: 52px;
     height: 52px;
     justify-content: center;
     padding: 0 1.1rem;

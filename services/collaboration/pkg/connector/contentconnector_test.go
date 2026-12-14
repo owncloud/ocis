@@ -37,6 +37,7 @@ var _ = Describe("ContentConnector", func() {
 		srv           *httptest.Server
 		srvReqHeader  http.Header
 		randomContent string
+		tooEarlyCalls int
 	)
 
 	BeforeEach(func() {
@@ -62,12 +63,21 @@ var _ = Describe("ContentConnector", func() {
 		}
 
 		randomContent = "This is the content of the test.txt file"
+		tooEarlyCalls = 0
 		srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			srvReqHeader = req.Header // save the request header to check later
 			switch req.URL.Path {
 			case "/download/failed.png":
 				w.WriteHeader(404)
 			case "/download/test.txt":
+				w.Write([]byte(randomContent))
+			case "/download/processing.txt":
+				// still in postprocessing for the first two requests
+				tooEarlyCalls++
+				if tooEarlyCalls <= 2 {
+					w.WriteHeader(http.StatusTooEarly)
+					return
+				}
 				w.Write([]byte(randomContent))
 			case "/upload/failed.png":
 				w.WriteHeader(404)
@@ -186,6 +196,27 @@ var _ = Describe("ContentConnector", func() {
 			Expect(srvReqHeader.Get("X-Access-Token")).To(Equal(wopiCtx.AccessToken))
 			Expect(srvReqHeader.Get("X-Reva-Transfer")).To(Equal("MyDownloadToken"))
 			Expect(err).To(Succeed())
+			Expect(sb.Body.String()).To(Equal(randomContent))
+		})
+
+		It("Download request retries while the file is still processing", func() {
+			sb := httptest.NewRecorder()
+			ctx := middleware.WopiContextToCtx(context.Background(), wopiCtx)
+
+			gatewayClient.On("InitiateFileDownload", mock.Anything, mock.Anything).Times(1).Return(&gateway.InitiateFileDownloadResponse{
+				Status: status.NewOK(ctx),
+				Protocols: []*gateway.FileDownloadProtocol{
+					{
+						Protocol:         "simple",
+						DownloadEndpoint: srv.URL + "/download/processing.txt",
+						Token:            "MyDownloadToken",
+					},
+				},
+			}, nil)
+
+			err := cc.GetFile(ctx, sb)
+			Expect(err).To(Succeed())
+			Expect(tooEarlyCalls).To(Equal(3))
 			Expect(sb.Body.String()).To(Equal(randomContent))
 		})
 

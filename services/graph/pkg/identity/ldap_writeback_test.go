@@ -321,7 +321,7 @@ func TestCreateUserSynthesizedModelEqualsReadBack(t *testing.T) {
 	// on the DN returns exactly the attributes that were written, so the read-back entry
 	// is ldap.NewEntry over the captured AddRequest.
 	readBackEntry := ldap.NewEntry(written.DN, attrsFromAddRequest(written))
-	readBackModel := b.createUserModelFromLDAP(readBackEntry)
+	readBackModel := b.createUserModelFromLDAP(context.Background(), readBackEntry)
 
 	assert.Equal(t, readBackModel, synthUser)
 }
@@ -357,7 +357,7 @@ func TestSynthesizedEntryPopulatesInstancesWithoutSearch(t *testing.T) {
 		"ocMemberOfInstance": {"instanceA"},
 	})
 
-	model := b.createUserModelFromLDAP(entry)
+	model := b.createUserModelFromLDAP(context.Background(), entry)
 	assert.NotNil(t, model)
 	assert.NotEmpty(t, model.Instances)
 	assert.Equal(t, "https://instanceA.example.org", model.Instances[0].GetUrl())

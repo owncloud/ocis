@@ -100,6 +100,39 @@ jobs:
           extensions: curl, xml, mbstring, zip, ldap, gd
           tools: composer
 
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.json', 'vendor-bin/behat/composer.json') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      # Install PHP test dependencies up front with retries. Downloads come from
+      # api.github.com and occasionally fail with transient curl/TLS errors
+      # (e.g. curl error 60) on the runner, which would otherwise fail the whole job.
+      - name: Install PHP test dependencies
+        run: |
+          for attempt in 1 2 3; do
+            if make vendor-bin/behat/vendor 2>&1 | tee /tmp/composer.log; then
+              exit 0
+            fi
+            if grep -qE "curl error (6|7|28|35|56|60) " /tmp/composer.log; then
+              echo "::warning title=composer infrastructure::composer install attempt $attempt failed with a network error"
+              if [ "$attempt" -eq 3 ]; then
+                touch /tmp/composer-infra-failure
+                echo "::error title=Infrastructure Failure::composer install failed after 3 attempts - transient network error. Re-run the job to recover."
+                exit 1
+              fi
+            else
+              exit 1
+            fi
+            sleep $((attempt * 15))
+          done
+
       - name: Download k3d
         run: |
           curl -L \
@@ -478,8 +511,8 @@ jobs:
             args: "--type playwright --total-parts 4 --xsuites search,app-provider,ocm,keycloak,mfa,oidc,vault-storage --run-part 2"
           - suite: part-3
             args: "--type playwright --total-parts 4 --xsuites search,app-provider,ocm,keycloak,mfa,oidc,vault-storage --run-part 3"
-          # - suite: part-4
-          #   args: "--type playwright --total-parts 4 --xsuites search,app-provider,ocm,keycloak,mfa,oidc,vault-storage --run-part 4"
+          - suite: part-4
+            args: "--type playwright --total-parts 4 --xsuites search,app-provider,ocm,keycloak,mfa,oidc,vault-storage --run-part 4"
           - suite: search
             args: "--type playwright --suites search"
             tika: true
@@ -563,7 +596,8 @@ jobs:
           ENABLE_OCM: ${{ matrix.suite == 'ocm' }}
           ENABLE_SHORT_IDP_TOKEN_EXPIRY: ${{ matrix.suite == 'oidc' || matrix.suite == 'oidc-iframe' }}
           ENABLE_OIDC_OFFLINE_ACCESS: ${{ matrix.suite == 'oidc' }}
-          ENABLE_ADDITIONAL_ROLES: ${{ matrix.suite == 'part-3' }}
+          ENABLE_ADDITIONAL_ROLES: ${{ matrix.suite == 'part-3' || matrix.suite == 'part-4' }}
+          ENABLE_EMAIL: ${{ matrix.suite == 'part-4' }}
         run: |
           cd tests/config/k8s
           make prepare-charts

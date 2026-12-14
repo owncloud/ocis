@@ -323,8 +323,7 @@ export async function userShouldSeeFooterText({
   const world = getWorld()
   const { page } = world.actorsEnvironment.getActor({ key: stepUser })
   const resourceObject = new objects.applicationFiles.Resource({ page })
-  const actualText = await resourceObject.getFileListFooterText()
-  expect(actualText).toBe(expectedText)
+  await expect.poll(() => resourceObject.getFileListFooterText()).toBe(expectedText)
 }
 
 export async function userShouldSeeNumberOfResources({
@@ -581,11 +580,13 @@ export async function userShouldNotSeeCropOptionInMarkdownEditor({
 export async function userDeletesResources({
   stepUser,
   actionType = fileAction.sideBarPanel,
-  resources
+  resources,
+  navigateBackToStartURl = true
 }: {
   stepUser: string
   actionType: typeof fileAction.batchAction | typeof fileAction.sideBarPanel
   resources: { name: string; from?: string }[]
+  navigateBackToStartURl?: boolean
 }): Promise<void> {
   const world = getWorld()
   const { page } = world.actorsEnvironment.getActor({ key: stepUser })
@@ -594,9 +595,25 @@ export async function userDeletesResources({
     await pageObject.delete({
       folder: resource.from === '' ? null : resource.from,
       resourcesWithInfo: [{ name: resource.name }],
-      via: actionType
+      via: actionType,
+      navigateBackToStartURl
     })
   }
+}
+
+export async function userUndoesDelete({
+  stepUser,
+  resource,
+  via = fileAction.toast
+}: {
+  stepUser: string
+  resource: string
+  via?: typeof fileAction.toast | typeof fileAction.keyboard
+}): Promise<void> {
+  const world = getWorld()
+  const { page } = world.actorsEnvironment.getActor({ key: stepUser })
+  const resourceObject = new objects.applicationFiles.Resource({ page })
+  await resourceObject.undoDelete({ resource, via })
 }
 
 export async function userShouldBeAbleToDeleteResourceFromTrashbin({

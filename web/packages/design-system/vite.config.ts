@@ -2,7 +2,7 @@ import { resolve } from 'path'
 import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import dts from 'vite-plugin-dts'
 import vue from '@vitejs/plugin-vue'
-import pkg from './package.json' assert { type: 'json' }
+import pkg from './package.json' with { type: 'json' }
 
 const projectRootDir = searchForWorkspaceRoot(process.cwd())
 
@@ -21,17 +21,17 @@ export default defineConfig({
   resolve: {
     alias: {
       // this is a hack to mock it for the tests... won't be a problem if you don't plan to use the ODS standalone
-      webfontloader: resolve(__dirname, './../../tests/unit/stubs/webfontloader.ts')
+      webfontloader: resolve(import.meta.dirname, './../../tests/unit/stubs/webfontloader.ts')
     }
   },
   build: {
     lib: {
       entry: {
-        'design-system': resolve(__dirname, 'src/index.ts'),
-        'design-system/components': resolve(__dirname, 'src/components/index.ts'),
-        'design-system/composables': resolve(__dirname, 'src/composables/index.ts'),
-        'design-system/helpers': resolve(__dirname, 'src/helpers/index.ts'),
-        'design-system/testing': resolve(__dirname, 'src/testing/index.ts')
+        'design-system': resolve(import.meta.dirname, 'src/index.ts'),
+        'design-system/components': resolve(import.meta.dirname, 'src/components/index.ts'),
+        'design-system/composables': resolve(import.meta.dirname, 'src/composables/index.ts'),
+        'design-system/helpers': resolve(import.meta.dirname, 'src/helpers/index.ts'),
+        'design-system/testing': resolve(import.meta.dirname, 'src/testing/index.ts')
       }
     },
     rollupOptions: {

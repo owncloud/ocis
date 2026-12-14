@@ -7,6 +7,7 @@ export const fileAction = {
   singleShareView: 'SINGLE_SHARE_VIEW',
   previewTopBar: 'PREVIEW_TOPBAR',
   keyboard: 'KEYBOARD',
+  toast: 'TOAST',
   dropDownMenu: 'DROP_DOWN_MENU',
   dragDrop: 'DRAG_DROP',
   dragDropBreadcrumb: 'DRAG_DROP_BREADCRUMB'

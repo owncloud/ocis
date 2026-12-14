@@ -21,7 +21,9 @@ import (
 )
 
 var scopeRegex = regexp.MustCompile(`scope:\s*([^" "\n\r]*)`)
-var vaultRegex = regexp.MustCompile(`vault:\s*(\S+)`)
+
+// vaultRegex only matches "vault:" as a term of its own, not inside a quoted value
+var vaultRegex = regexp.MustCompile(`(?:^|\s)vault:\s*(\S+)`)
 
 // errResourceNotFound is returned by statResource when Stat answers
 // CODE_NOT_FOUND: the resource was deleted or moved since it was listed. The

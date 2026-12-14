@@ -148,6 +148,8 @@ func (s Service) Search(ctx context.Context, in *searchsvc.SearchRequest, out *s
 			switch err.(type) {
 			case errtypes.BadRequest:
 				return merrors.BadRequest(s.id, "%s", err.Error())
+			case errtypes.PermissionDenied:
+				return merrors.Forbidden(s.id, "%s", err.Error())
 			default:
 				return merrors.InternalServerError(s.id, "%s", err.Error())
 			}
