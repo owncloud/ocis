@@ -1,0 +1,172 @@
+package extensions_test
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/Masterminds/semver"
+	"github.com/stretchr/testify/require"
+
+	"github.com/owncloud/ocis/v2/services/web/pkg/config"
+	"github.com/owncloud/ocis/v2/services/web/pkg/extensions"
+)
+
+func zipBytes(t *testing.T) []byte {
+	t.Helper()
+	buf := &bytes.Buffer{}
+	zw := zip.NewWriter(buf)
+	for _, e := range appEntries("foo/") {
+		w, err := zw.Create(e.name)
+		require.NoError(t, err)
+		_, _ = w.Write([]byte(e.content))
+	}
+	require.NoError(t, zw.Close())
+	return buf.Bytes()
+}
+
+type marketplaceServer struct {
+	*httptest.Server
+	zip []byte
+}
+
+func newMarketplaceServer(t *testing.T) *marketplaceServer {
+	t.Helper()
+	ms := &marketplaceServer{zip: zipBytes(t)}
+	mux := http.NewServeMux()
+	ms.Server = httptest.NewTLSServer(mux)
+	t.Cleanup(ms.Close)
+
+	mux.HandleFunc("/apps.json", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"apps": []map[string]any{
+				{
+					"id": "foo",
+					"versions": []map[string]any{
+						{"version": "2.0.0", "minOCIS": "99.0.0", "url": ms.URL + "/foo-2.0.0.zip"},
+						{"version": "1.0.0", "minOCIS": "5.0.0", "url": ms.URL + "/foo-1.0.0.zip"},
+						{"version": "0.9.0", "url": strings.Replace(ms.URL, "https://", "http://", 1) + "/foo-1.0.0.zip"},
+						{"version": "0.8.0", "url": ms.URL + "/redirect/4"},
+						{"version": "0.7.0", "url": ms.URL + "/redirect/3"},
+						{"version": "0.6.0", "url": ms.URL + "/huge.zip"},
+						{"version": "0.5.0", "url": ms.URL + "/missing.zip"},
+					},
+				},
+			},
+		})
+	})
+	mux.HandleFunc("/foo-1.0.0.zip", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(ms.zip)
+	})
+	mux.HandleFunc("/redirect/{n}", func(w http.ResponseWriter, r *http.Request) {
+		var n int
+		_, _ = fmt.Sscanf(r.PathValue("n"), "%d", &n)
+		if n <= 1 {
+			http.Redirect(w, r, "/foo-1.0.0.zip", http.StatusFound)
+			return
+		}
+		http.Redirect(w, r, fmt.Sprintf("/redirect/%d", n-1), http.StatusFound)
+	})
+	mux.HandleFunc("/huge.zip", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(bytes.Repeat([]byte("a"), 2048))
+	})
+	return ms
+}
+
+func newMarketplace(ms *marketplaceServer) *extensions.Marketplace {
+	m := extensions.NewMarketplace([]string{ms.URL + "/apps.json"}, ms.Client(), semver.MustParse("8.0.0"))
+	m.SetMaxArchiveBytes(1024)
+	return m
+}
+
+func TestMarketplace_Resolve(t *testing.T) {
+	ms := newMarketplaceServer(t)
+	m := newMarketplace(ms)
+
+	v, err := m.Resolve(context.Background(), "foo", "1.0.0")
+	require.NoError(t, err)
+	require.Equal(t, "1.0.0", v.Version)
+	require.Equal(t, ms.URL+"/foo-1.0.0.zip", v.URL)
+
+	_, err = m.Resolve(context.Background(), "bar", "1.0.0")
+	require.ErrorIs(t, err, extensions.ErrUnknownExtension)
+
+	_, err = m.Resolve(context.Background(), "foo", "3.0.0")
+	require.ErrorIs(t, err, extensions.ErrUnknownExtension)
+
+	_, err = m.Resolve(context.Background(), "foo", "2.0.0")
+	require.ErrorIs(t, err, extensions.ErrIncompatibleVersion)
+
+	// newest version when none is given
+	_, err = m.Resolve(context.Background(), "foo", "")
+	require.ErrorIs(t, err, extensions.ErrIncompatibleVersion)
+}
+
+func TestMarketplace_SkipsCompatibilityForUnknownVersion(t *testing.T) {
+	ms := newMarketplaceServer(t)
+	m := extensions.NewMarketplace([]string{ms.URL + "/apps.json"}, ms.Client(), &semver.Version{})
+	v, err := m.Resolve(context.Background(), "foo", "2.0.0")
+	require.NoError(t, err)
+	require.Equal(t, "2.0.0", v.Version)
+}
+
+func TestMarketplace_RejectsHTTPIndex(t *testing.T) {
+	ms := newMarketplaceServer(t)
+	m := extensions.NewMarketplace([]string{strings.Replace(ms.URL, "https://", "http://", 1) + "/apps.json"}, ms.Client(), semver.MustParse("8.0.0"))
+	_, err := m.Resolve(context.Background(), "foo", "1.0.0")
+	require.ErrorIs(t, err, extensions.ErrDownloadFailed)
+}
+
+func download(t *testing.T, ms *marketplaceServer, version string) error {
+	t.Helper()
+	m := newMarketplace(ms)
+	v, err := m.Resolve(context.Background(), "foo", version)
+	require.NoError(t, err)
+	zr, cleanup, err := m.Download(context.Background(), v)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	require.NotEmpty(t, zr.File)
+	return nil
+}
+
+func TestMarketplace_Download(t *testing.T) {
+	ms := newMarketplaceServer(t)
+	require.NoError(t, download(t, ms, "1.0.0"))
+	require.NoError(t, download(t, ms, "0.7.0"), "3 redirects are allowed")
+	require.ErrorIs(t, download(t, ms, "0.9.0"), extensions.ErrDownloadFailed, "http is refused")
+	require.ErrorIs(t, download(t, ms, "0.8.0"), extensions.ErrDownloadFailed, "4 redirects are refused")
+	require.ErrorIs(t, download(t, ms, "0.6.0"), extensions.ErrTooLarge)
+	require.ErrorIs(t, download(t, ms, "0.5.0"), extensions.ErrDownloadFailed, "404")
+}
+
+func TestRepositoriesFromConfig(t *testing.T) {
+	require.Equal(t, []string{extensions.DefaultMarketplaceURL}, extensions.RepositoriesFromConfig(nil))
+	require.Equal(t, []string{extensions.DefaultMarketplaceURL}, extensions.RepositoriesFromConfig(map[string]config.App{
+		"app-store": {Config: map[string]any{}},
+	}))
+	require.Equal(t, []string{"https://a/apps.json", "https://b/apps.json"}, extensions.RepositoriesFromConfig(map[string]config.App{
+		"app-store": {Config: map[string]any{
+			"repositories": []any{
+				map[string]any{"name": "a", "url": "https://a/apps.json"},
+				map[string]any{"name": "b", "url": "https://b/apps.json"},
+			},
+		}},
+	}))
+}
+
+func TestMarketplace_IgnoresPrereleaseOfOCISVersion(t *testing.T) {
+	ms := newMarketplaceServer(t)
+	// 2.0.0 requires oCIS 99.0.0, a release candidate of it must be accepted like the App Store does
+	m := extensions.NewMarketplace([]string{ms.URL + "/apps.json"}, ms.Client(), semver.MustParse("99.0.0-rc.1"))
+	v, err := m.Resolve(context.Background(), "foo", "2.0.0")
+	require.NoError(t, err)
+	require.Equal(t, "2.0.0", v.Version)
+}

@@ -142,6 +142,10 @@ func DefaultPolicies() []config.Policy {
 					Service:  "com.owncloud.web.web",
 				},
 				{
+					Endpoint: "/web/extensions",
+					Service:  "com.owncloud.web.web",
+				},
+				{
 					Endpoint:    "/konnect/",
 					Service:     "com.owncloud.web.idp",
 					Unprotected: true,

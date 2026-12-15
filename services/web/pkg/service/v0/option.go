@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	gateway "github.com/cs3org/go-cs3apis/cs3/gateway/v1beta1"
+	"github.com/go-chi/chi/v5"
 	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
 	"go.opentelemetry.io/otel/trace"
 
@@ -27,6 +28,13 @@ type Options struct {
 	CoreFS           fs.FS
 	AppFS            fs.FS
 	ThemeFS          *fsx.FallbackFS
+	AppRegistry      ExternalAppProvider
+	Extensions       RouteProvider
+}
+
+// RouteProvider registers routes on a router.
+type RouteProvider interface {
+	Routes(r chi.Router)
 }
 
 // newOptions initializes the available default options.
@@ -100,5 +108,19 @@ func AppsHTTPEndpoint(val string) Option {
 func CoreFS(val fs.FS) Option {
 	return func(o *Options) {
 		o.CoreFS = val
+	}
+}
+
+// AppRegistry provides a function to set the appRegistry option.
+func AppRegistry(val ExternalAppProvider) Option {
+	return func(o *Options) {
+		o.AppRegistry = val
+	}
+}
+
+// Extensions provides a function to set the extension management routes.
+func Extensions(val RouteProvider) Option {
+	return func(o *Options) {
+		o.Extensions = val
 	}
 }

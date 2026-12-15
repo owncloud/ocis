@@ -2,10 +2,12 @@ package svc
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +48,7 @@ func NewService(opts ...Option) (Service, error) {
 		coreFS:          options.CoreFS,
 		themeFS:         options.ThemeFS,
 		gatewaySelector: options.GatewaySelector,
+		appRegistry:     options.AppRegistry,
 	}
 
 	themeService, err := theme.NewService(
@@ -67,6 +70,15 @@ func NewService(opts ...Option) (Service, error) {
 			r.Post("/", themeService.LogoUpload)
 			r.Delete("/", themeService.LogoReset)
 		})
+		if options.Extensions != nil {
+			r.Route("/web/extensions", func(r chi.Router) {
+				r.Use(middleware.ExtractAccountUUID(
+					account.Logger(options.Logger),
+					account.JWTSecret(options.Config.TokenManager.JWTSecret),
+				))
+				options.Extensions.Routes(r)
+			})
+		}
 		r.Route("/themes", func(r chi.Router) {
 			r.Get("/{id}/theme.json", themeService.Get)
 			r.Mount("/", svc.Static(
@@ -75,7 +87,7 @@ func NewService(opts ...Option) (Service, error) {
 				options.Config.HTTP.CacheTTL,
 			))
 		})
-		r.Mount(options.AppsHTTPEndpoint, svc.Static(
+		r.Mount(options.AppsHTTPEndpoint, svc.Apps(
 			options.AppFS,
 			path.Join(svc.config.HTTP.Root, options.AppsHTTPEndpoint),
 			options.Config.HTTP.CacheTTL,
@@ -102,6 +114,12 @@ type Web struct {
 	coreFS          fs.FS
 	themeFS         *fsx.FallbackFS
 	gatewaySelector pool.Selectable[gateway.GatewayAPIClient]
+	appRegistry     ExternalAppProvider
+}
+
+// ExternalAppProvider provides the dynamically discovered external apps.
+type ExternalAppProvider interface {
+	ExternalApps() []config.ExternalApp
 }
 
 // ServeHTTP implements the Service interface.
@@ -110,22 +128,36 @@ func (p Web) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p Web) getPayload() (payload []byte, err error) {
-	// render dynamically using config
+	// render dynamically using config, work on a copy to not mutate the shared config
+	webConfig := p.config.Web.Config
 
 	// build theme url
 	if themeServer, err := url.Parse(p.config.Web.ThemeServer); err == nil {
-		p.config.Web.Config.Theme = themeServer.String() + p.config.Web.ThemePath
+		webConfig.Theme = themeServer.String() + p.config.Web.ThemePath
 	} else {
-		p.config.Web.Config.Theme = p.config.Web.ThemePath
+		webConfig.Theme = p.config.Web.ThemePath
 	}
 
 	// make apps render as empty array if it is empty
 	// TODO remove once https://github.com/golang/go/issues/27589 is fixed
-	if len(p.config.Web.Config.Apps) == 0 {
-		p.config.Web.Config.Apps = make([]string, 0)
+	if len(webConfig.Apps) == 0 {
+		webConfig.Apps = make([]string, 0)
 	}
 
-	return json.Marshal(p.config.Web.Config)
+	// expose the extension installation flags, local installation requires installation to be enabled
+	webConfig.Options.Extensions = &config.ExtensionsOptions{
+		InstallEnabled:      p.config.Extensions.InstallEnabled,
+		LocalInstallEnabled: p.config.Extensions.InstallEnabled && p.config.Extensions.LocalInstallEnabled,
+	}
+
+	// append the dynamically discovered apps to the statically configured ones
+	if p.appRegistry != nil {
+		externalApps := make([]config.ExternalApp, 0, len(webConfig.ExternalApps))
+		externalApps = append(externalApps, webConfig.ExternalApps...)
+		webConfig.ExternalApps = append(externalApps, p.appRegistry.ExternalApps()...)
+	}
+
+	return json.Marshal(webConfig)
 }
 
 // Config implements the Service interface.
@@ -137,6 +169,11 @@ func (p Web) Config(w http.ResponseWriter, _ *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
+	// the app list changes when extensions get installed, never cache it.
+	// keep a stricter header if a middleware already set one.
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(payload); err != nil {
 		p.logger.Error().Err(err).Msg("could not write config response")
@@ -177,4 +214,48 @@ func (p Web) Static(f fs.FS, root string, ttl int) http.HandlerFunc {
 
 		static.ServeHTTP(w, r)
 	}
+}
+
+// Apps serves the files of the external apps.
+// Installing an extension replaces its files without a restart, so browsers have to revalidate them.
+// Embedded apps have no modification time, they are cached for ttl seconds like the other static assets.
+func (p Web) Apps(f fs.FS, root string, ttl int) http.HandlerFunc {
+	prefix := strings.TrimSuffix(root, "/") + "/"
+	files := http.StripPrefix(prefix, assets.FileServer(f))
+
+	return func(w http.ResponseWriter, r *http.Request) {
+		// dotfiles hold internal state like the marker of installed extensions
+		if slices.ContainsFunc(strings.Split(r.URL.Path, "/"), func(s string) bool { return strings.HasPrefix(s, ".") }) {
+			http.NotFound(w, r)
+			return
+		}
+
+		w.Header().Set("Cache-Control", "max-age="+strconv.Itoa(ttl))
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), prefix)
+		if info, err := fs.Stat(f, name); err == nil && info.Mode().IsRegular() && !info.ModTime().IsZero() {
+			// the files may also be replaced by an older version, a cached copy is only valid for the exact same file
+			etag := fmt.Sprintf(`W/"%x-%x"`, info.Size(), info.ModTime().UnixNano())
+			lastModified := info.ModTime().UTC().Format(http.TimeFormat)
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("ETag", etag)
+			w.Header().Set("Last-Modified", lastModified)
+			if notModified(r, etag, lastModified) {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+		}
+
+		files.ServeHTTP(w, r)
+	}
+}
+
+// notModified reports if the cached copy of the client is the file with the given validators.
+func notModified(r *http.Request, etag, lastModified string) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	if match := r.Header.Get("If-None-Match"); match != "" {
+		return slices.ContainsFunc(strings.Split(match, ","), func(s string) bool { return strings.TrimSpace(s) == etag })
+	}
+	return r.Header.Get("If-Modified-Since") == lastModified
 }

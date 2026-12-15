@@ -158,6 +158,42 @@ the `apps.yaml` or the `config.json` file can also contain the following fields:
 *   `disabled` - optional\
     Defaults to `false`. If set to `true`, the application will not be loaded.
 
+### Installing Extensions
+
+Admins can install and uninstall web extensions directly from the built-in App Store. Changes are picked up by the WebUI after a browser refresh, a restart of Infinite Scale is not required.
+
+The feature is disabled by default and controlled by two environment variables:
+
+*   `WEB_EXTENSIONS_INSTALL_ENABLED`\
+    Shows the **Install** and **Uninstall** buttons in the App Store and enables the installation API. Extensions are downloaded from the marketplaces configured for the App Store, the default is `https://marketplace.owncloud.com/api/ocis/v1/apps.json`. Only HTTPS downloads are allowed.
+*   `WEB_EXTENSIONS_LOCAL_INSTALL_ENABLED`\
+    Additionally allows uploading local extension zip files. Only takes effect when `WEB_EXTENSIONS_INSTALL_ENABLED` is set to `true`.
+
+For a public demo instance, set `WEB_EXTENSIONS_INSTALL_ENABLED=true` and leave `WEB_EXTENSIONS_LOCAL_INSTALL_ENABLED` unset. Users can then install marketplace extensions but cannot upload their own code.
+
+Only users with the `Extensions.Manage` permission can install or uninstall extensions. By default, only the Admin role has this permission.
+
+IMPORTANT: An installed extension is JavaScript that runs in the session of every user. Only install extensions you trust.
+
+**Building a zip for upload**
+
+The zip must contain an application as described in [Application Structure](#application-structure), either at the top level of the archive or inside a single top-level folder:
+
+```shell
+zip -r my-ext.zip dist/
+```
+
+The extension is installed under its file name (`my-ext.zip` installs as `my-ext`). The name is lowercased and characters other than letters, numbers and dashes are replaced by dashes. If nothing usable is left, the name of the single top-level folder in the zip is used. Names of built-in or already installed apps cannot be used, rename the file in that case. Archives are limited to 50 MiB, 1000 entries and 200 MiB unpacked.
+
+**Notes**
+
+*   Installed extensions are stored in `WEB_ASSET_APPS_PATH`, next to the extensions provided by the administrator. The folder must be writable by Infinite Scale.
+*   When running multiple replicas of the web service, `WEB_ASSET_APPS_PATH` must be on a shared volume. Each replica picks up changes to the folder on the next request, or after at most 30 seconds on filesystems that cache directory attributes like NFS.
+*   Uploaded extensions are not matched against marketplace extensions. Uploading the zip of a marketplace extension, for example `draw-io-1.2.0.zip`, and then also installing it from the marketplace results in two copies of the same extension. Uninstall one of them in that case.
+*   Only extensions installed via the App Store can be uninstalled there. Extensions provided by the administrator are never touched.
+*   To recover from a broken extension, delete `WEB_ASSET_APPS_PATH/<id>` and refresh the browser.
+*   Extensions that need additional configuration, for example Content Security Policy entries, app registry entries or an application configuration, still need to be configured by the administrator.
+
 ### Using Custom Assets
 
 Besides the configuration and application registration, in the process of loading the application assets, the system uses a mechanism to load custom assets.
