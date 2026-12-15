@@ -67,6 +67,25 @@ func ChangeLogoPermission(c settingsmsg.Permission_Constraint) *settingsmsg.Sett
 	}
 }
 
+// ManageExtensionsPermission is the permission to install and uninstall web extensions
+func ManageExtensionsPermission(c settingsmsg.Permission_Constraint) *settingsmsg.Setting {
+	return &settingsmsg.Setting{
+		Id:          "7d585c2c-1349-4cec-990a-f515abf7001b",
+		Name:        "Extensions.Manage",
+		DisplayName: "Manage web extensions",
+		Description: "This permission permits to install and uninstall web extensions.",
+		Resource: &settingsmsg.Resource{
+			Type: settingsmsg.Resource_TYPE_SYSTEM,
+		},
+		Value: &settingsmsg.Setting_PermissionValue{
+			PermissionValue: &settingsmsg.Permission{
+				Operation:  settingsmsg.Permission_OPERATION_READWRITE,
+				Constraint: c,
+			},
+		},
+	}
+}
+
 // CreateExternalSharePermission is the permission to create shares to other instances (Multi-Instance only)
 func CreateExternalSharePermission(c settingsmsg.Permission_Constraint) *settingsmsg.Setting {
 	return &settingsmsg.Setting{

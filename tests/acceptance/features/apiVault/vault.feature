@@ -1660,7 +1660,7 @@ Feature: vault
       """
     Examples:
       | user-role   | permission-count |
-      | Admin       | 33               |
+      | Admin       | 34               |
       | Space Admin | 27               |
 
 
