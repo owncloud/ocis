@@ -22,14 +22,15 @@ import (
 	"context"
 
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 
 	registrypb "github.com/cs3org/go-cs3apis/cs3/app/registry/v1beta1"
+	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/reva/v2/pkg/app"
 	"github.com/owncloud/reva/v2/pkg/app/registry/registry"
 	"github.com/owncloud/reva/v2/pkg/errtypes"
 	"github.com/owncloud/reva/v2/pkg/rgrpc"
 	"github.com/owncloud/reva/v2/pkg/rgrpc/status"
-	"github.com/mitchellh/mapstructure"
 	"github.com/rs/zerolog"
 )
 
@@ -152,11 +153,22 @@ func (s *svc) ListSupportedMimeTypes(ctx context.Context, req *registrypb.ListSu
 		}, nil
 	}
 
-	// hide mimetypes for app providers
+	// hide mimetypes for app providers. The registry drivers return the providers
+	// they store, so hide them on copies instead of modifying the providers. Copy
+	// each provider only once, as it is usually listed for many mime types.
+	hidden := make(map[*registrypb.ProviderInfo]*registrypb.ProviderInfo)
 	for _, mime := range mimeTypes {
+		providers := make([]*registrypb.ProviderInfo, 0, len(mime.AppProviders))
 		for _, app := range mime.AppProviders {
-			app.MimeTypes = nil
+			p, ok := hidden[app]
+			if !ok {
+				p = proto.Clone(app).(*registrypb.ProviderInfo)
+				p.MimeTypes = nil
+				hidden[app] = p
+			}
+			providers = append(providers, p)
 		}
+		mime.AppProviders = providers
 	}
 
 	res := &registrypb.ListSupportedMimeTypesResponse{
