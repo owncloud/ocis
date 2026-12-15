@@ -222,6 +222,35 @@ Feature: Search
       | spaces           |
 
 
+  Scenario Outline: search inside a share of a nested folder
+    Given using <dav-path-version> DAV path
+    And user "Alice" has sent the following resource share invitation:
+      | resource        | folderMain/SubFolder1 |
+      | space           | project101            |
+      | sharee          | Brian                 |
+      | shareType       | user                  |
+      | permissionsRole | Viewer                |
+    And user "Brian" has a share "SubFolder1" synced
+    When user "Brian" searches for "*inside*" using the WebDAV API
+    Then the HTTP status code should be "207"
+    And the search result should contain "1" entries
+    And the search result of user "Brian" should contain these entries:
+      | SubFolder1/subFOLDER2/insideTheFolder.txt |
+    When user "Brian" searches for "*folder*" inside folder "/SubFolder1" in space "Shares" using the WebDAV API
+    Then the HTTP status code should be "207"
+    And the search result should contain "2" entries
+    And the search result of user "Brian" should contain only these entries:
+      | SubFolder1/subFOLDER2                     |
+      | SubFolder1/subFOLDER2/insideTheFolder.txt |
+    But the search result of user "Brian" should not contain these entries:
+      | /SubFolder1 |
+    Examples:
+      | dav-path-version |
+      | old              |
+      | new              |
+      | spaces           |
+
+
   Scenario Outline: search files inside the folder
     Given using <dav-path-version> DAV path
     And user "Alice" has uploaded file with content "hello world inside root" to "file1.txt"
