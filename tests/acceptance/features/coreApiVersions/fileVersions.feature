@@ -298,12 +298,12 @@ Feature: dav-versions
       | spaces           |
 
 
-  Scenario: upload the same file twice with the same mtime and no version after restoring
+  Scenario: upload the same file twice with the same mtime and the replaced version is kept after restoring
     Given user "Alice" has uploaded file "filesForUpload/textfile.txt" to "file.txt" with mtime "Thu, 08 Aug 2019 04:18:13 GMT"
     And user "Alice" has uploaded file "filesForUpload/textfile.txt" to "file.txt" with mtime "Thu, 08 Aug 2019 04:18:13 GMT"
     When user "Alice" restores version index "1" of file "/file.txt" using the WebDAV API
     Then the HTTP status code should be "204"
-    And the version folder of file "/file.txt" for user "Alice" should contain "0" element
+    And the version folder of file "/file.txt" for user "Alice" should contain "1" element
 
   @skipOnReva
   Scenario: sharer of a file can see the old version information when the sharee changes the content of the file

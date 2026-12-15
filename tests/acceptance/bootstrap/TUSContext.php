@@ -419,6 +419,9 @@ class TUSContext implements Context {
 		$client->setMetadata($metadata);
 		$client->setChecksumAlgorithm('sha1');
 		$client->setKey((string)rand())->file($sourceFile, $destination);
+		// tus-php sends base64(hash_file(...)), i.e. base64 of the hex text. The TUS spec
+		// requires the base64 of the raw digest, so set it explicitly.
+		$client->setChecksum(\hash_file('sha1', $sourceFile, true));
 		return $client;
 	}
 

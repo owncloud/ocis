@@ -40,6 +40,7 @@ import (
 	"github.com/owncloud/reva/v2/pkg/conversions"
 	"github.com/owncloud/reva/v2/pkg/rhttp"
 	"github.com/owncloud/reva/v2/pkg/storagespace"
+	"github.com/owncloud/reva/v2/pkg/upload"
 	"github.com/owncloud/reva/v2/pkg/utils"
 	"github.com/rs/zerolog"
 	tusd "github.com/tus/tusd/v2/pkg/handler"
@@ -221,6 +222,23 @@ func (s *svc) handleTusPost(ctx context.Context, w http.ResponseWriter, r *http.
 		opaqueMap[net.HeaderOCMtime] = &typespb.OpaqueEntry{
 			Decoder: "plain",
 			Value:   []byte(mtime),
+		}
+	}
+
+	// Forward Upload-Checksum from the POST into InitiateFileUpload so the storage
+	// layer stores it in the session and can verify it on FinishUpload. This covers
+	// the creation-with-upload extension (POST with inline body).
+	//
+	// Only forward it when the inline body is the whole file. Upload-Checksum is
+	// the checksum of the request body, so for a partial first chunk it is not the
+	// whole-file checksum that FinishUpload verifies, and storing it would fail
+	// the upload with 460 Checksum Mismatch once the remaining chunks arrive.
+	if r.Header.Get(net.HeaderContentType) == "application/offset+octet-stream" {
+		if cs, ok := upload.WholeFileChecksum(r.Header.Get(net.HeaderUploadChecksum), 0, r.ContentLength, uploadLength); ok {
+			opaqueMap[net.HeaderUploadChecksum] = &typespb.OpaqueEntry{
+				Decoder: "plain",
+				Value:   []byte(cs),
+			}
 		}
 	}
 

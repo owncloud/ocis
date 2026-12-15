@@ -23,6 +23,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -77,6 +78,10 @@ func (fs *Decomposedfs) ListRevisions(ctx context.Context, ref *provider.Referen
 	if items, err := filepath.Glob(np + node.RevisionIDDelimiter + "*"); err == nil {
 		for i := range items {
 			if fs.lu.MetadataBackend().IsMetaFile(items[i]) || strings.HasSuffix(items[i], ".mlock") {
+				continue
+			}
+			// kept with versioning disabled only while an upload is processing
+			if _, err := fs.lu.MetadataBackend().Get(ctx, items[i], prefixes.TransientRevisionAttr); err == nil {
 				continue
 			}
 
@@ -239,6 +244,11 @@ func (fs *Decomposedfs) RestoreRevision(ctx context.Context, ref *provider.Refer
 	if n.IsProcessing(ctx) {
 		return nil, errtypes.ResourceProcessing(ref.String())
 	}
+	// a version whose upload is still in postprocessing has no blob yet
+	if attrs, err := fs.lu.MetadataBackend().All(ctx, fs.lu.InternalPath(spaceID, revisionKey)); err == nil &&
+		node.OwnProcessingMark(attrs[prefixes.BlobIDAttr], attrs[prefixes.StatusPrefix]) != nil {
+		return nil, errtypes.ResourceProcessing(ref.String())
+	}
 
 	// write lock node before copying metadata
 	f, err := lockedfile.OpenFile(fs.lu.MetadataBackend().LockfilePath(n.InternalPath()), os.O_RDWR|os.O_CREATE, 0600)
@@ -262,7 +272,12 @@ func (fs *Decomposedfs) RestoreRevision(ctx context.Context, ref *provider.Refer
 	newRevisionPath := fs.lu.InternalPath(spaceID, kp[0]+node.RevisionIDDelimiter+mtime.UTC().Format(time.RFC3339Nano))
 
 	// touch new revision
-	if _, err := os.Create(newRevisionPath); err != nil {
+	// not over an existing revision, which may be the one being restored
+	if revFile, err := os.OpenFile(newRevisionPath, os.O_CREATE|os.O_EXCL, 0600); err == nil {
+		revFile.Close()
+	} else if !errors.Is(err, os.ErrExist) {
+		return nil, err
+	} else if newRevisionPath, err = fs.createRevisionAfter(n, mtime); err != nil {
 		return nil, err
 	}
 	defer func() {
@@ -288,6 +303,17 @@ func (fs *Decomposedfs) RestoreRevision(ctx context.Context, ref *provider.Refer
 		return nil, errtypes.InternalError("failed to copy blob xattrs to version node: " + err.Error())
 	}
 
+	// so a rollback of an upload over the restored version restores this one
+	revisionSeq, err := n.NextRevisionSeq(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := fs.lu.MetadataBackend().SetMultiple(ctx, newRevisionPath, map[string][]byte{
+		prefixes.RevisionSeqAttr: []byte(strconv.FormatInt(revisionSeq, 10)),
+	}, true); err != nil {
+		return nil, err
+	}
+
 	// remember mtime from node as new revision mtime
 	if err = os.Chtimes(newRevisionPath, mtime, mtime); err != nil {
 		return nil, errtypes.InternalError("failed to change mtime of version node")
@@ -309,7 +335,8 @@ func (fs *Decomposedfs) RestoreRevision(ctx context.Context, ref *provider.Refer
 	// always set the node mtime to the current time
 	err = fs.lu.MetadataBackend().SetMultiple(ctx, nodePath,
 		map[string][]byte{
-			prefixes.MTimeAttr: []byte(time.Now().UTC().Format(time.RFC3339Nano)),
+			prefixes.RevisionSeqAttr: []byte(strconv.FormatInt(revisionSeq, 10)),
+			prefixes.MTimeAttr:       []byte(time.Now().UTC().Format(time.RFC3339Nano)),
 		},
 		false)
 	if err != nil {
