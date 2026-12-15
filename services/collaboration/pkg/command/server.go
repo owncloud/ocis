@@ -72,7 +72,14 @@ func Server(cfg *config.Config) *cli.Command {
 				return err
 			}
 
-			if err := helpers.RegisterAppProvider(ctx, cfg, logger, gatewaySelector, appUrls); err != nil {
+			if cfg.CS3Api.AppRegistrationInterval > 0 {
+				// keep the app provider registered: the app registry is in-memory and
+				// loses the registration whenever it restarts
+				registrationCtx, stopRegistration := context.WithCancel(ctx)
+				defer stopRegistration()
+				go helpers.KeepAppProviderRegistered(registrationCtx, cfg, logger, gatewaySelector, appUrls)
+			} else if err := helpers.RegisterAppProvider(ctx, cfg, logger, gatewaySelector, appUrls); err != nil {
+				logger.Error().Err(err).Msg("Failed to register app provider")
 				return err
 			}
 
