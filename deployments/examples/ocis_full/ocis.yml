@@ -86,6 +86,9 @@ services:
       COMPANION_DOMAIN: ${COMPANION_DOMAIN:-companion.owncloud.test}
       # enable to allow using the banned passwords list
       OCIS_PASSWORD_POLICY_BANNED_PASSWORDS_LIST: banned-password-list.txt
+      # allow installing web extensions from the app store
+      WEB_EXTENSIONS_INSTALL_ENABLED: "${WEB_EXTENSIONS_INSTALL_ENABLED:-false}"
+      WEB_EXTENSIONS_LOCAL_INSTALL_ENABLED: "${WEB_EXTENSIONS_LOCAL_INSTALL_ENABLED:-false}"
     volumes:
       - ./config/ocis/app-registry.yaml:/etc/ocis/app-registry.yaml
       - ./config/ocis/csp.yaml:/etc/ocis/csp.yaml
