@@ -11,6 +11,7 @@ export const getAbilities = (
       { action: 'read-all', subject: 'Account' },
       { action: 'update-all', subject: 'Account' }
     ],
+    'Extensions.Manage.all': [{ action: 'update-all', subject: 'Extension' }],
     'Favorites.List.own': [{ action: 'read', subject: 'Favorite' }],
     'Favorites.Write.own': [
       { action: 'create', subject: 'Favorite' },

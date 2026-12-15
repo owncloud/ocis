@@ -8,12 +8,21 @@
 </template>
 
 <script lang="ts" setup>
-import { onMounted, ref } from 'vue'
-import { useAppsStore } from './piniaStores'
-import { AppLoadingSpinner } from '@ownclouders/web-pkg'
+import { onMounted, ref, unref } from 'vue'
+import { useAppsStore, useInstalledExtensionsStore } from './piniaStores'
+import { AppLoadingSpinner, useClientService } from '@ownclouders/web-pkg'
+import { useExtensionManagement } from './composables'
 const appsStore = useAppsStore()
+const installedExtensionsStore = useInstalledExtensionsStore()
+const clientService = useClientService()
+const { canManage } = useExtensionManagement()
 const areAppsLoading = ref(true)
-const appsLoadingPromise = appsStore.loadApps()
+const appsLoadingPromise = Promise.all([
+  appsStore.loadApps(),
+  unref(canManage)
+    ? installedExtensionsStore.load(clientService).catch((e) => console.error(e))
+    : Promise.resolve()
+])
 onMounted(async () => {
   try {
     await appsLoadingPromise
