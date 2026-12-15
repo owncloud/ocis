@@ -42,14 +42,22 @@ func GetServiceUserContext(serviceUserID string, gwc gateway.GatewayAPIClient, s
 	return GetServiceUserContextWithContext(context.Background(), gwc, serviceUserID, serviceUserSecret)
 }
 
-// GetServiceUserContextWithContext returns an authenticated context of the given service user
+// GetServiceUserContextWithContext returns an authenticated context of the given service user.
+// A token already present in the outgoing metadata of ctx, e.g. the one of a user, is replaced.
 func GetServiceUserContextWithContext(ctx context.Context, gwc gateway.GatewayAPIClient, serviceUserID string, serviceUserSecret string) (context.Context, error) {
 	token, err := GetServiceUserToken(ctx, gwc, serviceUserID, serviceUserSecret)
 	if err != nil {
 		return nil, err
 	}
 
-	return metadata.AppendToOutgoingContext(ctx, ctxpkg.TokenHeader, token), nil
+	// Appending the token is not enough: the first token in the metadata is the one that is used
+	md, ok := metadata.FromOutgoingContext(ctx)
+	if !ok {
+		md = metadata.MD{}
+	}
+	md.Set(ctxpkg.TokenHeader, token)
+	ctx = ctxpkg.ContextSetToken(ctx, token)
+	return metadata.NewOutgoingContext(ctx, md), nil
 }
 
 // GetServiceUserToken returns a reva authentication token for the given service user
