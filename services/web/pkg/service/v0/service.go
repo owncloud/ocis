@@ -20,6 +20,7 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	"github.com/owncloud/ocis/v2/ocis-pkg/middleware"
 	"github.com/owncloud/ocis/v2/ocis-pkg/x/io/fsx"
+	"github.com/owncloud/ocis/v2/services/web/pkg/apps"
 	"github.com/owncloud/ocis/v2/services/web/pkg/assets"
 	"github.com/owncloud/ocis/v2/services/web/pkg/config"
 	"github.com/owncloud/ocis/v2/services/web/pkg/theme"
@@ -224,14 +225,14 @@ func (p Web) Apps(f fs.FS, root string, ttl int) http.HandlerFunc {
 	files := http.StripPrefix(prefix, assets.FileServer(f))
 
 	return func(w http.ResponseWriter, r *http.Request) {
-		// dotfiles hold internal state like the marker of installed extensions
-		if slices.ContainsFunc(strings.Split(r.URL.Path, "/"), func(s string) bool { return strings.HasPrefix(s, ".") }) {
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), prefix)
+		// hide the staging folders of the installer and the marker of installed extensions
+		if strings.HasPrefix(name, ".") || slices.ContainsFunc(strings.Split(name, "/"), func(s string) bool { return strings.EqualFold(s, apps.MarkerFile) }) {
 			http.NotFound(w, r)
 			return
 		}
 
 		w.Header().Set("Cache-Control", "max-age="+strconv.Itoa(ttl))
-		name := strings.TrimPrefix(path.Clean(r.URL.Path), prefix)
 		if info, err := fs.Stat(f, name); err == nil && info.Mode().IsRegular() && !info.ModTime().IsZero() {
 			// the files may also be replaced by an older version, a cached copy is only valid for the exact same file
 			etag := fmt.Sprintf(`W/"%x-%x"`, info.Size(), info.ModTime().UnixNano())

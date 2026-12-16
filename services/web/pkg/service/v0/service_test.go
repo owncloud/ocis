@@ -146,6 +146,19 @@ func TestApps_HidesDotfiles(t *testing.T) {
 	}
 }
 
+func TestApps_ServesDotFoldersOfApps(t *testing.T) {
+	s := newServiceWithFS(t, fstest.MapFS{}, fstest.MapFS{
+		"draw-io/.vite/manifest.json":      &fstest.MapFile{Data: []byte(`{}`)},
+		"draw-io/.Installed.JSON":          &fstest.MapFile{Data: []byte(`{}`)},
+		".trash-foo-1/.vite/manifest.json": &fstest.MapFile{Data: []byte(`{}`)},
+	})
+
+	require.Equal(t, http.StatusOK, get(s, "/assets/apps/draw-io/.vite/manifest.json").Code)
+	// case-insensitive filesystems serve the marker under any casing
+	require.Equal(t, http.StatusNotFound, get(s, "/assets/apps/draw-io/.Installed.JSON").Code)
+	require.Equal(t, http.StatusNotFound, get(s, "/assets/apps/.trash-foo-1/.vite/manifest.json").Code)
+}
+
 func TestCore_ServesDeepLinksToHiddenFolders(t *testing.T) {
 	s := newServiceWithFS(t, fstest.MapFS{
 		"index.html": &fstest.MapFile{Data: []byte(`<html><head></head><body>web</body></html>`)},
