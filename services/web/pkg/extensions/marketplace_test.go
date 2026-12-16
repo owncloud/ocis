@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -263,6 +264,29 @@ func TestIsPublic(t *testing.T) {
 		"::ffff:140.82.121.4": true,
 		"224.0.0.1":           false,
 		"255.255.255.255":     false,
+		"0.1.2.3":             false,
+		"192.0.0.1":           false,
+		"198.18.0.1":          false,
+		"240.0.0.1":           false,
+		"::a00:1":             false,
+		"64:ff9b::a00:1":      false,
+		"64:ff9b:1::a00:1":    false,
+		"2002:a00:1::":        false,
+		"fec0::1":             false,
+		// NAT64 and 6to4 addresses are checked by the ipv4 address they embed
+		"64:ff9b::8c52:7904": true,
+		"2002:8c52:7904::":   true,
+		"::ffff:0:a00:5":     false,
+		"2001::1":            false,
+		// zones must not hide the address from the prefix checks
+		"64:ff9b::a00:1%x":     false,
+		"2002:a00:1::%x":       false,
+		"::ffff:0:a00:1%x":     false,
+		"fec0::1%x":            false,
+		"2001::1%x":            false,
+		"::a00:1%x":            false,
+		"64:ff9b:1::a00:1%x":   false,
+		"64:ff9b::8c52:7904%x": true,
 	} {
 		require.Equal(t, want, extensions.IsPublic(netip.MustParseAddr(addr)), addr)
 	}
@@ -340,5 +364,76 @@ func TestMarketplace_InvalidArchiveIsADownloadFailure(t *testing.T) {
 	})
 
 	_, _, err := newMarketplace(ms).Download(context.Background(), extensions.MarketplaceVersionFromIndex(ms.URL+"/apps.json", ms.URL+"/not-a-zip"), "")
+	require.ErrorIs(t, err, extensions.ErrDownloadFailed)
+}
+
+func TestMarketplace_RefusesIndexRedirectsToOtherInternalHosts(t *testing.T) {
+	ms := newMarketplaceServer(t)
+	internal := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"apps":[{"id":"foo","versions":[{"version":"1.0.0","url":"https://example.invalid/foo.zip"}]}]}`))
+	}))
+	t.Cleanup(internal.Close)
+	ms.Config.Handler.(*http.ServeMux).HandleFunc("/to-internal.json", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, internal.URL+"/apps.json", http.StatusFound)
+	})
+
+	m := extensions.NewMarketplace([]string{ms.URL + "/to-internal.json"}, ms.Client(), semver.MustParse("8.0.0"))
+	_, err := m.Resolve(context.Background(), "foo", "")
+	require.ErrorIs(t, err, extensions.ErrDownloadFailed)
+}
+
+func TestMarketplace_UsesHTTP1(t *testing.T) {
+	// http/2 shares connections between requests, a download could reuse one that was not checked
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, r.ProtoMajor)
+	}))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+
+	client := srv.Client()
+	transport := client.Transport.(*http.Transport).Clone()
+	transport.ForceAttemptHTTP2 = true
+	client.Transport = transport
+	m := extensions.NewMarketplace(nil, client, nil)
+
+	resp, err := m.Client().Get(srv.URL)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Equal(t, "1", string(body))
+}
+
+func TestHostPort(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://Market.Example":      "market.example:443",
+		"https://market.example:8443": "market.example:8443",
+		"http://proxy":                "proxy:80",
+		"socks5://proxy":              "proxy:1080",
+		"socks5h://proxy":             "proxy:1080",
+	} {
+		u, err := url.Parse(raw)
+		require.NoError(t, err)
+		require.Equal(t, want, extensions.HostPort(u), raw)
+	}
+}
+
+func TestMarketplace_ChecksAddressesWithCustomTLSDialers(t *testing.T) {
+	ms := newMarketplaceServer(t)
+	internal := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(ms.zip)
+	}))
+	t.Cleanup(internal.Close)
+
+	client := ms.Client()
+	transport := client.Transport.(*http.Transport).Clone()
+	transport.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return tls.Dial(network, addr, transport.TLSClientConfig)
+	}
+	client.Transport = transport
+	m := extensions.NewMarketplace([]string{ms.URL + "/apps.json"}, client, semver.MustParse("8.0.0"))
+
+	_, _, err := m.Download(context.Background(), extensions.MarketplaceVersionFromIndex(ms.URL+"/apps.json", internal.URL+"/foo.zip"), "")
 	require.ErrorIs(t, err, extensions.ErrDownloadFailed)
 }

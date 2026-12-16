@@ -595,3 +595,36 @@ func TestReadArchive_StagesInAppsFolder(t *testing.T) {
 	require.Empty(t, dirEntries(t, dir))
 	cleanup()
 }
+
+type failingWriteFile struct{ f *os.File }
+
+func (w failingWriteFile) Write([]byte) (int, error) { return 0, syscall.ENOSPC }
+func (w failingWriteFile) Close() error              { return w.f.Close() }
+
+func TestInstall_WriteErrorsAreNotInvalidArchives(t *testing.T) {
+	defer extensions.SetCreateFile(func(name string) (io.WriteCloser, error) {
+		f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err != nil {
+			return nil, err
+		}
+		return failingWriteFile{f}, nil
+	})()
+
+	inst, dir := newInstaller(t)
+	_, err := inst.Install(buildZip(t, appEntries("")...), "foo", "", marker())
+	require.ErrorIs(t, err, syscall.ENOSPC)
+	require.NotErrorIs(t, err, extensions.ErrInvalidArchive)
+	require.NoDirExists(t, filepath.Join(dir, "foo"))
+}
+
+func TestInstall_BackslashFolderEntries(t *testing.T) {
+	inst, dir := newInstaller(t)
+	_, err := inst.Install(buildZip(t,
+		zipEntry{name: `foo\`},
+		zipEntry{name: `foo\manifest.json`, content: `{"entrypoint":"js/app.js"}`},
+		zipEntry{name: `foo\js\`},
+		zipEntry{name: `foo\js\app.js`, content: "export default {}"},
+	), "", "", marker())
+	require.NoError(t, err)
+	require.FileExists(t, filepath.Join(dir, "foo", "js", "app.js"))
+}

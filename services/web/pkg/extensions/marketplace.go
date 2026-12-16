@@ -95,7 +95,8 @@ func (m *Marketplace) Resolve(ctx context.Context, id, version string) (Marketpl
 	var fetchErr error
 	incompatible := false
 	for _, repoURL := range m.repoURLs {
-		index, err := m.fetchIndex(ctx, repoURL)
+		// the index host itself may be internal, redirects to other internal hosts are refused
+		index, err := m.fetchIndex(context.WithValue(ctx, dialPolicyKey{}, newDialPolicy(repoURL)), repoURL)
 		if err != nil {
 			fetchErr = err
 			continue
@@ -244,20 +245,56 @@ func (p *dialPolicy) allows(addr string) bool {
 func hostPort(u *url.URL) string {
 	port := u.Port()
 	if port == "" {
-		port = map[string]string{"http": "80", "https": "443", "socks5": "1080"}[u.Scheme]
+		port = map[string]string{"http": "80", "https": "443", "socks5": "1080", "socks5h": "1080"}[u.Scheme]
 	}
 	return strings.ToLower(net.JoinHostPort(u.Hostname(), port))
 }
 
-var (
-	errInternalAddress = errors.New("refusing to connect to an internal address")
+var errInternalAddress = errors.New("refusing to connect to an internal address")
+
+// internalRanges are not covered by netip.
+var internalRanges = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
 	// carrier-grade NAT, used e.g. for the metadata service of some cloud providers
-	sharedAddressSpace = netip.MustParsePrefix("100.64.0.0/10")
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	// ipv4-compatible, ipv4-translated (SIIT), local-use NAT64 and Teredo addresses can reach internal ipv4 hosts
+	netip.MustParsePrefix("::/96"),
+	netip.MustParsePrefix("::ffff:0:0:0/96"),
+	netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("2001::/32"),
+	// deprecated site-local addresses
+	netip.MustParsePrefix("fec0::/10"),
+}
+
+var (
+	// on ipv6-only networks with DNS64, every ipv4-only host resolves to a NAT64 address
+	nat64     = netip.MustParsePrefix("64:ff9b::/96")
+	sixToFour = netip.MustParsePrefix("2002::/16")
 )
 
 func isPublic(a netip.Addr) bool {
-	a = a.Unmap()
-	return a.IsGlobalUnicast() && !a.IsPrivate() && !sharedAddressSpace.Contains(a)
+	// prefixes never contain zoned addresses, the zone doesn't change the destination
+	a = a.WithZone("").Unmap()
+	// NAT64 and 6to4 addresses are as public as the ipv4 address they embed
+	b := a.As16()
+	switch {
+	case nat64.Contains(a):
+		return isPublic(netip.AddrFrom4([4]byte(b[12:16])))
+	case sixToFour.Contains(a):
+		return isPublic(netip.AddrFrom4([4]byte(b[2:6])))
+	}
+	if !a.IsGlobalUnicast() || a.IsPrivate() {
+		return false
+	}
+	for _, p := range internalRanges {
+		if p.Contains(a) {
+			return false
+		}
+	}
+	return true
 }
 
 // restrictedTransport keeps the download urls of an index from reaching internal hosts.
@@ -271,6 +308,17 @@ func restrictedTransport(rt http.RoundTripper) *http.Transport {
 	t = t.Clone()
 	// reused connections are not checked again, a connection to an index host must not serve a download from another index
 	t.DisableKeepAlives = true
+	// custom tls dialers would bypass the address check of DialContext
+	t.DialTLSContext = nil
+	t.DialTLS = nil //nolint:staticcheck // deprecated, but still used by the transport
+	t.Dial = nil    //nolint:staticcheck // deprecated, but still used by the transport
+	// http/2 shares connections between concurrent requests even without keep-alives
+	t.Protocols = new(http.Protocols)
+	t.Protocols.SetHTTP1(true)
+	if t.TLSClientConfig != nil {
+		t.TLSClientConfig = t.TLSClientConfig.Clone()
+		t.TLSClientConfig.NextProtos = nil
+	}
 
 	proxy := t.Proxy
 	t.Proxy = func(req *http.Request) (*url.URL, error) {
@@ -321,7 +369,7 @@ func ReadArchive(r io.Reader, dir string, limit int64) (*zip.Reader, func(), err
 		_ = os.Remove(f.Name())
 	}
 
-	n, err := io.Copy(f, io.LimitReader(sourceReader{r}, limit+1))
+	n, err := io.Copy(f, io.LimitReader(sourceReader{r, ErrReadFailed}, limit+1))
 	if err != nil {
 		cleanup()
 		var maxBytesErr *http.MaxBytesError
@@ -345,13 +393,16 @@ func ReadArchive(r io.Reader, dir string, limit int64) (*zip.Reader, func(), err
 	return zr, cleanup, nil
 }
 
-// sourceReader marks errors of the archive source, io.Copy returns the write errors of the temporary file as well.
-type sourceReader struct{ r io.Reader }
+// sourceReader marks errors of the archive source with tag, io.Copy returns the write errors of the destination as well.
+type sourceReader struct {
+	r   io.Reader
+	tag error
+}
 
 func (s sourceReader) Read(p []byte) (int, error) {
 	n, err := s.r.Read(p)
 	if err != nil && !errors.Is(err, io.EOF) {
-		err = errors.Join(ErrReadFailed, err)
+		err = errors.Join(s.tag, err)
 	}
 	return n, err
 }

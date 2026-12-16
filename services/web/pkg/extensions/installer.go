@@ -275,6 +275,11 @@ func entryName(f *zip.File) string {
 	return strings.ReplaceAll(f.Name, `\`, "/")
 }
 
+// isDir reports if the entry is a folder, Mode only detects folders written with forward slashes.
+func isDir(f *zip.File) bool {
+	return f.Mode().IsDir() || strings.HasSuffix(entryName(f), "/")
+}
+
 // analyze validates all entry names and finds the folder that holds the manifest.
 func (i *Installer) analyze(zr *zip.Reader) (files []*zip.File, prefix string, folderID string, err error) {
 	topLevel := map[string]struct{}{}
@@ -295,7 +300,7 @@ func (i *Installer) analyze(zr *zip.Reader) (files []*zip.File, prefix string, f
 		}
 
 		mode := f.Mode()
-		if !mode.IsDir() && !mode.IsRegular() {
+		if !isDir(f) && !mode.IsRegular() {
 			return nil, "", "", ErrInvalidArchive
 		}
 
@@ -343,7 +348,7 @@ func (i *Installer) extract(files []*zip.File, prefix, dst string) error {
 		}
 
 		target := filepath.Join(dst, filepath.FromSlash(rel))
-		if f.Mode().IsDir() {
+		if isDir(f) {
 			if err := os.MkdirAll(target, 0o755); err != nil {
 				return archiveError(err)
 			}
@@ -390,10 +395,11 @@ func extractFile(f *zip.File, target string, remaining int64) (int64, error) {
 	}
 
 	// do not trust the declared size, limit what is actually written
-	n, err := io.Copy(out, io.LimitReader(rc, remaining+1))
+	// corrupt entries are invalid archives, write errors like a full apps folder are problems of the server
+	n, err := io.Copy(out, io.LimitReader(sourceReader{rc, ErrInvalidArchive}, remaining+1))
 	if err != nil {
 		_ = out.Close()
-		return n, errors.Join(ErrInvalidArchive, err)
+		return n, err
 	}
 	if n > remaining {
 		_ = out.Close()

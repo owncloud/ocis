@@ -2,6 +2,7 @@ package extensions
 
 import (
 	"io"
+	"net/http"
 	"os"
 )
 
@@ -40,3 +41,9 @@ func (i *Installer) Locks() int {
 	defer i.mu.Unlock()
 	return len(i.locks)
 }
+
+// HostPort exports hostPort for tests.
+var HostPort = hostPort
+
+// Client returns the http client of the marketplace.
+func (m *Marketplace) Client() *http.Client { return m.client }
