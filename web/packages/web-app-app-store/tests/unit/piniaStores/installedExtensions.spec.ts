@@ -18,8 +18,7 @@ describe('useInstalledExtensionsStore', () => {
     const store = useInstalledExtensionsStore()
     await store.load(clientService)
     expect(clientService.httpAuthenticated.get).toHaveBeenCalledWith('/web/extensions')
-    expect(store.isInstalled('vim-nav')).toBe(true)
-    expect(store.isInstalled('other')).toBe(false)
+    expect(store.extensions.map((e) => e.id)).toEqual(['vim-nav'])
   })
 
   it('adds and removes extensions', () => {
@@ -28,6 +27,6 @@ describe('useInstalledExtensionsStore', () => {
     store.upsert(marker('a'))
     expect(store.extensions).toHaveLength(1)
     store.remove('a')
-    expect(store.isInstalled('a')).toBe(false)
+    expect(store.extensions).toEqual([])
   })
 })

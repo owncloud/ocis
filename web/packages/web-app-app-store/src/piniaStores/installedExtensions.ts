@@ -16,8 +16,6 @@ export const useInstalledExtensionsStore = defineStore(`${APPID}-installed-exten
     extensions.value = data?.extensions || []
   }
 
-  const isInstalled = (id: string) => unref(extensions).some((e) => e.id === id)
-
   const upsert = (marker: ExtensionMarker) => {
     extensions.value = [...unref(extensions).filter((e) => e.id !== marker.id), marker]
   }
@@ -29,7 +27,6 @@ export const useInstalledExtensionsStore = defineStore(`${APPID}-installed-exten
   return {
     extensions,
     load,
-    isInstalled,
     upsert,
     remove
   }

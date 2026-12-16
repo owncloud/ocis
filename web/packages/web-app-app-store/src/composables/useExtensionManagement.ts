@@ -32,7 +32,6 @@ export const useExtensionManagement = () => {
   const findInstalled = (appId: string) =>
     unref(extensions).find((e) => e.marketplaceId === appId || e.id === appId)
   const isInstalled = (appId: string) => !!findInstalled(appId)
-  const isReserved = (appId: string) => (configStore.apps || []).includes(toExtensionId(appId))
   // apps that are part of the build or provided by the administrator
   const isConfigured = (appId: string) =>
     (configStore.externalApps || []).some((app) => app.id === toExtensionId(appId))
@@ -92,7 +91,6 @@ export const useExtensionManagement = () => {
     ocisVersion,
     findInstalled,
     isInstalled,
-    isReserved,
     isConfigured,
     getErrorCode,
     isKnownError,
