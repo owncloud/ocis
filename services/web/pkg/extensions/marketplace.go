@@ -14,12 +14,14 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/Masterminds/semver"
+	"golang.org/x/net/idna"
 
 	"github.com/owncloud/ocis/v2/services/web/pkg/config"
 )
@@ -149,7 +151,7 @@ func (m *Marketplace) compatible(minOCIS string) bool {
 func (m *Marketplace) get(ctx context.Context, rawURL string) (*http.Response, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Scheme != "https" {
-		return nil, errors.Join(ErrDownloadFailed, fmt.Errorf("refusing non-https url %q", rawURL))
+		return nil, errors.Join(ErrDownloadFailed, fmt.Errorf("refusing non-https url %q", redact(rawURL)))
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
@@ -157,6 +159,14 @@ func (m *Marketplace) get(ctx context.Context, rawURL string) (*http.Response, e
 	}
 	resp, err := m.client.Do(req)
 	if err != nil {
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			urlErr.URL = redact(urlErr.URL)
+			// a location header that can't be parsed is quoted in the error
+			if msg := urlErr.Err.Error(); urlQuery.MatchString(msg) || urlUserinfo.MatchString(msg) {
+				urlErr.Err = errors.New(urlUserinfo.ReplaceAllString(urlQuery.ReplaceAllString(msg, ""), "//"))
+			}
+		}
 		return nil, errors.Join(ErrDownloadFailed, err)
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -206,7 +216,7 @@ func (m *Marketplace) Download(ctx context.Context, v MarketplaceVersion, dir st
 	// the archive is executed in the browser of every user, it must be the one listed in the index
 	if v.SHA256 != "" && !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), v.SHA256) {
 		cleanup()
-		return nil, nil, errors.Join(ErrDownloadFailed, fmt.Errorf("checksum mismatch for %q", v.URL))
+		return nil, nil, errors.Join(ErrDownloadFailed, fmt.Errorf("checksum mismatch for %q", redact(v.URL)))
 	}
 	return zr, cleanup, nil
 }
@@ -242,12 +252,35 @@ func (p *dialPolicy) allows(addr string) bool {
 	return ok
 }
 
+// urlQuery and urlUserinfo match the query and the credentials of a url quoted in an error message.
+var (
+	urlQuery    = regexp.MustCompile(`\?[^\s"]*`)
+	urlUserinfo = regexp.MustCompile(`//[^/\s"@]*@`)
+)
+
+// redact removes credentials and the query from a url before it is logged, signed download urls carry tokens there.
+func redact(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "<invalid url>"
+	}
+	u.User = nil
+	u.RawQuery = ""
+	u.Fragment = ""
+	return u.String()
+}
+
 func hostPort(u *url.URL) string {
 	port := u.Port()
 	if port == "" {
 		port = map[string]string{"http": "80", "https": "443", "socks5": "1080", "socks5h": "1080"}[u.Scheme]
 	}
-	return strings.ToLower(net.JoinHostPort(u.Hostname(), port))
+	host := u.Hostname()
+	// the transport dials the ascii form of international names
+	if ascii, err := idna.Lookup.ToASCII(host); err == nil {
+		host = ascii
+	}
+	return strings.ToLower(net.JoinHostPort(host, port))
 }
 
 var errInternalAddress = errors.New("refusing to connect to an internal address")

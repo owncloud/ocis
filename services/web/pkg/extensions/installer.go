@@ -188,10 +188,6 @@ var genericFolders = map[string]bool{"dist": true, "build": true, "out": true}
 // Install unpacks the archive into the apps folder and returns the id of the installed extension.
 // An empty id falls back to the single top-level folder of the archive, then to fallbackID.
 func (i *Installer) Install(zr *zip.Reader, id, fallbackID string, m Marker) (string, error) {
-	if len(zr.File) > i.maxEntries {
-		return "", ErrTooLarge
-	}
-
 	files, prefix, folderID, err := i.analyze(zr)
 	if err != nil {
 		return "", err
@@ -317,6 +313,11 @@ func (i *Installer) analyze(zr *zip.Reader) (files []*zip.File, prefix string, f
 		files = append(files, f)
 	}
 
+	// macOS metadata is not part of the extension, it doesn't count against the limit
+	if len(files) > i.maxEntries {
+		return nil, "", "", ErrTooLarge
+	}
+
 	if hasRootManifest {
 		return files, "", "", nil
 	}
@@ -338,12 +339,17 @@ func (i *Installer) extract(files []*zip.File, prefix, dst string) error {
 	remaining := i.maxUnpackedBytes
 
 	for _, f := range files {
-		rel := strings.TrimPrefix(path.Clean(entryName(f)), prefix)
-		if rel == "" || rel == "." || rel == strings.TrimSuffix(prefix, "/") {
+		clean := path.Clean(entryName(f))
+		// the entry of the top-level folder itself, files with the same name are extracted
+		if prefix != "" && clean == strings.TrimSuffix(prefix, "/") {
 			continue
 		}
-		// the marker is always written by the server
-		if rel == apps.MarkerFile {
+		rel := strings.TrimPrefix(clean, prefix)
+		if rel == "" || rel == "." {
+			continue
+		}
+		// the marker is always written by the server, entries in a folder of the same name would block it
+		if top, _, _ := strings.Cut(rel, "/"); strings.EqualFold(top, apps.MarkerFile) {
 			continue
 		}
 

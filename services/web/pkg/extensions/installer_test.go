@@ -628,3 +628,32 @@ func TestInstall_BackslashFolderEntries(t *testing.T) {
 	require.NoError(t, err)
 	require.FileExists(t, filepath.Join(dir, "foo", "js", "app.js"))
 }
+
+func TestInstall_KeepsFilesNamedLikeTheTopLevelFolder(t *testing.T) {
+	inst, dir := newInstaller(t)
+	_, err := inst.Install(buildZip(t, append(appEntries("foo/"), zipEntry{name: "foo/foo", content: "x"})...), "", "", marker())
+	require.NoError(t, err)
+	require.FileExists(t, filepath.Join(dir, "foo", "foo"))
+}
+
+func TestInstall_EntryLimitIgnoresMacOSMetadata(t *testing.T) {
+	inst, _ := newInstaller(t)
+	inst.SetMaxEntries(2)
+	_, err := inst.Install(buildZip(t, append(appEntries("foo/"),
+		zipEntry{name: "__MACOSX/foo/._manifest.json", content: "x"},
+		zipEntry{name: "foo/.DS_Store", content: "x"},
+	)...), "", "", marker())
+	require.NoError(t, err)
+
+	inst, _ = newInstaller(t)
+	inst.SetMaxEntries(1)
+	_, err = inst.Install(buildZip(t, appEntries("foo/")...), "", "", marker())
+	require.ErrorIs(t, err, extensions.ErrTooLarge)
+}
+
+func TestInstall_IgnoresFoldersNamedLikeTheMarker(t *testing.T) {
+	inst, dir := newInstaller(t)
+	_, err := inst.Install(buildZip(t, append(appEntries("foo/"), zipEntry{name: "foo/.installed.json/x", content: "x"})...), "", "", marker())
+	require.NoError(t, err)
+	require.Equal(t, "foo", readMarker(t, dir, "foo").ID)
+}

@@ -412,6 +412,8 @@ func TestHostPort(t *testing.T) {
 		"http://proxy":                "proxy:80",
 		"socks5://proxy":              "proxy:1080",
 		"socks5h://proxy":             "proxy:1080",
+		// the transport dials the ascii form of international names
+		"https://märkte.intern": "xn--mrkte-gra.intern:443",
 	} {
 		u, err := url.Parse(raw)
 		require.NoError(t, err)
@@ -436,4 +438,28 @@ func TestMarketplace_ChecksAddressesWithCustomTLSDialers(t *testing.T) {
 
 	_, _, err := m.Download(context.Background(), extensions.MarketplaceVersionFromIndex(ms.URL+"/apps.json", internal.URL+"/foo.zip"), "")
 	require.ErrorIs(t, err, extensions.ErrDownloadFailed)
+}
+
+func TestMarketplace_RedactsURLsInErrors(t *testing.T) {
+	ms := newMarketplaceServer(t)
+	m := newMarketplace(ms)
+	// net/http quotes a location it can't parse in the error
+	ms.Config.Handler.(*http.ServeMux).HandleFunc("/bad-location", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "https://user:password@example.invalid/%zz?token=secret")
+		w.WriteHeader(http.StatusFound)
+	})
+	checksum := extensions.MarketplaceVersionFromIndex(ms.URL+"/apps.json", ms.URL+"/foo-1.0.0.zip?token=secret")
+	checksum.SHA256 = strings.Repeat("0", 64)
+
+	for name, v := range map[string]extensions.MarketplaceVersion{
+		"non-https": extensions.MarketplaceVersionFromIndex(ms.URL+"/apps.json", "http://user:password@example.com/foo.zip?token=secret"),
+		"refused":   extensions.MarketplaceVersionFromIndex(ms.URL+"/apps.json", "https://user:password@127.0.0.1:1/foo.zip?token=secret"),
+		"checksum":  checksum,
+		"location":  extensions.MarketplaceVersionFromIndex(ms.URL+"/apps.json", ms.URL+"/bad-location?token=secret"),
+	} {
+		_, _, err := m.Download(context.Background(), v, "")
+		require.ErrorIs(t, err, extensions.ErrDownloadFailed, name)
+		require.NotContains(t, err.Error(), "secret", name)
+		require.NotContains(t, err.Error(), "password", name)
+	}
 }

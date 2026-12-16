@@ -277,6 +277,13 @@ func TestHandler_ErrorMapping(t *testing.T) {
 			require.NoError(t, os.MkdirAll(filepath.Join(e.dir, "foo"), 0o755))
 		}, func(*testing.T) *http.Request { return installReq("foo", "1.0.0") }, http.StatusConflict, "already_installed"},
 		{"invalid archive", nil, func(t *testing.T) *http.Request { return uploadReq(t, "foo.zip", []byte("not a zip")) }, http.StatusBadRequest, "invalid_archive"},
+		{"upload without manifest", nil, func(t *testing.T) *http.Request {
+			return uploadReq(t, "foo.zip", zipWithoutManifest(t))
+		}, http.StatusBadRequest, "invalid_archive"},
+		// the user picked no file, a broken marketplace archive is an upstream failure
+		{"marketplace archive without manifest", func(e *handlerEnv) {
+			e.marketplace.zip = zipWithoutManifest(t)
+		}, func(*testing.T) *http.Request { return installReq("foo", "1.0.0") }, http.StatusBadGateway, "download_failed"},
 		{"id required", nil, func(t *testing.T) *http.Request {
 			buf := &bytes.Buffer{}
 			zw := zip.NewWriter(buf)
@@ -381,4 +388,15 @@ func TestHandler_UploadBrokenBodyIsInvalidRequest(t *testing.T) {
 	rec := env.do(truncated)
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	require.Equal(t, "invalid_request", errorCode(t, rec))
+}
+
+func zipWithoutManifest(t *testing.T) []byte {
+	t.Helper()
+	buf := &bytes.Buffer{}
+	zw := zip.NewWriter(buf)
+	w, err := zw.Create("foo/js/app.js")
+	require.NoError(t, err)
+	_, _ = w.Write([]byte("export default {}"))
+	require.NoError(t, zw.Close())
+	return buf.Bytes()
 }

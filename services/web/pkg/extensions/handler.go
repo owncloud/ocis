@@ -170,7 +170,7 @@ func (h *Handler) install(w http.ResponseWriter, r *http.Request) {
 	}
 	defer cleanup()
 
-	h.installArchive(w, r, zr, id, "", Marker{MarketplaceID: body.ID, Version: v.Version, Source: SourceMarketplace})
+	h.installArchive(w, r, zr, id, "", Marker{MarketplaceID: body.ID, Version: v.Version, Source: SourceMarketplace}, true)
 }
 
 func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
@@ -223,16 +223,20 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.installArchive(w, r, zr, "", fallbackID, Marker{Source: SourceUpload})
+	h.installArchive(w, r, zr, "", fallbackID, Marker{Source: SourceUpload}, false)
 }
 
-func (h *Handler) installArchive(w http.ResponseWriter, r *http.Request, zr *zip.Reader, id, fallbackID string, m Marker) {
+// installArchive installs the archive, fromMarketplace reports broken archives as upstream failures, the user picked no file.
+func (h *Handler) installArchive(w http.ResponseWriter, r *http.Request, zr *zip.Reader, id, fallbackID string, m Marker, fromMarketplace bool) {
 	user := revactx.ContextMustGetUser(r.Context())
 	m.InstalledAt = time.Now().UTC()
 	m.InstalledBy = user.GetId().GetOpaqueId()
 
 	id, err := h.Installer.Install(zr, id, fallbackID, m)
 	if err != nil {
+		if fromMarketplace && (errors.Is(err, ErrInvalidArchive) || errors.Is(err, ErrTooLarge)) {
+			err = errors.Join(ErrDownloadFailed, err)
+		}
 		h.fail(w, err)
 		return
 	}

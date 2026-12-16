@@ -47,3 +47,6 @@ var HostPort = hostPort
 
 // Client returns the http client of the marketplace.
 func (m *Marketplace) Client() *http.Client { return m.client }
+
+// SetMaxEntries overrides the entry limit for tests.
+func (i *Installer) SetMaxEntries(n int) { i.maxEntries = n }
