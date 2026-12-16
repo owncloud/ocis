@@ -882,16 +882,26 @@ func (t *Tree) ResolveSpaceIDIndexEntry(_, entry string) (string, string, error)
 }
 
 // ReadSpaceAndNodeFromIndexLink reads a symlink and parses space and node id if the link has the correct format, eg:
-// ../../spaces/4c/510ada-c86b-4815-8820-42cdf82c3d51/nodes/4c/51/0a/da/-c86b-4815-8820-42cdf82c3d51
-// ../../spaces/4c/510ada-c86b-4815-8820-42cdf82c3d51/nodes/4c/51/0a/da/-c86b-4815-8820-42cdf82c3d51.T.2022-02-24T12:35:18.196484592Z
+// ../../../spaces/4c/510ada-c86b-4815-8820-42cdf82c3d51/nodes/4c/51/0a/da/-c86b-4815-8820-42cdf82c3d51
+// ../../../spaces/4c/510ada-c86b-4815-8820-42cdf82c3d51/nodes/4c/51/0a/da/-c86b-4815-8820-42cdf82c3d51.T.2022-02-24T12:35:18.196484592Z
+// Ids are split by lookup.Pathify, so short ids (e.g. personal spaces of users with short ids) produce fewer segments:
+// ../../../spaces/ag/ongonb/nodes/ag/on/go/nb
+// ../../../spaces/ab/nodes/ab
 func ReadSpaceAndNodeFromIndexLink(link string) (string, string, error) {
 	// ../../../spaces/sp/ace-id/nodes/sh/or/tn/od/eid
 	// 0  1  2  3      4  5      6     7  8  9  10  11
 	parts := strings.Split(link, string(filepath.Separator))
-	if len(parts) != 12 || parts[0] != ".." || parts[1] != ".." || parts[2] != ".." || parts[3] != "spaces" || parts[6] != "nodes" {
+	if len(parts) < 7 || parts[0] != ".." || parts[1] != ".." || parts[2] != ".." || parts[3] != "spaces" {
 		return "", "", errtypes.InternalError("malformed link")
 	}
-	return strings.Join(parts[4:6], ""), strings.Join(parts[7:12], ""), nil
+	// the space id is split into two segments, or into one if it has at most two characters.
+	// Check the two segment layout first: the node part of a one segment id can never be "nodes".
+	for _, nodesIdx := range []int{6, 5} {
+		if len(parts) > nodesIdx+1 && parts[nodesIdx] == "nodes" && len(parts[4]) <= 2 {
+			return strings.Join(parts[4:nodesIdx], ""), strings.Join(parts[nodesIdx+1:], ""), nil
+		}
+	}
+	return "", "", errtypes.InternalError("malformed link")
 }
 
 // TODO check if node exists?
