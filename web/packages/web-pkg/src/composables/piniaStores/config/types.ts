@@ -93,6 +93,12 @@ const OptionsConfigSchema = z.object({
       chooseFileNameSuggestion: z.string().optional()
     })
     .optional(),
+  extensions: z
+    .object({
+      installEnabled: z.boolean().optional(),
+      localInstallEnabled: z.boolean().optional()
+    })
+    .optional(),
   feedbackLink: z
     .object({
       ariaLabel: z.string().optional(),

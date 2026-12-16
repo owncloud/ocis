@@ -19,6 +19,7 @@ import * as webClientSse from '@ownclouders/web-client/sse'
 import * as webClientWebdav from '@ownclouders/web-client/webdav'
 
 import { urlJoin } from '@ownclouders/web-client'
+import { isModuleScript } from './scriptType'
 import { App } from 'vue'
 import { AppConfigObject, ClassicApplicationScript } from '@ownclouders/web-pkg'
 
@@ -97,7 +98,7 @@ export const buildApplication = async ({
         applicationPath = urlJoin(configStore.serverUrl, applicationPath)
       }
 
-      if (applicationPath.endsWith('.mjs') || applicationPath.endsWith('.ts')) {
+      if (isModuleScript(applicationPath)) {
         applicationScript = await loadScriptDynamicImport<ClassicApplicationScript>(applicationPath)
       } else {
         applicationScript = await loadScriptRequireJS<ClassicApplicationScript>(applicationPath)

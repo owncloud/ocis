@@ -2,7 +2,10 @@ package http
 
 import (
 	"fmt"
+	"io/fs"
+	stdhttp "net/http"
 	"path"
+	"slices"
 
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
@@ -16,6 +19,8 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/x/io/fsx"
 	"github.com/owncloud/ocis/v2/services/web"
 	"github.com/owncloud/ocis/v2/services/web/pkg/apps"
+	"github.com/owncloud/ocis/v2/services/web/pkg/config"
+	"github.com/owncloud/ocis/v2/services/web/pkg/extensions"
 	svc "github.com/owncloud/ocis/v2/services/web/pkg/service/v0"
 )
 
@@ -59,13 +64,14 @@ func Server(opts ...Option) (http.Service, error) {
 		fsx.NewReadOnlyFs(fsx.NewBasePathFs(fsx.NewOsFs(), options.Config.Asset.AppsPath)),
 		fsx.NewBasePathFs(fsx.FromIOFS(web.Assets), "assets/apps"),
 	)
-	// build and inject the list of applications into the config
-	for _, application := range apps.List(options.Logger, options.Config.Apps, appsFS.Secondary().IOFS(), appsFS.Primary().IOFS()) {
-		options.Config.Web.Config.ExternalApps = append(
-			options.Config.Web.Config.ExternalApps,
-			application.ToExternal(path.Join(options.Config.HTTP.Root, _customAppsEndpoint)),
-		)
-	}
+	// the list of applications is built dynamically and refreshed whenever the apps folder changes
+	appRegistry := apps.NewRegistry(
+		options.Logger,
+		options.Config.Asset.AppsPath,
+		options.Config.Apps,
+		path.Join(options.Config.HTTP.Root, _customAppsEndpoint),
+		appsFS.Secondary().IOFS(), appsFS.Primary().IOFS(),
+	)
 
 	coreFS := fsx.NewFallbackFS(
 		fsx.NewBasePathFs(fsx.NewOsFs(), options.Config.Asset.CorePath),
@@ -87,6 +93,13 @@ func Server(opts ...Option) (http.Service, error) {
 		fsx.NewBasePathFs(coreFS.Secondary(), "themes"),
 	)
 
+	installer := extensions.NewInstaller(options.Config.Asset.AppsPath, reservedAppIDs(options.Config), options.Logger)
+	if options.Config.Extensions.InstallEnabled {
+		if err := installer.Cleanup(extensions.StaleFolderAge); err != nil {
+			options.Logger.Warn().Err(err).Msg("failed to remove leftovers of interrupted extension installs")
+		}
+	}
+
 	handle, err := svc.NewService(
 		svc.Logger(options.Logger),
 		svc.CoreFS(coreFS.IOFS()),
@@ -95,6 +108,15 @@ func Server(opts ...Option) (http.Service, error) {
 		svc.AppsHTTPEndpoint(_customAppsEndpoint),
 		svc.Config(options.Config),
 		svc.GatewaySelector(gatewaySelector),
+		svc.AppRegistry(appRegistry),
+		svc.Extensions(extensions.NewHandler(extensions.HandlerOptions{
+			Logger:          options.Logger,
+			Config:          options.Config.Extensions,
+			Installer:       installer,
+			Marketplace:     extensions.NewMarketplace(marketplaceRepositories(options.Config), &stdhttp.Client{}, version.Parsed()),
+			GatewaySelector: gatewaySelector,
+			Invalidate:      appRegistry.Invalidate,
+		})),
 		svc.Middleware(
 			middleware.GetOtelhttpMiddleware(options.Config.Service.Name, options.TraceProvider),
 			chimiddleware.RealIP,
@@ -133,4 +155,37 @@ func Server(opts ...Option) (http.Service, error) {
 	}
 
 	return service, nil
+}
+
+// reservedAppIDs returns a function reporting ids that can't be installed or uninstalled:
+// the embedded apps and the core apps of web.
+func reservedAppIDs(cfg *config.Config) func(id string) bool {
+	reserved := slices.Clone(cfg.Web.Config.Apps)
+	if entries, err := fs.ReadDir(web.Assets, "assets/apps"); err == nil {
+		for _, entry := range entries {
+			reserved = append(reserved, entry.Name())
+		}
+	}
+	for _, app := range cfg.Web.Config.ExternalApps {
+		reserved = append(reserved, app.ID)
+	}
+
+	return func(id string) bool {
+		return slices.Contains(reserved, id)
+	}
+}
+
+// marketplaceRepositories returns the marketplace indexes of the app-store app,
+// the configuration of the app-store external app entry wins as that is what the frontend uses.
+func marketplaceRepositories(cfg *config.Config) []string {
+	appsConfig := map[string]config.App{}
+	for id, app := range cfg.Apps {
+		appsConfig[id] = app
+	}
+	for _, app := range cfg.Web.Config.ExternalApps {
+		if app.ID == "app-store" && app.Config["repositories"] != nil {
+			appsConfig["app-store"] = config.App{Config: app.Config}
+		}
+	}
+	return extensions.RepositoriesFromConfig(appsConfig)
 }

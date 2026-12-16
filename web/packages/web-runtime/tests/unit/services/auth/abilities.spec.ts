@@ -34,6 +34,10 @@ describe('getAbilities', () => {
     const expectedActions = ['update-all']
     expect(abilities).toEqual(expectedActions.map((action) => ({ action, subject: 'Logo' })))
   })
+  it('gets correct abilities for subject "Extension"', function () {
+    const abilities = getAbilities(['Extensions.Manage.all'])
+    expect(abilities).toEqual([{ action: 'update-all', subject: 'Extension' }])
+  })
   it('gets correct abilities for subject "Role"', function () {
     const abilities = getAbilities(['Roles.ReadWrite.all'])
     const expectedActions = ['create-all', 'delete-all', 'read-all', 'update-all']

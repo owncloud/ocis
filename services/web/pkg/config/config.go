@@ -23,6 +23,8 @@ type Config struct {
 	Web   Web    `yaml:"web"`
 	Apps  map[string]App
 
+	Extensions Extensions `yaml:"extensions"`
+
 	TokenManager *TokenManager `yaml:"token_manager"`
 
 	GatewayAddress string          `yaml:"gateway_addr" env:"WEB_GATEWAY_GRPC_ADDR" desc:"The bind address of the GRPC service." introductionVersion:"pre5.0"`
@@ -34,6 +36,12 @@ type Asset struct {
 	CorePath   string `yaml:"core_path" env:"WEB_ASSET_CORE_PATH" desc:"Serve ownCloud Web assets from a path on the filesystem instead of the builtin assets. If not defined, the root directory derives from $OCIS_BASE_DATA_PATH/web/assets/core" introductionVersion:"6.0.0"`
 	ThemesPath string `yaml:"themes_path" env:"OCIS_ASSET_THEMES_PATH;WEB_ASSET_THEMES_PATH" desc:"Serve ownCloud themes from a path on the filesystem instead of the builtin assets. If not defined, the root directory derives from $OCIS_BASE_DATA_PATH/web/assets/themes" introductionVersion:"6.0.0"`
 	AppsPath   string `yaml:"apps_path" env:"WEB_ASSET_APPS_PATH" desc:"Serve ownCloud Web apps assets from a path on the filesystem instead of the builtin assets. If not defined, the root directory derives from $OCIS_BASE_DATA_PATH/web/assets/apps" introductionVersion:"6.0.0"`
+}
+
+// Extensions defines the web extension installation configuration.
+type Extensions struct {
+	InstallEnabled      bool `yaml:"install_enabled" env:"WEB_EXTENSIONS_INSTALL_ENABLED" desc:"Allow users with the 'Extensions.Manage' permission to install and uninstall web extensions from the configured marketplaces in the App Store. Installed extensions are stored in WEB_ASSET_APPS_PATH, which must be a shared volume when running multiple web service replicas. Defaults to 'false'." introductionVersion:"%%NEXT%%"`
+	LocalInstallEnabled bool `yaml:"local_install_enabled" env:"WEB_EXTENSIONS_LOCAL_INSTALL_ENABLED" desc:"Allow users with the 'Extensions.Manage' permission to upload and install local web extension zip files in the App Store. Only takes effect when WEB_EXTENSIONS_INSTALL_ENABLED is 'true'. Defaults to 'false'." introductionVersion:"%%NEXT%%"`
 }
 
 // CustomStyle references additional css to be loaded into ownCloud Web.

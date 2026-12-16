@@ -114,3 +114,20 @@ func TestSanitizeAccessTokenVerifyAudFollowsTheBuiltinIDPClients(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultPolicies_WebExtensionsRouteIsProtected(t *testing.T) {
+	for _, policy := range DefaultPolicies() {
+		for _, route := range policy.Routes {
+			if route.Endpoint == "/web/extensions" {
+				if route.Unprotected {
+					t.Fatal("/web/extensions must be protected")
+				}
+				if route.Service != "com.owncloud.web.web" {
+					t.Fatalf("unexpected service %q", route.Service)
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("route /web/extensions not found")
+}

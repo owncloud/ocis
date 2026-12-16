@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"path"
+	"strings"
 
 	"dario.cat/mergo"
 	"github.com/go-playground/validator/v10"
@@ -83,6 +84,11 @@ func List(logger log.Logger, data map[string]config.App, fSystems ...fs.FS) []Ap
 		for _, entry := range entries {
 			var appData config.App
 			name := entry.Name()
+
+			// skip hidden entries, they are used for staging installations
+			if strings.HasPrefix(name, ".") {
+				continue
+			}
 
 			// configuration for the application is optional, if it is not present, the default configuration is used
 			if data, ok := data[name]; ok {

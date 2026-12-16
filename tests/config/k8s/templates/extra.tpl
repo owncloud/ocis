@@ -69,6 +69,12 @@
 - name: OCIS_TRANSLATION_PATH
   value: /etc/ocis/translations
 {{- end -}}
+{{- if eq .appName "web" }}
+- name: WEB_EXTENSIONS_INSTALL_ENABLED
+  value: "true"
+- name: WEB_EXTENSIONS_LOCAL_INSTALL_ENABLED
+  value: "true"
+{{- end -}}
 {{- if and (eq .appName "web") (not .Values.features.vault.enabled) }}
 - name: WEB_UI_CONFIG_FILE
   value: /etc/ocis-web-ui/web-config.json

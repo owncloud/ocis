@@ -11,7 +11,7 @@
 </template>
 <script lang="ts" setup>
 import { ActionMenuItem } from '@ownclouders/web-pkg'
-import { useAppActionsDownload } from '../composables'
+import { useAppActionsDownload, useAppActionsInstall, useAppActionsUninstall } from '../composables'
 import { computed } from 'vue'
 import { App, AppVersion } from '../types'
 
@@ -21,8 +21,14 @@ interface Props {
 }
 const { app = undefined, version = null } = defineProps<Props>()
 const { downloadAppAction } = useAppActionsDownload()
+const { installAppAction } = useAppActionsInstall()
+const { uninstallAppAction } = useAppActionsUninstall()
 const actions = computed(() => {
-  return [downloadAppAction]
+  // uninstalling is not version specific, keep it out of the version rows
+  const appActions = version
+    ? [installAppAction, downloadAppAction]
+    : [installAppAction, uninstallAppAction, downloadAppAction]
+  return appActions.filter((action) => action.isVisible({ app, version }))
 })
 </script>
 

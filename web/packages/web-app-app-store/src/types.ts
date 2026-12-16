@@ -69,3 +69,19 @@ export type App = z.infer<typeof AppSchema>
 export const RawAppListSchema = z.object({
   apps: z.array(RawAppSchema)
 })
+
+export const ExtensionMarkerSchema = z.object({
+  id: z.string(),
+  marketplaceId: z.string().optional(),
+  version: z.string().optional(),
+  source: z.enum(['marketplace', 'upload']),
+  installedAt: z.string(),
+  installedBy: z.string()
+})
+export type ExtensionMarker = z.infer<typeof ExtensionMarkerSchema>
+
+/**
+ * Marketplace ids are reverse-DNS like "com.github.owncloud.web-extensions.draw-io",
+ * extensions are installed under the last segment ("draw-io").
+ */
+export const toExtensionId = (appId: string) => (appId || '').split('.').pop()
