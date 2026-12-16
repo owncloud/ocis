@@ -1068,14 +1068,15 @@ class GraphHelper {
 	 */
 	public static function getSingleSpace(
 		string $baseUrl,
-		string $user,
-		string $password,
+		?string $user,
+		?string $password,
 		string $spaceId,
 		string $urlArguments = '',
 		array $body = [],
 		array $headers = [],
+		bool $isVault = false,
 	): ResponseInterface {
-		$url = self::getFullUrl($baseUrl, 'drives/' . $spaceId . "/" . $urlArguments);
+		$url = self::getFullUrl($baseUrl, 'drives/' . $spaceId . "/" . $urlArguments, $isVault);
 
 		return HttpRequestHelper::get($url, $user, $password, $headers, $body);
 	}

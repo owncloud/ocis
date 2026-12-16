@@ -57,6 +57,8 @@ class SpacesContext implements Context {
 	private array $createdSpaces = [];
 	private array $createdVaultSpaces = [];
 	private string $ocsApiUrl = '/ocs/v2.php/apps/files_sharing/api/v1/shares';
+	private array $driveSpaceIds = [];
+	private array $vaultSpaceIds = [];
 
 	/**
 	 * @var array map with user as key, spaces and file etags as value
@@ -824,6 +826,59 @@ class SpacesContext implements Context {
 	}
 
 	/**
+	 * @param string $user
+	 * @param string $spaceName
+	 * @param string $ownerUser
+	 * @param bool $isVault
+	 *
+	 * @return void
+	 * @throws GuzzleException
+	 */
+	private function lookUpSingleSpaceById(
+		string $user,
+		string $spaceName,
+		string $ownerUser,
+		bool $isVault,
+	): void {
+		$lookupUser = ($ownerUser !== "") ? $ownerUser : $user;
+
+		if ($isVault) {
+			$space = $this->getSpaceByNameFromResponse(
+				$spaceName,
+				$this->listAllMySpaces($lookupUser, '', [], true),
+			);
+		} else {
+			$space = $this->getSpaceByName($lookupUser, $spaceName);
+		}
+		Assert::assertIsArray($space, "No space with name $spaceName found");
+		Assert::assertNotEmpty($space["id"]);
+		Assert::assertNotEmpty($space["root"]["webDavUrl"]);
+
+		$username = $this->featureContext->getActualUsername($user);
+		$password = $this->featureContext->getPasswordForUser($user);
+		$headers = [];
+		if (KeycloakHelper::isTestingWithKeycloak()) {
+			$token = $this->featureContext->getOcisUserToken($username)['token']['accessToken'];
+			$headers['Authorization'] = 'Bearer ' . $token;
+			$username = null;
+			$password = null;
+		}
+
+		$this->featureContext->setResponse(
+			GraphHelper::getSingleSpace(
+				$this->featureContext->getBaseUrl(),
+				$username,
+				$password,
+				$space["id"],
+				'',
+				[],
+				$headers,
+				$isVault,
+			),
+		);
+	}
+
+	/**
 	 * @When /^user "([^"]*)" looks up the single space "([^"]*)" via the Graph API by using its id$/
 	 * @When /^user "([^"]*)" tries to look up the single space "([^"]*)" owned by the user "([^"]*)" by using its id$/
 	 *
@@ -839,18 +894,23 @@ class SpacesContext implements Context {
 		string $spaceName,
 		string $ownerUser = '',
 	): void {
-		$space = $this->getSpaceByName(($ownerUser !== "") ? $ownerUser : $user, $spaceName);
-		Assert::assertNotEmpty($space["id"]);
-		Assert::assertNotEmpty($space["root"]["webDavUrl"]);
-		$this->featureContext->setResponse(
-			GraphHelper::getSingleSpace(
-				$this->featureContext->getBaseUrl(),
-				$user,
-				$this->featureContext->getPasswordForUser($user),
-				$space["id"],
-				'',
-			),
-		);
+		$this->lookUpSingleSpaceById($user, $spaceName, $ownerUser, false);
+	}
+
+	/**
+	 * @When /^user "([^"]*)" looks up the single space "([^"]*)" in vault via the Graph API by using its id$/
+	 *
+	 * @param string $user
+	 * @param string $spaceName
+	 *
+	 * @return void
+	 * @throws GuzzleException
+	 */
+	public function theUserLooksUpTheSingleVaultSpaceUsingTheGraphApiByUsingItsId(
+		string $user,
+		string $spaceName,
+	): void {
+		$this->lookUpSingleSpaceById($user, $spaceName, '', true);
 	}
 
 	/**
@@ -1117,6 +1177,7 @@ class SpacesContext implements Context {
 		)->getBody()->getContents();
 		Assert::assertEquals($fileContent, $actualFileContent, "File content did not match");
 	}
+	
 
 	/**
 	 * @Then /^the JSON response should contain space called "([^"]*)" (?:|(?:owned by|granted to) "([^"]*)" )(?:|(?:with description file|with space image) "([^"]*)" )and match$/
@@ -2003,8 +2064,10 @@ class SpacesContext implements Context {
 
 		if ($isVault) {
 			$this->addToCreatedVaultSpace($user, $space);
+			$this->vaultSpaceIds[$space->name] = $space->id;
 		} else {
 			$this->addToCreatedSpace($user, $space);
+			$this->driveSpaceIds[$space->name] = $space->id;
 		}
 		return $space->id;
 	}
@@ -5298,5 +5361,48 @@ class SpacesContext implements Context {
 		$rows['expireDate'] = $this->featureContext->formatExpiryDateTime('Y-m-d\\TH:i:sP');
 		$rows['shareWith'] = $memberUser;
 		$this->featureContext->setResponse($this->shareSpace($user, $spaceName, $rows));
+	}
+	
+	/**
+	 * @param string $spaceId
+	 * @param ResponseInterface|null $respons
+	 *
+	 * @return bool
+	 * @throws Exception
+	 */
+	private function responseHasSpaceId(string $spaceId, ?ResponseInterface $response = null): bool {
+		$response = $response ?? $this->featureContext->getResponse();
+		$json = $this->featureContext->getJsonDecodedResponseBodyContent($response);
+		foreach ($json->value as $space) {
+			if ($space->id === $spaceId) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * @Then /^the json response should (not |)contain the space "([^"]*)" created in (vault|drive)$/
+	 *
+	 * @param string $shouldOrNot
+	 * @param string $spaceName
+	 * @param string $origin
+	 *
+	 * @return void
+	 * @throws Exception
+	 */
+	public function jsonResponseShouldContainSpaceCreatedIn(
+		string $shouldOrNot,
+		string $spaceName,
+		string $origin,
+	): void {
+		$ids = ($origin === "vault") ? $this->vaultSpaceIds : $this->driveSpaceIds;
+		Assert::assertArrayHasKey($spaceName, $ids, "No space '$spaceName' was created in $origin in this scenario");
+		$found = $this->responseHasSpaceId($ids[$spaceName]);
+		if (\trim($shouldOrNot) === "not") {
+			Assert::assertFalse($found, "space '$spaceName' created in $origin (id {$ids[$spaceName]}) should not be in the response");
+		} else {
+			Assert::assertTrue($found, "space '$spaceName' created in $origin (id {$ids[$spaceName]}) was not found in the response");
+		}
 	}
 }
