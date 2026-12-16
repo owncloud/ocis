@@ -3,6 +3,8 @@ package extensions
 import (
 	"archive/zip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/Masterminds/semver"
@@ -32,6 +35,8 @@ type MarketplaceVersion struct {
 	Version string `json:"version"`
 	URL     string `json:"url"`
 	MinOCIS string `json:"minOCIS,omitempty"`
+	// SHA256 is the optional hex encoded checksum of the archive.
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 type marketplaceIndex struct {
@@ -76,10 +81,11 @@ func NewMarketplace(repoURLs []string, client *http.Client, ocisVersion *semver.
 }
 
 // Resolve finds the given version of an extension in the marketplace indexes, the first match wins.
-// An empty version resolves to the first listed version, indexes list the newest version first
+// An empty version resolves to the first listed compatible version, indexes list the newest version first
 // (the App Store treats it as the most recent one as well).
 func (m *Marketplace) Resolve(ctx context.Context, id, version string) (MarketplaceVersion, error) {
 	var fetchErr error
+	incompatible := false
 	for _, repoURL := range m.repoURLs {
 		index, err := m.fetchIndex(ctx, repoURL)
 		if err != nil {
@@ -96,13 +102,20 @@ func (m *Marketplace) Resolve(ctx context.Context, id, version string) (Marketpl
 					continue
 				}
 				if !m.compatible(v.MinOCIS) {
-					return MarketplaceVersion{}, ErrIncompatibleVersion
+					incompatible = true
+					if version != "" {
+						return MarketplaceVersion{}, ErrIncompatibleVersion
+					}
+					continue
 				}
 				return v, nil
 			}
 		}
 	}
 
+	if incompatible {
+		return MarketplaceVersion{}, ErrIncompatibleVersion
+	}
 	if fetchErr != nil {
 		return MarketplaceVersion{}, fetchErr
 	}
@@ -166,15 +179,26 @@ func (m *Marketplace) Download(ctx context.Context, v MarketplaceVersion) (*zip.
 	}
 	defer resp.Body.Close()
 
+	// the marketplace serves the archive, so its size and read errors are upstream failures
 	if resp.ContentLength > m.maxArchiveBytes {
-		return nil, nil, ErrTooLarge
+		return nil, nil, errors.Join(ErrDownloadFailed, ErrTooLarge)
 	}
 
-	zr, cleanup, err := ReadArchive(resp.Body, m.maxArchiveBytes)
-	if errors.Is(err, ErrReadFailed) {
+	hash := sha256.New()
+	zr, cleanup, err := ReadArchive(io.TeeReader(resp.Body, hash), m.maxArchiveBytes)
+	if errors.Is(err, ErrReadFailed) || errors.Is(err, ErrTooLarge) {
 		return nil, nil, errors.Join(ErrDownloadFailed, err)
 	}
-	return zr, cleanup, err
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// the archive is executed in the browser of every user, it must be the one listed in the index
+	if v.SHA256 != "" && !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), v.SHA256) {
+		cleanup()
+		return nil, nil, errors.Join(ErrDownloadFailed, fmt.Errorf("checksum mismatch for %q", v.URL))
+	}
+	return zr, cleanup, nil
 }
 
 // ReadArchive buffers the archive into a temporary file and opens it, refusing archives above limit bytes.

@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -56,7 +57,19 @@ func newMarketplaceServer(t *testing.T) *marketplaceServer {
 						{"version": "0.7.0", "url": ms.URL + "/redirect/3"},
 						{"version": "0.6.0", "url": ms.URL + "/huge.zip"},
 						{"version": "0.5.0", "url": ms.URL + "/missing.zip"},
+						{"version": "0.4.0", "url": ms.URL + "/huge-chunked.zip"},
 					},
+				},
+				{
+					"id": "checked",
+					"versions": []map[string]any{
+						{"version": "1.0.0", "sha256": fmt.Sprintf("%x", sha256.Sum256(ms.zip)), "url": ms.URL + "/foo-1.0.0.zip"},
+						{"version": "0.9.0", "sha256": strings.Repeat("0", 64), "url": ms.URL + "/foo-1.0.0.zip"},
+					},
+				},
+				{
+					"id":       "future",
+					"versions": []map[string]any{{"version": "1.0.0", "minOCIS": "99.0.0", "url": ms.URL + "/foo-1.0.0.zip"}},
 				},
 			},
 		})
@@ -74,6 +87,12 @@ func newMarketplaceServer(t *testing.T) *marketplaceServer {
 		http.Redirect(w, r, fmt.Sprintf("/redirect/%d", n-1), http.StatusFound)
 	})
 	mux.HandleFunc("/huge.zip", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(bytes.Repeat([]byte("a"), 2048))
+	})
+	mux.HandleFunc("/huge-chunked.zip", func(w http.ResponseWriter, r *http.Request) {
+		// flushing before the end sends no content length
+		_, _ = w.Write([]byte("a"))
+		w.(http.Flusher).Flush()
 		_, _ = w.Write(bytes.Repeat([]byte("a"), 2048))
 	})
 	return ms
@@ -103,8 +122,15 @@ func TestMarketplace_Resolve(t *testing.T) {
 	_, err = m.Resolve(context.Background(), "foo", "2.0.0")
 	require.ErrorIs(t, err, extensions.ErrIncompatibleVersion)
 
-	// newest version when none is given
-	_, err = m.Resolve(context.Background(), "foo", "")
+	// newest compatible version when none is given
+	v, err = m.Resolve(context.Background(), "foo", "")
+	require.NoError(t, err)
+	require.Equal(t, "1.0.0", v.Version)
+}
+
+func TestMarketplace_ResolveWithoutCompatibleVersion(t *testing.T) {
+	ms := newMarketplaceServer(t)
+	_, err := newMarketplace(ms).Resolve(context.Background(), "future", "")
 	require.ErrorIs(t, err, extensions.ErrIncompatibleVersion)
 }
 
@@ -143,8 +169,25 @@ func TestMarketplace_Download(t *testing.T) {
 	require.NoError(t, download(t, ms, "0.7.0"), "3 redirects are allowed")
 	require.ErrorIs(t, download(t, ms, "0.9.0"), extensions.ErrDownloadFailed, "http is refused")
 	require.ErrorIs(t, download(t, ms, "0.8.0"), extensions.ErrDownloadFailed, "4 redirects are refused")
-	require.ErrorIs(t, download(t, ms, "0.6.0"), extensions.ErrTooLarge)
+	require.ErrorIs(t, download(t, ms, "0.6.0"), extensions.ErrDownloadFailed, "too large")
 	require.ErrorIs(t, download(t, ms, "0.5.0"), extensions.ErrDownloadFailed, "404")
+	require.ErrorIs(t, download(t, ms, "0.4.0"), extensions.ErrDownloadFailed, "too large without content length")
+}
+
+func TestMarketplace_VerifiesChecksum(t *testing.T) {
+	ms := newMarketplaceServer(t)
+	m := extensions.NewMarketplace([]string{ms.URL + "/apps.json"}, ms.Client(), semver.MustParse("8.0.0"))
+	for version, wantErr := range map[string]bool{"1.0.0": false, "0.9.0": true} {
+		v, err := m.Resolve(context.Background(), "checked", version)
+		require.NoError(t, err)
+		_, cleanup, err := m.Download(context.Background(), v)
+		if wantErr {
+			require.ErrorIs(t, err, extensions.ErrDownloadFailed, version)
+			continue
+		}
+		require.NoError(t, err, version)
+		cleanup()
+	}
 }
 
 func TestRepositoriesFromConfig(t *testing.T) {

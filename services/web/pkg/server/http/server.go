@@ -6,7 +6,6 @@ import (
 	stdhttp "net/http"
 	"path"
 	"slices"
-	"time"
 
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
@@ -94,9 +93,9 @@ func Server(opts ...Option) (http.Service, error) {
 		fsx.NewBasePathFs(coreFS.Secondary(), "themes"),
 	)
 
-	installer := extensions.NewInstaller(options.Config.Asset.AppsPath, reservedAppIDs(options.Config))
+	installer := extensions.NewInstaller(options.Config.Asset.AppsPath, reservedAppIDs(options.Config), options.Logger)
 	if options.Config.Extensions.InstallEnabled {
-		if err := installer.Cleanup(staleExtensionFolderAge); err != nil {
+		if err := installer.Cleanup(extensions.StaleFolderAge); err != nil {
 			options.Logger.Warn().Err(err).Msg("failed to remove leftovers of interrupted extension installs")
 		}
 	}
@@ -157,10 +156,6 @@ func Server(opts ...Option) (http.Service, error) {
 
 	return service, nil
 }
-
-// staleExtensionFolderAge is the age after which temporary extension folders are removed,
-// younger ones may belong to an install running on another replica.
-const staleExtensionFolderAge = time.Hour
 
 // reservedAppIDs returns a function reporting ids that can't be installed or uninstalled:
 // the embedded apps and the core apps of web.

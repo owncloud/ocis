@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	"github.com/owncloud/ocis/v2/services/web/pkg/apps"
 	"github.com/owncloud/ocis/v2/services/web/pkg/config"
 )
@@ -36,6 +37,10 @@ const (
 
 	tmpPrefix   = ".tmp-"
 	trashPrefix = ".trash-"
+
+	// StaleFolderAge is the age after which temporary and trash folders are removed,
+	// younger ones may belong to an install running on another replica.
+	StaleFolderAge = time.Hour
 )
 
 var (
@@ -108,6 +113,7 @@ func IDFromFilename(filename string) string {
 type Installer struct {
 	appsPath         string
 	reserved         func(id string) bool
+	logger           log.Logger
 	maxEntries       int
 	maxUnpackedBytes int64
 
@@ -117,13 +123,14 @@ type Installer struct {
 
 // NewInstaller creates an Installer for the given apps folder,
 // reserved reports ids that must never be installed or uninstalled.
-func NewInstaller(appsPath string, reserved func(id string) bool) *Installer {
+func NewInstaller(appsPath string, reserved func(id string) bool, logger log.Logger) *Installer {
 	if reserved == nil {
 		reserved = func(string) bool { return false }
 	}
 	return &Installer{
 		appsPath:         appsPath,
 		reserved:         reserved,
+		logger:           logger,
 		maxEntries:       MaxEntries,
 		maxUnpackedBytes: MaxUnpackedBytes,
 		locks:            map[string]*sync.Mutex{},
@@ -143,9 +150,23 @@ func (i *Installer) lock(id string) func() {
 	return l.Unlock
 }
 
+// Available reports if an extension can be installed under id, Install checks it again while holding the lock.
+func (i *Installer) Available(id string) error {
+	if err := ValidateID(id); err != nil {
+		return err
+	}
+	if i.reserved(id) {
+		return ErrReservedID
+	}
+	if _, err := os.Lstat(filepath.Join(i.appsPath, id)); err == nil {
+		return ErrAlreadyInstalled
+	}
+	return nil
+}
+
 // Install unpacks the archive into the apps folder and returns the id of the installed extension.
-// id may be empty if the archive contains a single top-level folder with a manifest.
-func (i *Installer) Install(zr *zip.Reader, id string, m Marker) (string, error) {
+// An empty id falls back to the single top-level folder of the archive, then to fallbackID.
+func (i *Installer) Install(zr *zip.Reader, id, fallbackID string, m Marker) (string, error) {
 	if len(zr.File) > i.maxEntries {
 		return "", ErrTooLarge
 	}
@@ -155,8 +176,12 @@ func (i *Installer) Install(zr *zip.Reader, id string, m Marker) (string, error)
 		return "", err
 	}
 
-	if id == "" {
+	switch {
+	case id != "":
+	case folderID != "" && (fallbackID == "" || ValidateID(folderID) == nil):
 		id = folderID
+	default:
+		id = fallbackID
 	}
 	if id == "" {
 		return "", ErrIDRequired
@@ -218,6 +243,7 @@ func (i *Installer) Install(zr *zip.Reader, id string, m Marker) (string, error)
 		return "", err
 	}
 	success = true
+	i.removeLeftovers()
 
 	return id, nil
 }
@@ -422,8 +448,18 @@ func (i *Installer) Uninstall(id string) error {
 	now := time.Now()
 	_ = os.Chtimes(trash, now, now)
 	// the extension is uninstalled, Cleanup removes what is left of the trash folder
-	_ = os.RemoveAll(trash)
+	if err := os.RemoveAll(trash); err != nil {
+		i.logger.Warn().Err(err).Str("id", id).Str("path", trash).Msg("could not remove the files of the uninstalled extension")
+	}
+	i.removeLeftovers()
 	return nil
+}
+
+// removeLeftovers removes stale folders after an operation, so they don't pile up between restarts.
+func (i *Installer) removeLeftovers() {
+	if err := i.Cleanup(StaleFolderAge); err != nil {
+		i.logger.Warn().Err(err).Msg("failed to remove leftovers of interrupted extension installs")
+	}
 }
 
 // Cleanup removes temporary and trash folders older than maxAge, they are left behind by interrupted installs and uninstalls.

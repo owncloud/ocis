@@ -115,8 +115,14 @@ func (h *Handler) requirePermission(next http.Handler) http.Handler {
 			writeError(w, http.StatusInternalServerError, errors.New("internal"))
 			return
 		}
-		if rsp.GetStatus().GetCode() != rpc.Code_CODE_OK {
+		switch rsp.GetStatus().GetCode() {
+		case rpc.Code_CODE_OK:
+		case rpc.Code_CODE_PERMISSION_DENIED:
 			writeError(w, http.StatusForbidden, errors.New("forbidden"))
+			return
+		default:
+			h.Logger.Error().Str("code", rsp.GetStatus().GetCode().String()).Str("message", rsp.GetStatus().GetMessage()).Msg("could not check permission")
+			writeError(w, http.StatusInternalServerError, errors.New("internal"))
 			return
 		}
 
@@ -147,6 +153,10 @@ func (h *Handler) install(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
+	if err := h.Installer.Available(id); err != nil {
+		h.fail(w, err)
+		return
+	}
 
 	v, err := h.Marketplace.Resolve(r.Context(), body.ID, body.Version)
 	if err != nil {
@@ -160,7 +170,7 @@ func (h *Handler) install(w http.ResponseWriter, r *http.Request) {
 	}
 	defer cleanup()
 
-	h.installArchive(w, r, zr, id, Marker{MarketplaceID: body.ID, Version: v.Version, Source: SourceMarketplace})
+	h.installArchive(w, r, zr, id, "", Marker{MarketplaceID: body.ID, Version: v.Version, Source: SourceMarketplace})
 }
 
 func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
@@ -173,9 +183,9 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var (
-		id      string
-		zr      *zip.Reader
-		cleanup = func() {}
+		fallbackID string
+		zr         *zip.Reader
+		cleanup    = func() {}
 	)
 	defer func() { cleanup() }()
 
@@ -195,9 +205,9 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, errors.New("invalid_request"))
 				return
 			}
-			// the extension is installed under its file name, if that is unusable the installer
-			// falls back to the single top-level folder of the archive
-			id = IDFromFilename(part.FileName())
+			// the extension is installed under the single top-level folder of the archive,
+			// flat archives under their file name
+			fallbackID = IDFromFilename(part.FileName())
 			zr, cleanup, err = ReadArchive(part, MaxArchiveBytes)
 			if err != nil {
 				cleanup = func() {}
@@ -213,15 +223,15 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.installArchive(w, r, zr, id, Marker{Source: SourceUpload})
+	h.installArchive(w, r, zr, "", fallbackID, Marker{Source: SourceUpload})
 }
 
-func (h *Handler) installArchive(w http.ResponseWriter, r *http.Request, zr *zip.Reader, id string, m Marker) {
+func (h *Handler) installArchive(w http.ResponseWriter, r *http.Request, zr *zip.Reader, id, fallbackID string, m Marker) {
 	user := revactx.ContextMustGetUser(r.Context())
 	m.InstalledAt = time.Now().UTC()
 	m.InstalledBy = user.GetId().GetOpaqueId()
 
-	id, err := h.Installer.Install(zr, id, m)
+	id, err := h.Installer.Install(zr, id, fallbackID, m)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -271,9 +281,10 @@ var errorStatus = []struct {
 	err    error
 	status int
 }{
+	// download failures may wrap other errors like ErrTooLarge, they must be matched first
+	{ErrDownloadFailed, http.StatusBadGateway},
 	{ErrTooLarge, http.StatusRequestEntityTooLarge},
 	{errInvalidRequest, http.StatusBadRequest},
-	{ErrDownloadFailed, http.StatusBadGateway},
 	{ErrInvalidID, http.StatusBadRequest},
 	{ErrIDRequired, http.StatusBadRequest},
 	{ErrInvalidArchive, http.StatusBadRequest},

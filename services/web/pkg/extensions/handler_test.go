@@ -35,6 +35,7 @@ type fakeMarketplace struct {
 	resolveErr  error
 	downloadErr error
 	zip         []byte
+	downloads   int
 }
 
 func (f *fakeMarketplace) Resolve(_ context.Context, id, version string) (extensions.MarketplaceVersion, error) {
@@ -45,6 +46,7 @@ func (f *fakeMarketplace) Resolve(_ context.Context, id, version string) (extens
 }
 
 func (f *fakeMarketplace) Download(_ context.Context, _ extensions.MarketplaceVersion) (*zip.Reader, func(), error) {
+	f.downloads++
 	if f.downloadErr != nil {
 		return nil, nil, f.downloadErr
 	}
@@ -64,6 +66,7 @@ type envOptions struct {
 	allowed   bool
 	noUser    bool
 	permCheck bool // whether a permission check is expected
+	permCode  rpc.Code
 }
 
 func newHandlerEnv(t *testing.T, o envOptions) *handlerEnv {
@@ -77,6 +80,9 @@ func newHandlerEnv(t *testing.T, o envOptions) *handlerEnv {
 		if o.allowed {
 			code = rpc.Code_CODE_OK
 		}
+		if o.permCode != 0 {
+			code = o.permCode
+		}
 		gw.EXPECT().CheckPermission(mock.Anything, mock.MatchedBy(func(req *permissionsapi.CheckPermissionRequest) bool {
 			return req.GetPermission() == "Extensions.Manage" && req.GetSubjectRef().GetUserId().GetOpaqueId() == "admin-id"
 		})).Return(&permissionsapi.CheckPermissionResponse{Status: &rpc.Status{Code: code}}, nil)
@@ -86,7 +92,7 @@ func newHandlerEnv(t *testing.T, o envOptions) *handlerEnv {
 	h := extensions.NewHandler(extensions.HandlerOptions{
 		Logger:          log.NopLogger(),
 		Config:          o.cfg,
-		Installer:       extensions.NewInstaller(env.dir, func(id string) bool { return id == "files" }),
+		Installer:       extensions.NewInstaller(env.dir, func(id string) bool { return id == "files" }, log.NopLogger()),
 		Marketplace:     env.marketplace,
 		GatewaySelector: selector,
 		Invalidate:      func() { env.invalidated++ },
@@ -170,6 +176,12 @@ func TestHandler_NoPermission(t *testing.T) {
 	}
 }
 
+func TestHandler_PermissionCheckFails(t *testing.T) {
+	env := newHandlerEnv(t, envOptions{cfg: allOn(), permCheck: true, permCode: rpc.Code_CODE_INTERNAL})
+	rec := env.do(httptest.NewRequest(http.MethodGet, "/web/extensions", nil))
+	require.Equal(t, http.StatusInternalServerError, rec.Code)
+}
+
 func TestHandler_NoUser(t *testing.T) {
 	for name, req := range allRequests(t) {
 		env := newHandlerEnv(t, envOptions{cfg: allOn(), noUser: true})
@@ -218,6 +230,18 @@ func TestHandler_InstallListUninstall(t *testing.T) {
 	require.Empty(t, dirEntries(t, env.dir))
 }
 
+func TestHandler_InstallChecksIDBeforeDownload(t *testing.T) {
+	env := newHandlerEnv(t, envOptions{cfg: allOn(), allowed: true, permCheck: true})
+	require.Equal(t, http.StatusCreated, env.do(installReq("foo", "1.0.0")).Code)
+	require.Equal(t, 1, env.marketplace.downloads)
+
+	for _, id := range []string{"foo", "files"} {
+		rec := env.do(installReq(id, "1.0.0"))
+		require.Equal(t, http.StatusConflict, rec.Code, id)
+	}
+	require.Equal(t, 1, env.marketplace.downloads)
+}
+
 func TestHandler_Upload(t *testing.T) {
 	env := newHandlerEnv(t, envOptions{cfg: allOn(), allowed: true, permCheck: true})
 
@@ -225,10 +249,10 @@ func TestHandler_Upload(t *testing.T) {
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var m extensions.Marker
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &m))
-	require.Equal(t, "my-ext", m.ID)
+	require.Equal(t, "foo", m.ID)
 	require.Equal(t, extensions.SourceUpload, m.Source)
 	require.Equal(t, 1, env.invalidated)
-	require.FileExists(t, filepath.Join(env.dir, "my-ext", "manifest.json"))
+	require.FileExists(t, filepath.Join(env.dir, "foo", "manifest.json"))
 }
 
 func TestHandler_ErrorMapping(t *testing.T) {
@@ -246,7 +270,9 @@ func TestHandler_ErrorMapping(t *testing.T) {
 		{"download failed", func(e *handlerEnv) {
 			e.marketplace.downloadErr = errors.Join(extensions.ErrDownloadFailed, errors.New("boom"))
 		}, func(*testing.T) *http.Request { return installReq("foo", "1.0.0") }, http.StatusBadGateway, "download_failed"},
-		{"too large download", func(e *handlerEnv) { e.marketplace.downloadErr = extensions.ErrTooLarge }, func(*testing.T) *http.Request { return installReq("foo", "1.0.0") }, http.StatusRequestEntityTooLarge, "too_large"},
+		{"too large download", func(e *handlerEnv) {
+			e.marketplace.downloadErr = errors.Join(extensions.ErrDownloadFailed, extensions.ErrTooLarge)
+		}, func(*testing.T) *http.Request { return installReq("foo", "1.0.0") }, http.StatusBadGateway, "download_failed"},
 		{"already installed", func(e *handlerEnv) {
 			require.NoError(t, os.MkdirAll(filepath.Join(e.dir, "foo"), 0o755))
 		}, func(*testing.T) *http.Request { return installReq("foo", "1.0.0") }, http.StatusConflict, "already_installed"},
@@ -312,19 +338,33 @@ func TestHandler_InstallRejectsInvalidMarketplaceID(t *testing.T) {
 	}
 }
 
-func TestHandler_UploadDerivesIDFromFilename(t *testing.T) {
-	for filename, want := range map[string]string{
-		"Vim_Nav 1.0.zip": "vim-nav-1-0",
-		"vim-nav.ZIP":     "vim-nav",
-		// no usable file name, the top-level folder of the zip is used
-		"___.zip": "foo",
+func TestHandler_UploadDerivesID(t *testing.T) {
+	flat := &bytes.Buffer{}
+	zw := zip.NewWriter(flat)
+	for _, e := range appEntries("") {
+		w, _ := zw.Create(e.name)
+		_, _ = w.Write([]byte(e.content))
+	}
+	require.NoError(t, zw.Close())
+
+	for _, tc := range []struct {
+		filename string
+		zip      []byte
+		want     string
+	}{
+		// the top-level folder wins, versioned file names would install copies under other ids
+		{"foo-1.2.0.zip", zipBytes(t), "foo"},
+		{"Vim_Nav 1.0.zip", zipBytes(t), "foo"},
+		// a flat archive is installed under its file name
+		{"Vim_Nav 1.0.zip", flat.Bytes(), "vim-nav-1-0"},
+		{"vim-nav.ZIP", flat.Bytes(), "vim-nav"},
 	} {
 		env := newHandlerEnv(t, envOptions{cfg: allOn(), allowed: true, permCheck: true})
-		rec := env.do(uploadReq(t, filename, zipBytes(t)))
+		rec := env.do(uploadReq(t, tc.filename, tc.zip))
 		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 		var m extensions.Marker
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &m))
-		require.Equal(t, want, m.ID, filename)
+		require.Equal(t, tc.want, m.ID, tc.filename)
 	}
 }
 
