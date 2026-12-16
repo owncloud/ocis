@@ -4,6 +4,7 @@ const $ = (sel) => document.querySelector(sel)
 const form = $('#setup')
 let state = null
 let checked = false
+let extensions = null // whether stable supports App Store extensions, from /api/extensions
 
 async function api(path, body) {
   const opts = body === undefined ? {} : {
@@ -42,6 +43,7 @@ function readForm() {
     search: docker && form.search.checked,
     antivirus: docker && form.antivirus.checked,
     vault: docker && form.vault.checked,
+    extensions: form.extensions.checked,
     mail: form.mail.checked,
     smtpHost: form.smtpHost.value.trim(),
     smtpPort: parseInt(form.smtpPort.value, 10) || 0,
@@ -76,6 +78,7 @@ function fillForm(f) {
   form.search.checked = f.search
   form.antivirus.checked = f.antivirus
   form.vault.checked = f.vault
+  form.extensions.checked = f.extensions
   form.mail.checked = f.mail
   form.smtpHost.value = f.smtpHost
   form.smtpPort.value = f.smtpPort || 587
@@ -115,6 +118,35 @@ function updateVisibility() {
   document.querySelectorAll('[data-show]').forEach((el) => {
     el.hidden = !el.dataset.show.split(' ').every(ruleHolds)
   })
+}
+
+// the stable version may not include App Store extensions yet
+function updateExtensionsNote() {
+  const note = $('#extensions-note')
+  const docker = radio('runtime') === 'docker'
+  const stable = !docker || radio('channel') === 'stable'
+  let text = ''
+  if (form.extensions.checked && stable && extensions) {
+    if (extensions.support === 'no') {
+      text = `Stable oCIS ${extensions.version} does not include App Store extensions. The setting is saved and takes effect once oCIS runs a version that has them. Updates stay on the same major version, see "oCIS versions" in the README.`
+      if (docker) text += ' The "Latest" version has them.'
+    } else if (extensions.support === 'unknown') {
+      text = 'Could not check whether stable oCIS includes App Store extensions.'
+      if (docker) text += ' The "Latest" version has them.'
+    }
+  }
+  note.textContent = text
+  note.hidden = !text
+}
+
+async function loadExtensionsSupport() {
+  if (extensions) return
+  try {
+    extensions = await api('/api/extensions')
+  } catch (e) {
+    extensions = { support: 'unknown' }
+  }
+  updateExtensionsNote()
 }
 
 function showErrors(list) {
@@ -316,7 +348,12 @@ async function init() {
   fillForm(state.form)
   showDataDir()
   updateVisibility()
-  form.addEventListener('change', () => { updateVisibility(); invalidateCheck() })
+  const onExtensions = () => {
+    if (form.extensions.checked) loadExtensionsSupport()
+    updateExtensionsNote()
+  }
+  onExtensions()
+  form.addEventListener('change', () => { updateVisibility(); onExtensions(); invalidateCheck() })
   form.addEventListener('input', invalidateCheck)
   $('#btn-check').addEventListener('click', runCheck)
   document.querySelectorAll('a.more').forEach((a) => a.addEventListener('click', () => {
