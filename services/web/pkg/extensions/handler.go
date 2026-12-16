@@ -34,7 +34,7 @@ var errInvalidRequest = errors.New("invalid_request")
 // MarketplaceClient resolves and downloads marketplace extensions.
 type MarketplaceClient interface {
 	Resolve(ctx context.Context, id, version string) (MarketplaceVersion, error)
-	Download(ctx context.Context, v MarketplaceVersion) (*zip.Reader, func(), error)
+	Download(ctx context.Context, v MarketplaceVersion, dir string) (*zip.Reader, func(), error)
 }
 
 // HandlerOptions configure the Handler.
@@ -163,7 +163,7 @@ func (h *Handler) install(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	zr, cleanup, err := h.Marketplace.Download(r.Context(), v)
+	zr, cleanup, err := h.Marketplace.Download(r.Context(), v, h.Installer.StagingDir())
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -208,7 +208,7 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 			// the extension is installed under the single top-level folder of the archive,
 			// flat archives under their file name
 			fallbackID = IDFromFilename(part.FileName())
-			zr, cleanup, err = ReadArchive(part, MaxArchiveBytes)
+			zr, cleanup, err = ReadArchive(part, h.Installer.StagingDir(), MaxArchiveBytes)
 			if err != nil {
 				cleanup = func() {}
 				h.fail(w, uploadError(err))

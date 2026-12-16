@@ -9,10 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/Masterminds/semver"
@@ -37,6 +41,9 @@ type MarketplaceVersion struct {
 	MinOCIS string `json:"minOCIS,omitempty"`
 	// SHA256 is the optional hex encoded checksum of the archive.
 	SHA256 string `json:"sha256,omitempty"`
+
+	// indexURL is the index that lists the version.
+	indexURL string
 }
 
 type marketplaceIndex struct {
@@ -55,12 +62,13 @@ type Marketplace struct {
 }
 
 // NewMarketplace creates a Marketplace. Only HTTPS is allowed, redirects are capped,
-// and requests time out after 60 seconds.
+// and requests time out after 60 seconds. Downloads are restricted to public addresses, see restrictedTransport.
 func NewMarketplace(repoURLs []string, client *http.Client, ocisVersion *semver.Version) *Marketplace {
 	c := http.Client{}
 	if client != nil {
 		c = *client
 	}
+	c.Transport = restrictedTransport(c.Transport)
 	c.Timeout = downloadTimeout
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) > maxRedirects {
@@ -108,6 +116,7 @@ func (m *Marketplace) Resolve(ctx context.Context, id, version string) (Marketpl
 					}
 					continue
 				}
+				v.indexURL = repoURL
 				return v, nil
 			}
 		}
@@ -172,21 +181,21 @@ func (m *Marketplace) fetchIndex(ctx context.Context, repoURL string) (marketpla
 
 // Download fetches the archive of the given version into a temporary file.
 // The returned cleanup function must be called once the archive is no longer needed.
-func (m *Marketplace) Download(ctx context.Context, v MarketplaceVersion) (*zip.Reader, func(), error) {
-	resp, err := m.get(ctx, v.URL)
+func (m *Marketplace) Download(ctx context.Context, v MarketplaceVersion, dir string) (*zip.Reader, func(), error) {
+	resp, err := m.get(context.WithValue(ctx, dialPolicyKey{}, newDialPolicy(v.indexURL)), v.URL)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer resp.Body.Close()
 
-	// the marketplace serves the archive, so its size and read errors are upstream failures
+	// the marketplace serves the archive, so its size, read and format errors are upstream failures
 	if resp.ContentLength > m.maxArchiveBytes {
 		return nil, nil, errors.Join(ErrDownloadFailed, ErrTooLarge)
 	}
 
 	hash := sha256.New()
-	zr, cleanup, err := ReadArchive(io.TeeReader(resp.Body, hash), m.maxArchiveBytes)
-	if errors.Is(err, ErrReadFailed) || errors.Is(err, ErrTooLarge) {
+	zr, cleanup, err := ReadArchive(io.TeeReader(resp.Body, hash), dir, m.maxArchiveBytes)
+	if errors.Is(err, ErrReadFailed) || errors.Is(err, ErrTooLarge) || errors.Is(err, ErrInvalidArchive) {
 		return nil, nil, errors.Join(ErrDownloadFailed, err)
 	}
 	if err != nil {
@@ -201,10 +210,109 @@ func (m *Marketplace) Download(ctx context.Context, v MarketplaceVersion) (*zip.
 	return zr, cleanup, nil
 }
 
-// ReadArchive buffers the archive into a temporary file and opens it, refusing archives above limit bytes.
+// dialPolicyKey marks requests whose connections are restricted to public addresses.
+type dialPolicyKey struct{}
+
+// dialPolicy lists the hosts a restricted request may connect to regardless of their address.
+type dialPolicy struct {
+	mu      sync.Mutex
+	allowed map[string]struct{}
+}
+
+// newDialPolicy allows the host of the index, internal marketplace mirrors serve the archives themselves.
+func newDialPolicy(indexURL string) *dialPolicy {
+	p := &dialPolicy{allowed: map[string]struct{}{}}
+	if u, err := url.Parse(indexURL); err == nil && u.Host != "" {
+		p.allow(u)
+	}
+	return p
+}
+
+func (p *dialPolicy) allow(u *url.URL) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.allowed[hostPort(u)] = struct{}{}
+}
+
+func (p *dialPolicy) allows(addr string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	_, ok := p.allowed[strings.ToLower(addr)]
+	return ok
+}
+
+func hostPort(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443", "socks5": "1080"}[u.Scheme]
+	}
+	return strings.ToLower(net.JoinHostPort(u.Hostname(), port))
+}
+
+var (
+	errInternalAddress = errors.New("refusing to connect to an internal address")
+	// carrier-grade NAT, used e.g. for the metadata service of some cloud providers
+	sharedAddressSpace = netip.MustParsePrefix("100.64.0.0/10")
+)
+
+func isPublic(a netip.Addr) bool {
+	a = a.Unmap()
+	return a.IsGlobalUnicast() && !a.IsPrivate() && !sharedAddressSpace.Contains(a)
+}
+
+// restrictedTransport keeps the download urls of an index from reaching internal hosts.
+// The address is checked when connecting, so it also covers redirects and dns names resolving to internal addresses.
+// A configured proxy is allowed, it decides itself which hosts are reachable.
+func restrictedTransport(rt http.RoundTripper) *http.Transport {
+	t, ok := rt.(*http.Transport)
+	if !ok || t == nil {
+		t = http.DefaultTransport.(*http.Transport)
+	}
+	t = t.Clone()
+	// reused connections are not checked again, a connection to an index host must not serve a download from another index
+	t.DisableKeepAlives = true
+
+	proxy := t.Proxy
+	t.Proxy = func(req *http.Request) (*url.URL, error) {
+		if proxy == nil {
+			return nil, nil
+		}
+		u, err := proxy(req)
+		if p, ok := req.Context().Value(dialPolicyKey{}).(*dialPolicy); ok && u != nil {
+			p.allow(u)
+		}
+		return u, err
+	}
+
+	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		d := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
+		if p, ok := ctx.Value(dialPolicyKey{}).(*dialPolicy); ok && !p.allows(addr) {
+			d.Control = func(_, address string, _ syscall.RawConn) error {
+				ap, err := netip.ParseAddrPort(address)
+				if err != nil || !isPublic(ap.Addr()) {
+					return errInternalAddress
+				}
+				return nil
+			}
+		}
+		return d.DialContext(ctx, network, addr)
+	}
+	return t
+}
+
+// createTempFile creates the file archives are buffered in, tests replace it to simulate write errors.
+var createTempFile = os.CreateTemp
+
+// ReadArchive buffers the archive into a temporary file in dir and opens it, refusing archives above limit bytes.
+// An empty dir uses the default temporary folder.
 // The returned cleanup function must be called once the archive is no longer needed.
-func ReadArchive(r io.Reader, limit int64) (*zip.Reader, func(), error) {
-	f, err := os.CreateTemp("", "ocis-web-extension-*.zip")
+func ReadArchive(r io.Reader, dir string, limit int64) (*zip.Reader, func(), error) {
+	if dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, nil, err
+		}
+	}
+	f, err := createTempFile(dir, tmpPrefix+"archive-*.zip")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -213,14 +321,15 @@ func ReadArchive(r io.Reader, limit int64) (*zip.Reader, func(), error) {
 		_ = os.Remove(f.Name())
 	}
 
-	n, err := io.Copy(f, io.LimitReader(r, limit+1))
+	n, err := io.Copy(f, io.LimitReader(sourceReader{r}, limit+1))
 	if err != nil {
 		cleanup()
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
 			return nil, nil, ErrTooLarge
 		}
-		return nil, nil, errors.Join(ErrReadFailed, err)
+		// write errors of the temporary file are problems of the server
+		return nil, nil, err
 	}
 	if n > limit {
 		cleanup()
@@ -234,6 +343,17 @@ func ReadArchive(r io.Reader, limit int64) (*zip.Reader, func(), error) {
 	}
 
 	return zr, cleanup, nil
+}
+
+// sourceReader marks errors of the archive source, io.Copy returns the write errors of the temporary file as well.
+type sourceReader struct{ r io.Reader }
+
+func (s sourceReader) Read(p []byte) (int, error) {
+	n, err := s.r.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		err = errors.Join(ErrReadFailed, err)
+	}
+	return n, err
 }
 
 // RepositoriesFromConfig returns the marketplace index urls configured for the app-store app,

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -512,4 +513,85 @@ func TestInstall_FallbackID(t *testing.T) {
 
 	_, err = inst.Install(buildZip(t, appEntries("Draw IO/")...), "", "", marker())
 	require.ErrorIs(t, err, extensions.ErrInvalidID)
+}
+
+type failingCloseFile struct{ *os.File }
+
+func (f failingCloseFile) Close() error {
+	_ = f.File.Close()
+	return syscall.ENOSPC
+}
+
+func TestInstall_FailsWhenClosingAFileFails(t *testing.T) {
+	restore := extensions.SetCreateFile(func(name string) (io.WriteCloser, error) {
+		f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err != nil {
+			return nil, err
+		}
+		return failingCloseFile{f}, nil
+	})
+	defer restore()
+
+	inst, dir := newInstaller(t)
+	_, err := inst.Install(buildZip(t, appEntries("")...), "foo", "", marker())
+	require.ErrorIs(t, err, syscall.ENOSPC)
+	require.NotErrorIs(t, err, extensions.ErrInvalidArchive)
+	require.NoDirExists(t, filepath.Join(dir, "foo"))
+}
+
+func TestInstall_GenericFolderNameFallsBackToFileName(t *testing.T) {
+	for _, folder := range []string{"dist", "build", "out"} {
+		inst, _ := newInstaller(t)
+		id, err := inst.Install(buildZip(t, appEntries(folder+"/")...), "", "my-ext", marker())
+		require.NoError(t, err, folder)
+		require.Equal(t, "my-ext", id, folder)
+	}
+}
+
+func TestInstall_BackslashSeparators(t *testing.T) {
+	// Compress-Archive of PowerShell 5.1 writes windows separators
+	inst, dir := newInstaller(t)
+	id, err := inst.Install(buildZip(t,
+		zipEntry{name: `foo\manifest.json`, content: `{"entrypoint":"js/app.js"}`},
+		zipEntry{name: `foo\js\app.js`, content: "export default {}"},
+	), "", "", marker())
+	require.NoError(t, err)
+	require.Equal(t, "foo", id)
+	require.FileExists(t, filepath.Join(dir, "foo", "js", "app.js"))
+
+	// they are still checked for traversal
+	for _, name := range []string{`..\evil.js`, `foo\..\..\evil.js`, `\evil.js`} {
+		inst, _ := newInstaller(t)
+		_, err := inst.Install(buildZip(t, append(appEntries(""), zipEntry{name: name, content: "x"})...), "", "flat", marker())
+		require.ErrorIs(t, err, extensions.ErrInvalidArchive, name)
+	}
+}
+
+func TestInstaller_ReleasesLocks(t *testing.T) {
+	inst, _ := newInstaller(t)
+	for n := range 100 {
+		require.ErrorIs(t, inst.Uninstall(fmt.Sprintf("missing-%d", n)), extensions.ErrNotFound)
+	}
+	_, err := inst.Install(buildZip(t, appEntries("foo/")...), "", "", marker())
+	require.NoError(t, err)
+	require.NoError(t, inst.Uninstall("foo"))
+	require.Equal(t, 0, inst.Locks())
+}
+
+func TestReadArchive_StagesInAppsFolder(t *testing.T) {
+	inst, dir := newInstaller(t)
+
+	zr, cleanup, err := extensions.ReadArchive(bytes.NewReader(zipBytes(t)), inst.StagingDir(), extensions.MaxArchiveBytes)
+	require.NoError(t, err)
+	require.NotEmpty(t, zr.File)
+	entries := dirEntries(t, dir)
+	require.Len(t, entries, 1)
+	require.True(t, strings.HasPrefix(entries[0], ".tmp-"), entries[0])
+
+	// a killed install leaves the archive behind, Cleanup removes it once it's stale
+	old := time.Now().Add(-2 * time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(dir, entries[0]), old, old))
+	require.NoError(t, inst.Cleanup(time.Hour))
+	require.Empty(t, dirEntries(t, dir))
+	cleanup()
 }

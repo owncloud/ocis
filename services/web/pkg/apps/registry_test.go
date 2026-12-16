@@ -62,9 +62,14 @@ func TestRegistry_ReloadsOnDirMtimeChange(t *testing.T) {
 	require.Equal(t, []string{"foo"}, ids(a))
 	require.Equal(t, []string{"foo"}, ids(b))
 
+	before, err := os.Stat(dir)
+	require.NoError(t, err)
 	staging := t.TempDir()
 	writeApp(t, staging, "bar", nil)
 	require.NoError(t, os.Rename(filepath.Join(staging, "bar"), filepath.Join(dir, "bar")))
+	// filesystems with coarse timestamps may not change the mtime for the rename, set a distinct one
+	later := before.ModTime().Add(time.Second)
+	require.NoError(t, os.Chtimes(dir, later, later))
 
 	require.Equal(t, []string{"bar", "foo"}, ids(a))
 	require.Equal(t, []string{"bar", "foo"}, ids(b))

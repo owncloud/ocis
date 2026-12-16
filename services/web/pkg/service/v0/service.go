@@ -219,7 +219,7 @@ func (p Web) Static(f fs.FS, root string, ttl int) http.HandlerFunc {
 
 // Apps serves the files of the external apps.
 // Installing an extension replaces its files without a restart, so browsers have to revalidate them.
-// Embedded apps have no modification time, they are cached for ttl seconds like the other static assets.
+// Embedded apps and apps placed by the administrator are cached for ttl seconds like the other static assets.
 func (p Web) Apps(f fs.FS, root string, ttl int) http.HandlerFunc {
 	prefix := strings.TrimSuffix(root, "/") + "/"
 	files := http.StripPrefix(prefix, assets.FileServer(f))
@@ -233,7 +233,7 @@ func (p Web) Apps(f fs.FS, root string, ttl int) http.HandlerFunc {
 		}
 
 		w.Header().Set("Cache-Control", "max-age="+strconv.Itoa(ttl))
-		if info, err := fs.Stat(f, name); err == nil && info.Mode().IsRegular() && !info.ModTime().IsZero() {
+		if info, err := fs.Stat(f, name); err == nil && info.Mode().IsRegular() && !info.ModTime().IsZero() && installed(f, name) {
 			// the files may also be replaced by an older version, a cached copy is only valid for the exact same file
 			etag := fmt.Sprintf(`W/"%x-%x"`, info.Size(), info.ModTime().UnixNano())
 			lastModified := info.ModTime().UTC().Format(http.TimeFormat)
@@ -248,6 +248,13 @@ func (p Web) Apps(f fs.FS, root string, ttl int) http.HandlerFunc {
 
 		files.ServeHTTP(w, r)
 	}
+}
+
+// installed reports if the file belongs to an extension installed by the web service, only those change without a restart.
+func installed(f fs.FS, name string) bool {
+	top, _, _ := strings.Cut(name, "/")
+	_, err := fs.Stat(f, path.Join(top, apps.MarkerFile))
+	return err == nil
 }
 
 // notModified reports if the cached copy of the client is the file with the given validators.

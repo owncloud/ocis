@@ -7,8 +7,13 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"net/url"
+	"os"
 	"strings"
 	"testing"
 
@@ -154,7 +159,7 @@ func download(t *testing.T, ms *marketplaceServer, version string) error {
 	m := newMarketplace(ms)
 	v, err := m.Resolve(context.Background(), "foo", version)
 	require.NoError(t, err)
-	zr, cleanup, err := m.Download(context.Background(), v)
+	zr, cleanup, err := m.Download(context.Background(), v, "")
 	if err != nil {
 		return err
 	}
@@ -180,7 +185,7 @@ func TestMarketplace_VerifiesChecksum(t *testing.T) {
 	for version, wantErr := range map[string]bool{"1.0.0": false, "0.9.0": true} {
 		v, err := m.Resolve(context.Background(), "checked", version)
 		require.NoError(t, err)
-		_, cleanup, err := m.Download(context.Background(), v)
+		_, cleanup, err := m.Download(context.Background(), v, "")
 		if wantErr {
 			require.ErrorIs(t, err, extensions.ErrDownloadFailed, version)
 			continue
@@ -212,4 +217,128 @@ func TestMarketplace_IgnoresPrereleaseOfOCISVersion(t *testing.T) {
 	v, err := m.Resolve(context.Background(), "foo", "2.0.0")
 	require.NoError(t, err)
 	require.Equal(t, "2.0.0", v.Version)
+}
+
+func TestMarketplace_RefusesDownloadsFromOtherInternalHosts(t *testing.T) {
+	ms := newMarketplaceServer(t)
+	// a second internal host, the index must not be able to make the server fetch from it
+	internal := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(ms.zip)
+	}))
+	t.Cleanup(internal.Close)
+
+	m := newMarketplace(ms)
+	_, _, err := m.Download(context.Background(), extensions.MarketplaceVersionFromIndex(ms.URL+"/apps.json", internal.URL+"/foo.zip"), "")
+	require.ErrorIs(t, err, extensions.ErrDownloadFailed)
+
+	// redirects are checked as well
+	ms.Config.Handler.(*http.ServeMux).HandleFunc("/to-internal", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, internal.URL+"/foo.zip", http.StatusFound)
+	})
+	_, _, err = m.Download(context.Background(), extensions.MarketplaceVersionFromIndex(ms.URL+"/apps.json", ms.URL+"/to-internal"), "")
+	require.ErrorIs(t, err, extensions.ErrDownloadFailed)
+
+	// downloads from the host of the index are allowed, e.g. for internal mirrors
+	zr, cleanup, err := m.Download(context.Background(), extensions.MarketplaceVersionFromIndex(ms.URL+"/apps.json", ms.URL+"/foo-1.0.0.zip"), "")
+	require.NoError(t, err)
+	defer cleanup()
+	require.NotEmpty(t, zr.File)
+}
+
+func TestIsPublic(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"140.82.121.4":        true,
+		"2606:4700::1111":     true,
+		"127.0.0.1":           false,
+		"::1":                 false,
+		"10.0.0.5":            false,
+		"172.16.0.1":          false,
+		"192.168.1.1":         false,
+		"169.254.169.254":     false,
+		"100.100.100.200":     false,
+		"0.0.0.0":             false,
+		"fc00::1":             false,
+		"fe80::1":             false,
+		"::ffff:10.0.0.1":     false,
+		"::ffff:140.82.121.4": true,
+		"224.0.0.1":           false,
+		"255.255.255.255":     false,
+	} {
+		require.Equal(t, want, extensions.IsPublic(netip.MustParseAddr(addr)), addr)
+	}
+}
+
+func TestMarketplace_AllowsDownloadsThroughAProxy(t *testing.T) {
+	ms := newMarketplaceServer(t)
+	internal := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(ms.zip)
+	}))
+	t.Cleanup(internal.Close)
+
+	// a CONNECT proxy, it decides itself which hosts are reachable
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstream, err := net.Dial("tcp", r.Host)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			upstream.Close()
+			return
+		}
+		go func() { _, _ = io.Copy(upstream, conn); upstream.Close() }()
+		go func() { _, _ = io.Copy(conn, upstream); conn.Close() }()
+	}))
+	t.Cleanup(proxy.Close)
+
+	client := ms.Client()
+	transport := client.Transport.(*http.Transport).Clone()
+	proxyURL, err := url.Parse(proxy.URL)
+	require.NoError(t, err)
+	transport.Proxy = http.ProxyURL(proxyURL)
+	client.Transport = transport
+
+	m := extensions.NewMarketplace([]string{ms.URL + "/apps.json"}, client, semver.MustParse("8.0.0"))
+	zr, cleanup, err := m.Download(context.Background(), extensions.MarketplaceVersionFromIndex(ms.URL+"/apps.json", internal.URL+"/foo.zip"), "")
+	require.NoError(t, err)
+	defer cleanup()
+	require.NotEmpty(t, zr.File)
+}
+
+// readOnlyTempFile returns a temp file that can't be written, like one on a full or read-only volume.
+func readOnlyTempFile(dir, pattern string) (*os.File, error) {
+	f, err := os.CreateTemp(dir, pattern)
+	if err != nil {
+		return nil, err
+	}
+	_ = f.Close()
+	return os.Open(f.Name())
+}
+
+func TestReadArchive_WriteErrorsAreServerErrors(t *testing.T) {
+	defer extensions.SetCreateTempFile(readOnlyTempFile)()
+
+	_, _, err := extensions.ReadArchive(bytes.NewReader(zipBytes(t)), "", extensions.MaxArchiveBytes)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, extensions.ErrReadFailed)
+
+	ms := newMarketplaceServer(t)
+	m := newMarketplace(ms)
+	v, err := m.Resolve(context.Background(), "foo", "1.0.0")
+	require.NoError(t, err)
+	_, _, err = m.Download(context.Background(), v, "")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, extensions.ErrDownloadFailed)
+}
+
+func TestMarketplace_InvalidArchiveIsADownloadFailure(t *testing.T) {
+	ms := newMarketplaceServer(t)
+	ms.Config.Handler.(*http.ServeMux).HandleFunc("/not-a-zip", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("<html>not a zip</html>"))
+	})
+
+	_, _, err := newMarketplace(ms).Download(context.Background(), extensions.MarketplaceVersionFromIndex(ms.URL+"/apps.json", ms.URL+"/not-a-zip"), "")
+	require.ErrorIs(t, err, extensions.ErrDownloadFailed)
 }

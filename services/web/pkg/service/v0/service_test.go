@@ -174,7 +174,8 @@ func TestCore_ServesDeepLinksToHiddenFolders(t *testing.T) {
 func TestApps_RevalidatesFiles(t *testing.T) {
 	installed := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	appFS := fstest.MapFS{
-		"draw-io/js/chunk.js": &fstest.MapFile{Data: []byte("v1"), ModTime: installed},
+		"draw-io/.installed.json": &fstest.MapFile{Data: []byte(`{"id":"draw-io"}`)},
+		"draw-io/js/chunk.js":     &fstest.MapFile{Data: []byte("v1"), ModTime: installed},
 	}
 	s := newServiceWithFS(t, fstest.MapFS{}, appFS)
 
@@ -213,7 +214,8 @@ func TestApps_CachesEmbeddedFiles(t *testing.T) {
 func TestApps_RevalidationEdgeCases(t *testing.T) {
 	installed := time.Date(2026, 12, 15, 10, 0, 0, 500_000_000, time.UTC)
 	appFS := fstest.MapFS{
-		"draw-io/js/chunk.js": &fstest.MapFile{Data: []byte("v1"), ModTime: installed},
+		"draw-io/.installed.json": &fstest.MapFile{Data: []byte(`{"id":"draw-io"}`)},
+		"draw-io/js/chunk.js":     &fstest.MapFile{Data: []byte("v1"), ModTime: installed},
 	}
 	s := newServiceWithFS(t, fstest.MapFS{}, appFS)
 	// like the NoCache middleware of the web service
@@ -266,4 +268,16 @@ func TestApps_RevalidationEdgeCases(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code)
 		require.Equal(t, "v0", rec.Body.String())
 	})
+}
+
+func TestApps_CachesAppsNotInstalledByTheWebService(t *testing.T) {
+	// apps placed by the administrator only change with a restart, like the other static assets
+	s := newServiceWithFS(t, fstest.MapFS{}, fstest.MapFS{
+		"custom/js/app.js": &fstest.MapFile{Data: []byte("app"), ModTime: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)},
+	})
+
+	rec := get(s, "/assets/apps/custom/js/app.js")
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "max-age=604800", rec.Header().Get("Cache-Control"))
+	require.Empty(t, rec.Header().Get("ETag"))
 }

@@ -183,7 +183,7 @@ The zip must contain an application as described in [Application Structure](#app
 zip -r my-ext.zip dist/
 ```
 
-The extension is installed under the name of the single top-level folder in the zip (`draw-io-1.2.0.zip` containing `draw-io/` installs as `draw-io`), so the configuration of the app in `apps.yaml` keeps applying to new versions. Zips without a top-level folder, or with a folder name that is not a valid ID, are installed under their file name (`my-ext.zip` installs as `my-ext`). The name is lowercased and characters other than letters, numbers and dashes are replaced by dashes. Names of built-in or already installed apps cannot be used. Archives are limited to 50 MiB, 1000 entries and 200 MiB unpacked.
+The extension is installed under the name of the single top-level folder in the zip (`draw-io-1.2.0.zip` containing `draw-io/` installs as `draw-io`), so the configuration of the app in `apps.yaml` keeps applying to new versions. Zips without a top-level folder, with a folder name that is not a valid ID, or with a build output folder (`dist`, `build`, `out`), are installed under their file name (`my-ext.zip` installs as `my-ext`). The name is lowercased and characters other than letters, numbers and dashes are replaced by dashes. Names of built-in or already installed apps cannot be used. Archives are limited to 50 MiB, 1000 entries and 200 MiB unpacked.
 
 **Notes**
 

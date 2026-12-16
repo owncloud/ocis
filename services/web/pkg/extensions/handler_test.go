@@ -45,7 +45,7 @@ func (f *fakeMarketplace) Resolve(_ context.Context, id, version string) (extens
 	return extensions.MarketplaceVersion{Version: version, URL: "https://example.com/" + id + ".zip"}, nil
 }
 
-func (f *fakeMarketplace) Download(_ context.Context, _ extensions.MarketplaceVersion) (*zip.Reader, func(), error) {
+func (f *fakeMarketplace) Download(_ context.Context, _ extensions.MarketplaceVersion, _ string) (*zip.Reader, func(), error) {
 	f.downloads++
 	if f.downloadErr != nil {
 		return nil, nil, f.downloadErr

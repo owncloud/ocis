@@ -118,7 +118,13 @@ type Installer struct {
 	maxUnpackedBytes int64
 
 	mu    sync.Mutex
-	locks map[string]*sync.Mutex
+	locks map[string]*idLock
+}
+
+// idLock serializes operations on one id, refs counts the holder and waiters so it can be removed when unused.
+type idLock struct {
+	sync.Mutex
+	refs int
 }
 
 // NewInstaller creates an Installer for the given apps folder,
@@ -133,7 +139,7 @@ func NewInstaller(appsPath string, reserved func(id string) bool, logger log.Log
 		logger:           logger,
 		maxEntries:       MaxEntries,
 		maxUnpackedBytes: MaxUnpackedBytes,
-		locks:            map[string]*sync.Mutex{},
+		locks:            map[string]*idLock{},
 	}
 }
 
@@ -141,14 +147,26 @@ func (i *Installer) lock(id string) func() {
 	i.mu.Lock()
 	l, ok := i.locks[id]
 	if !ok {
-		l = &sync.Mutex{}
+		l = &idLock{}
 		i.locks[id] = l
 	}
+	l.refs++
 	i.mu.Unlock()
 
 	l.Lock()
-	return l.Unlock
+	return func() {
+		l.Unlock()
+		i.mu.Lock()
+		if l.refs--; l.refs == 0 {
+			delete(i.locks, id)
+		}
+		i.mu.Unlock()
+	}
 }
+
+// StagingDir returns the folder archives are buffered in, the apps folder,
+// so Cleanup also removes archives left behind by an interrupted install.
+func (i *Installer) StagingDir() string { return i.appsPath }
 
 // Available reports if an extension can be installed under id, Install checks it again while holding the lock.
 func (i *Installer) Available(id string) error {
@@ -164,6 +182,9 @@ func (i *Installer) Available(id string) error {
 	return nil
 }
 
+// genericFolders are build output folders, they don't name the extension they contain.
+var genericFolders = map[string]bool{"dist": true, "build": true, "out": true}
+
 // Install unpacks the archive into the apps folder and returns the id of the installed extension.
 // An empty id falls back to the single top-level folder of the archive, then to fallbackID.
 func (i *Installer) Install(zr *zip.Reader, id, fallbackID string, m Marker) (string, error) {
@@ -178,7 +199,7 @@ func (i *Installer) Install(zr *zip.Reader, id, fallbackID string, m Marker) (st
 
 	switch {
 	case id != "":
-	case folderID != "" && (fallbackID == "" || ValidateID(folderID) == nil):
+	case folderID != "" && (fallbackID == "" || (ValidateID(folderID) == nil && !genericFolders[folderID])):
 		id = folderID
 	default:
 		id = fallbackID
@@ -248,6 +269,12 @@ func (i *Installer) Install(zr *zip.Reader, id, fallbackID string, m Marker) (st
 	return id, nil
 }
 
+// entryName returns the name of an archive entry with forward slashes,
+// Compress-Archive of PowerShell 5.1 writes windows separators.
+func entryName(f *zip.File) string {
+	return strings.ReplaceAll(f.Name, `\`, "/")
+}
+
 // analyze validates all entry names and finds the folder that holds the manifest.
 func (i *Installer) analyze(zr *zip.Reader) (files []*zip.File, prefix string, folderID string, err error) {
 	topLevel := map[string]struct{}{}
@@ -255,11 +282,11 @@ func (i *Installer) analyze(zr *zip.Reader) (files []*zip.File, prefix string, f
 	var declared uint64
 
 	for _, f := range zr.File {
-		name := f.Name
+		name := entryName(f)
 		if strings.HasPrefix(name, "__MACOSX/") || path.Base(name) == ".DS_Store" {
 			continue
 		}
-		if name == "" || strings.Contains(name, `\`) || strings.HasPrefix(name, "/") {
+		if name == "" || strings.HasPrefix(name, "/") {
 			return nil, "", "", ErrInvalidArchive
 		}
 		clean := path.Clean(name)
@@ -292,7 +319,7 @@ func (i *Installer) analyze(zr *zip.Reader) (files []*zip.File, prefix string, f
 	if len(topLevel) == 1 {
 		for top := range topLevel {
 			for _, f := range files {
-				if path.Clean(f.Name) == top+"/"+manifestFile {
+				if path.Clean(entryName(f)) == top+"/"+manifestFile {
 					return files, top + "/", top, nil
 				}
 			}
@@ -306,7 +333,7 @@ func (i *Installer) extract(files []*zip.File, prefix, dst string) error {
 	remaining := i.maxUnpackedBytes
 
 	for _, f := range files {
-		rel := strings.TrimPrefix(path.Clean(f.Name), prefix)
+		rel := strings.TrimPrefix(path.Clean(entryName(f)), prefix)
 		if rel == "" || rel == "." || rel == strings.TrimSuffix(prefix, "/") {
 			continue
 		}
@@ -345,6 +372,11 @@ func archiveError(err error) error {
 	return err
 }
 
+// createFile creates the files of an extension, tests replace it to simulate write errors.
+var createFile = func(name string) (io.WriteCloser, error) {
+	return os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+}
+
 func extractFile(f *zip.File, target string, remaining int64) (int64, error) {
 	rc, err := f.Open()
 	if err != nil {
@@ -352,22 +384,23 @@ func extractFile(f *zip.File, target string, remaining int64) (int64, error) {
 	}
 	defer rc.Close()
 
-	out, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	out, err := createFile(target)
 	if err != nil {
 		return 0, archiveError(err)
 	}
-	defer out.Close()
 
 	// do not trust the declared size, limit what is actually written
 	n, err := io.Copy(out, io.LimitReader(rc, remaining+1))
 	if err != nil {
+		_ = out.Close()
 		return n, errors.Join(ErrInvalidArchive, err)
 	}
 	if n > remaining {
+		_ = out.Close()
 		return n, ErrTooLarge
 	}
-
-	return n, nil
+	// full or quota-limited volumes may only report the failed write when the file is closed
+	return n, out.Close()
 }
 
 func validateManifest(dir string) error {
@@ -475,7 +508,7 @@ func (i *Installer) Cleanup(maxAge time.Duration) error {
 
 	var errs []error
 	for _, e := range entries {
-		if !e.IsDir() || (!strings.HasPrefix(e.Name(), tmpPrefix) && !strings.HasPrefix(e.Name(), trashPrefix)) {
+		if !strings.HasPrefix(e.Name(), tmpPrefix) && !strings.HasPrefix(e.Name(), trashPrefix) {
 			continue
 		}
 		info, err := e.Info()
