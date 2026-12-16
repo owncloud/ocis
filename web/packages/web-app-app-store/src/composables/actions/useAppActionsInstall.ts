@@ -40,7 +40,10 @@ export const useAppActionsInstall = () => {
     label: () => $gettext('Install'),
     // the tile and the details header hide install for available apps, they offer uninstall instead.
     // version rows keep it visible but disabled, so it is clear why another version can't be installed.
-    isVisible: (options) => unref(canManage) && (!!options.version || !isAlreadyAvailable(options)),
+    isVisible: (options) =>
+      unref(canManage) &&
+      !!getVersion(options) &&
+      (!!options.version || !isAlreadyAvailable(options)),
     isDisabled: (options) =>
       pendingInstalls.has(options.app.id) ||
       isAlreadyAvailable(options) ||
@@ -67,10 +70,10 @@ export const useAppActionsInstall = () => {
       return $gettext('Requires oCIS ≥ %{version}', { version: getVersion(options)?.minOCIS })
     },
     handler: async (options) => {
-      if (pendingInstalls.has(options.app.id)) {
+      const version = getVersion(options)
+      if (!version || pendingInstalls.has(options.app.id)) {
         return
       }
-      const version = getVersion(options)
       pendingInstalls.add(options.app.id)
       try {
         const { data } = await clientService.httpAuthenticated.post<ExtensionMarker>(

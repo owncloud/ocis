@@ -25,6 +25,18 @@ describe('useAppActionsInstall', () => {
     })
   })
 
+  describe('apps without versions', () => {
+    it('is hidden and does not install', async () => {
+      await run({}, async ({ installAppAction }, mocks) => {
+        const app = makeApp('vim-nav', [])
+        expect(installAppAction.isVisible({ app })).toBe(false)
+        await installAppAction.handler({ app })
+        expect(mocks.$clientService.httpAuthenticated.post).not.toHaveBeenCalled()
+        expect(useMessages().showErrorMessage).not.toHaveBeenCalled()
+      })
+    })
+  })
+
   describe('already available apps', () => {
     const marketplaceApp = () => makeApp('com.github.owncloud.web-extensions.draw-io')
     it('is hidden for an installed app', () => {

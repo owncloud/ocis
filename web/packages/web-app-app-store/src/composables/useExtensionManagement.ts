@@ -58,6 +58,10 @@ export const useExtensionManagement = () => {
 
   const getErrorCode = (error: unknown) => ((error as HttpError)?.data as { error?: string })?.error
 
+  // errors the user can act on, like picking another file
+  const isKnownError = (error: unknown) =>
+    !!unref(errorMessages)[getErrorCode(error)] || (error as HttpError)?.statusCode === 413
+
   const getErrorMessage = (error: unknown) => {
     const httpError = error as HttpError
     const code = getErrorCode(error)
@@ -91,6 +95,7 @@ export const useExtensionManagement = () => {
     isReserved,
     isConfigured,
     getErrorCode,
+    isKnownError,
     getErrorMessage,
     showRefreshMessage
   }

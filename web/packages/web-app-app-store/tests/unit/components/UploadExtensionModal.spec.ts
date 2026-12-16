@@ -12,8 +12,7 @@ import { ExtensionEnv, marker, pluginOptions } from '../helpers/extensionTestHel
 
 const selectors = {
   fileInput: '#upload-extension-file',
-  installName: '.upload-extension-name',
-  installNameError: '.upload-extension-name-error'
+  uploadError: '.upload-extension-error'
 }
 
 describe('UploadExtensionModal', () => {
@@ -22,38 +21,18 @@ describe('UploadExtensionModal', () => {
     expect(wrapper.find('#upload-extension-id').exists()).toBe(false)
   })
 
-  it('shows the name derived from the file name', async () => {
-    const { wrapper } = getWrapper({})
-    await selectFile(wrapper, 'Vim_Nav 1.0.zip')
-    expect(wrapper.find(selectors.installName).text()).toContain('vim-nav-1-0')
-    expect(lastConfirmDisabled(wrapper)).toBe(false)
-  })
-
   it('disables submit without a file', () => {
     const { wrapper } = getWrapper({})
     expect(lastConfirmDisabled(wrapper)).toBe(true)
   })
 
-  it('disables submit when the name is already installed', async () => {
-    const { wrapper } = getWrapper({ installed: ['vim-nav'] })
-    await selectFile(wrapper, 'vim-nav.zip')
-    expect(lastConfirmDisabled(wrapper)).toBe(true)
-    expect(wrapper.find(selectors.installNameError).text()).toBe(
-      'An extension with this name is already installed.'
-    )
-  })
-
-  it('disables submit when the name belongs to a built-in app', async () => {
-    const { wrapper } = getWrapper({ apps: ['files'] })
-    await selectFile(wrapper, 'files.zip')
-    expect(lastConfirmDisabled(wrapper)).toBe(true)
-  })
-
-  it('allows unusable file names, the server falls back to the folder name', async () => {
-    const { wrapper } = getWrapper({})
-    await selectFile(wrapper, '___.zip')
-    expect(wrapper.find(selectors.installName).exists()).toBe(false)
-    expect(lastConfirmDisabled(wrapper)).toBe(false)
+  it('leaves the install name to the server', async () => {
+    // the server installs under the top-level folder of the archive, the file name says nothing about it
+    const { wrapper } = getWrapper({ installed: ['vim-nav'], apps: ['files'] })
+    for (const name of ['vim-nav.zip', 'files.zip']) {
+      await selectFile(wrapper, name)
+      expect(lastConfirmDisabled(wrapper)).toBe(false)
+    }
   })
 
   it('uploads the file and shows a refresh notification', async () => {
@@ -74,16 +53,34 @@ describe('UploadExtensionModal', () => {
     )
   })
 
-  it('shows a translated error on failure', async () => {
+  it('keeps the modal open and shows known errors inline', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const { wrapper, mocks } = getWrapper({})
     mocks.$clientService.httpAuthenticated.post.mockImplementation(() =>
-      mockHttpError(400, { error: 'invalid_archive' })
+      mockHttpError(409, { error: 'already_installed' })
     )
+    await selectFile(wrapper, 'vim-nav.zip')
+    await expect(
+      (wrapper.vm as unknown as { onConfirm: () => Promise<void> }).onConfirm()
+    ).rejects.toBeDefined()
+    expect(wrapper.find(selectors.uploadError).text()).toBe(
+      'An extension with this ID is already installed.'
+    )
+    expect(useMessages().showErrorMessage).not.toHaveBeenCalled()
+
+    // picking another file clears the error
+    await selectFile(wrapper, 'other.zip')
+    expect(wrapper.find(selectors.uploadError).exists()).toBe(false)
+  })
+
+  it('shows unexpected errors as a message and closes', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { wrapper, mocks } = getWrapper({})
+    mocks.$clientService.httpAuthenticated.post.mockImplementation(() => mockHttpError(500, {}))
     await selectFile(wrapper, 'vim-nav.zip')
     await (wrapper.vm as unknown as { onConfirm: () => Promise<void> }).onConfirm()
     expect(useMessages().showErrorMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ desc: 'The file is not a valid extension archive.' })
+      expect.objectContaining({ desc: 'An unexpected error occurred.' })
     )
   })
 })

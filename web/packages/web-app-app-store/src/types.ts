@@ -80,25 +80,8 @@ export const ExtensionMarkerSchema = z.object({
 })
 export type ExtensionMarker = z.infer<typeof ExtensionMarkerSchema>
 
-export const EXTENSION_ID_PATTERN = /^[a-z0-9-]{1,64}$/
-
 /**
  * Marketplace ids are reverse-DNS like "com.github.owncloud.web-extensions.draw-io",
  * extensions are installed under the last segment ("draw-io").
  */
 export const toExtensionId = (appId: string) => (appId || '').split('.').pop()
-
-/**
- * Derives the install name from an archive file name like "Vim_Nav 1.0.zip" ("vim-nav-1-0"),
- * mirrors the server. Returns an empty string if nothing usable is left.
- */
-export const extensionIdFromFilename = (filename: string) => {
-  const name = (filename || '')
-    .replace(/\.zip$/i, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64)
-    .replace(/-+$/, '')
-  return EXTENSION_ID_PATTERN.test(name) ? name : ''
-}
