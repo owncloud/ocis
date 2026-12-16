@@ -85,6 +85,9 @@ class TusClient {
 	 * @return string
 	 */
 	private function getUploadChecksumHeader(): string {
+		if ($this->checksum !== '') {
+			return $this->checksumAlgorithm . ' ' . base64_encode($this->checksum);
+		}
 		$hash = hash_file($this->checksumAlgorithm, $this->filePath, true);
 		if ($hash === false) {
 			throw new RuntimeException("Cannot checksum file: $this->filePath");
