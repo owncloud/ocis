@@ -64,6 +64,7 @@ import (
 	storageshares "github.com/owncloud/ocis/v2/services/storage-shares/pkg/command"
 	storageSystem "github.com/owncloud/ocis/v2/services/storage-system/pkg/command"
 	storageusers "github.com/owncloud/ocis/v2/services/storage-users/pkg/command"
+	telemetry "github.com/owncloud/ocis/v2/services/telemetry/pkg/command"
 	thumbnails "github.com/owncloud/ocis/v2/services/thumbnails/pkg/command"
 	userlog "github.com/owncloud/ocis/v2/services/userlog/pkg/command"
 	users "github.com/owncloud/ocis/v2/services/users/pkg/command"
@@ -335,6 +336,11 @@ func NewService(ctx context.Context, options ...Option) (*Service, error) {
 		cfg.Audit.Context = ctx
 		cfg.Audit.Commons = cfg.Commons
 		return runServerCommand(ctx, audit.Server(cfg.Audit))
+	})
+	areg(opts.Config.Telemetry.Service.Name, func(ctx context.Context, cfg *ociscfg.Config) error {
+		cfg.Telemetry.Context = ctx
+		cfg.Telemetry.Commons = cfg.Commons
+		return runServerCommand(ctx, telemetry.Server(cfg.Telemetry))
 	})
 	areg(opts.Config.AuthApp.Service.Name, func(ctx context.Context, cfg *ociscfg.Config) error {
 		cfg.AuthApp.Context = ctx

@@ -58,6 +58,7 @@ OCIS_MODULES = \
 	services/storage-publiclink \
 	services/storage-shares \
 	services/storage-users \
+	services/telemetry \
 	services/thumbnails \
 	services/userlog \
 	services/users \

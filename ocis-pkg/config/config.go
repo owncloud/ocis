@@ -39,6 +39,7 @@ import (
 	storageshares "github.com/owncloud/ocis/v2/services/storage-shares/pkg/config"
 	storagesystem "github.com/owncloud/ocis/v2/services/storage-system/pkg/config"
 	storageusers "github.com/owncloud/ocis/v2/services/storage-users/pkg/config"
+	telemetry "github.com/owncloud/ocis/v2/services/telemetry/pkg/config"
 	thumbnails "github.com/owncloud/ocis/v2/services/thumbnails/pkg/config"
 	userlog "github.com/owncloud/ocis/v2/services/userlog/pkg/config"
 	users "github.com/owncloud/ocis/v2/services/users/pkg/config"
@@ -116,6 +117,7 @@ type Config struct {
 	Settings          *settings.Config       `yaml:"settings"`
 	Sharing           *sharing.Config        `yaml:"sharing"`
 	SSE               *sse.Config            `yaml:"sse"`
+	Telemetry         *telemetry.Config      `yaml:"telemetry"`
 	StorageSystem     *storagesystem.Config  `yaml:"storage_system"`
 	StoragePublicLink *storagepublic.Config  `yaml:"storage_public"`
 	StorageShares     *storageshares.Config  `yaml:"storage_shares"`

@@ -1,0 +1,8 @@
+# Keeps the bucket in RAM, for hosts where MinIO refuses writes on a nearly full disk (demo.sh, MINIO_TMPFS=1).
+services:
+  minio:
+    volumes: !override
+      - type: tmpfs
+        target: /data
+        tmpfs:
+          size: 1073741824

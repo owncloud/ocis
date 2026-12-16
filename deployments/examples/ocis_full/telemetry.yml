@@ -1,0 +1,101 @@
+---
+# Telemetry data flow for the community stack:
+#   ocis telemetry service -> POST /ocis-telemetry -> telemetry-receiver -> MinIO (JSON) -> ClickHouse s3() -> Grafana
+# Needs S3NG_MINIO=:minio.yml (the receiver creates the bucket "${TELEMETRY_BUCKET}").
+# The ocis image must contain the telemetry service: config/telemetry/build.sh builds an ocis binary
+# that is mounted over /usr/bin/ocis, and the receiver and seed binaries.
+# Grafana is also defined in monitoring_tracing/tempo.yml; both overlays merge.
+services:
+  # Docker Hub denies minio/minio and quay.io has no manifest for it; MINIO_IMAGE overrides the image.
+  minio:
+    image: ${MINIO_IMAGE:-minio/minio:${MINIO_DOCKER_TAG}}
+
+  ocis:
+    environment:
+      OCIS_ADD_RUN_SERVICES: ${START_ADDITIONAL_SERVICES},telemetry
+      TELEMETRY_ENDPOINT: ${TELEMETRY_ENDPOINT:-http://telemetry-receiver:8080/ocis-telemetry}
+      TELEMETRY_INTERVAL: ${TELEMETRY_INTERVAL:-60s}
+    volumes:
+      - ./config/telemetry/bin/ocis:/usr/bin/ocis:ro
+
+  telemetry-receiver:
+    image: alpine:latest
+    networks:
+      ocis-net:
+    depends_on:
+      - minio
+    entrypoint: ["/telemetry-receiver"]
+    environment:
+      S3_ENDPOINT: ${S3NG_ENDPOINT:-http://minio:9000}
+      S3_ACCESS_KEY: ${S3NG_ACCESS_KEY:-ocis}
+      S3_SECRET_KEY: ${S3NG_SECRET_KEY:-ocis-secret-key}
+      TELEMETRY_BUCKET: ${TELEMETRY_BUCKET:-ocis-telemetry}
+    volumes:
+      - ./config/telemetry/bin/telemetry-receiver:/telemetry-receiver:ro
+    logging:
+      driver: ${LOG_DRIVER:-local}
+    restart: always
+
+  # docker compose run --rm telemetry-seed
+  telemetry-seed:
+    image: alpine:latest
+    profiles: ["seed"]
+    networks:
+      ocis-net:
+    depends_on:
+      - telemetry-receiver
+    entrypoint: ["/telemetry-seed"]
+    environment:
+      S3_ENDPOINT: ${S3NG_ENDPOINT:-http://minio:9000}
+      S3_ACCESS_KEY: ${S3NG_ACCESS_KEY:-ocis}
+      S3_SECRET_KEY: ${S3NG_SECRET_KEY:-ocis-secret-key}
+      TELEMETRY_BUCKET: ${TELEMETRY_BUCKET:-ocis-telemetry}
+    volumes:
+      - ./config/telemetry/bin/telemetry-seed:/telemetry-seed:ro
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:${CLICKHOUSE_DOCKER_TAG:-latest}
+    networks:
+      ocis-net:
+    depends_on:
+      - minio
+    environment:
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-telemetry}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-telemetry}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+      S3_ENDPOINT: ${S3NG_ENDPOINT:-http://minio:9000}
+      S3_ACCESS_KEY: ${S3NG_ACCESS_KEY:-ocis}
+      S3_SECRET_KEY: ${S3NG_SECRET_KEY:-ocis-secret-key}
+      TELEMETRY_BUCKET: ${TELEMETRY_BUCKET:-ocis-telemetry}
+    volumes:
+      - ./config/telemetry/clickhouse-init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    logging:
+      driver: ${LOG_DRIVER:-local}
+    restart: always
+
+  grafana:
+    image: grafana/grafana:${GRAFANA_DOCKER_TAG}
+    networks:
+      ocis-net:
+    depends_on:
+      - clickhouse
+    volumes:
+      - ./config/telemetry/grafana-datasource.yaml:/etc/grafana/provisioning/datasources/telemetry.yaml:ro
+      - ./config/telemetry/grafana-dashboards.yaml:/etc/grafana/provisioning/dashboards/telemetry.yaml:ro
+      - ./config/telemetry/dashboard.json:/var/lib/grafana/dashboards/telemetry.json:ro
+    environment:
+      GF_INSTALL_PLUGINS: grafana-clickhouse-datasource
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-telemetry}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-telemetry}
+      # Anonymous admin access. Do not use this on a public host.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    logging:
+      driver: ${LOG_DRIVER:-local}
+    restart: always
+
+networks:
+  ocis-net:
