@@ -27,7 +27,7 @@ changelog/            changelog entries (calens)
 ```bash
 make generate                              # generate assets; needed before the first build
 make -C ocis build                         # binary at ./ocis/bin/ocis
-./ocis/bin/ocis init --insecure true      # without --insecure, init waits for a prompt on stdin
+./ocis/bin/ocis init --insecure true      # local development only: disables TLS certificate checks
 IDM_CREATE_DEMO_USERS=true ./ocis/bin/ocis server
 
 make -C services/<service> test            # unit tests for one service
@@ -37,6 +37,10 @@ make -C services/<service> l10n-read       # update the translation template aft
 make check-env-var-annotations             # validate env var struct tags
 make changelog-lint                        # validate changelog titles
 ```
+
+`ocis init` without `--insecure` waits for an answer on stdin, which hangs a non-interactive shell.
+`--insecure true` disables certificate checks, so use it only on a local development machine, never
+for an instance reachable from outside.
 
 Before you open a pull request, run the tests and the linter for every service you touched.
 If you changed acceptance tests, also run `make test-gherkin-lint` and `make test-php-style`.
@@ -61,7 +65,16 @@ the generated release notes; the individual commits on your branch do not land o
   so that an administrator understands what changed without opening the pull request.
 - **Commits** (checked by CI): Conventional Commits as well, see [COMMIT_CONVENTION.md](COMMIT_CONVENTION.md).
 - **DCO sign-off** (checked by the DCO app): every commit needs a `Signed-off-by:` trailer that matches
-  the commit author. Use `git commit -s`. To fix existing commits, run `git rebase --signoff master`.
+  the commit author. Use `git commit -s`. To add it to existing commits without moving the branch
+  or touching commits that are not yours:
+
+  ```bash
+  git fetch https://github.com/owncloud/ocis.git master
+  git rebase --signoff "$(git merge-base HEAD FETCH_HEAD)"
+  ```
+
+  Do not use `git rebase --signoff master`: if your local `master` is behind, it also rewrites
+  upstream commits, and they end up in your pull request.
 - **Signed commits:** please sign your commits with GPG or SSH (`git commit -S`).
 
 ### Changelog entry
