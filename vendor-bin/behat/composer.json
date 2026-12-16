@@ -16,6 +16,7 @@
     "rdx/behat-variables": "^1.2",
     "sensiolabs/behat-page-object-extension": "^2.3",
     "symfony/translation": "^5.4",
+    "symfony/http-foundation": "^5.4",
     "sabre/xml": "^2.2",
     "guzzlehttp/guzzle": "^7.7",
     "phpunit/phpunit": "^9.6",
