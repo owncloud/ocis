@@ -1,6 +1,10 @@
 <template>
   <li class="app-tile oc-card oc-card-default oc-card-rounded">
-    <router-link :to="{ name: `${APPID}-details`, params: { appId: encodeURIComponent(app.id) } }">
+    <router-link
+      :to="{ name: `${APPID}-details`, params: { appId: encodeURIComponent(app.id) } }"
+      tabindex="-1"
+      aria-hidden="true"
+    >
       <app-image-gallery :app="app" />
     </router-link>
     <div class="app-tile-body oc-card-body oc-p">
