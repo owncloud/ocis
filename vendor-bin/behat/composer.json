@@ -3,17 +3,6 @@
     "platform": {
       "php": "8.4"
     },
-    "policy": {
-      "advisories": {
-        "ignore-id": [
-          "PKSA-f9j7-4qg7-xnh7",
-          "PKSA-b567-hr8h-6y87",
-          "PKSA-4m8w-st5d-6d84",
-          "PKSA-f7y1-63y2-26n7",
-          "PKSA-csyb-yc4p-mnbs"
-        ]
-      }
-    },
     "allow-plugins": {
       "composer/package-versions-deprecated": true
     }
@@ -27,11 +16,11 @@
     "rdx/behat-variables": "^1.2",
     "sensiolabs/behat-page-object-extension": "^2.3",
     "symfony/translation": "^5.4",
+    "symfony/http-foundation": "^5.4",
     "sabre/xml": "^2.2",
     "guzzlehttp/guzzle": "^7.7",
     "phpunit/phpunit": "^9.6",
     "laminas/laminas-ldap": "^2.15",
-    "ankitpokhrel/tus-php": "^2.3",
     "swaggest/json-schema": "^0.12.42",
     "splitbrain/php-archive": "^1.3"
   }
