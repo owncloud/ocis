@@ -9,6 +9,8 @@ export class VaultPage {
   public readonly qrImage: Locator
   public readonly oneTimeCodeTextbox: Locator
   public readonly otpSubmitButton: Locator
+  public readonly breadcrumb: Locator
+  public readonly breadcrumbModeItem: Locator
   public readonly driveBreadcrumb: Locator
   public readonly vaultBreadcrumb: Locator
   public readonly accessDeniedLoginButton: Locator
@@ -26,8 +28,10 @@ export class VaultPage {
     this.qrImage = page.locator('#kc-totp-secret-qr-code')
     this.oneTimeCodeTextbox = page.locator('#totp')
     this.otpSubmitButton = page.getByRole('button', { name: 'Submit' })
-    this.driveBreadcrumb = page.getByRole('link', { name: 'Drive', exact: true })
-    this.vaultBreadcrumb = page.getByRole('link', { name: 'Vault' })
+    this.breadcrumb = page.locator('#files-breadcrumb')
+    this.breadcrumbModeItem = this.breadcrumb.locator('li').first()
+    this.driveBreadcrumb = this.breadcrumbModeItem.getByRole('link', { name: 'Drive', exact: true })
+    this.vaultBreadcrumb = this.breadcrumbModeItem.getByRole('link', { name: 'Vault', exact: true })
     this.accessDeniedLoginButton = page.locator('#exitAnchor')
     this.accessDeniedCardTitle = page.locator('.oc-login-card-title')
     this.accessDeniedCardHint = page.locator('.oc-login-card-body p')

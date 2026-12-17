@@ -63,6 +63,22 @@ export async function userIsInDriveMode({ stepUser }: { stepUser: string }): Pro
 }
 
 /**
+ * Assert the breadcrumb bar displays the expected mode (Drive or Vault)
+ */
+export async function userSeesModeInBreadcrumb({
+  stepUser,
+  mode
+}: {
+  stepUser: string
+  mode: 'Drive' | 'Vault'
+}): Promise<void> {
+  const world = getWorld()
+  const { page } = world.actorsEnvironment.getActor({ key: stepUser })
+  const vaultPage = new VaultPage({ page })
+  await expect(vaultPage.breadcrumbModeItem).toHaveText(mode)
+}
+
+/**
  * Navigate straight to a vault URL, simulating URL manipulation
  */
 export async function userNavigatesToVaultViaUrl({
