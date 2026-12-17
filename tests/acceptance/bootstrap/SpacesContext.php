@@ -4885,7 +4885,7 @@ class SpacesContext implements Context {
 				$this->buildXpathErrorMessage(
 					$responseXmlObject,
 					$xpaths,
-					"Found multiple elements for '<$itemToFind>' in the XML response",
+					"Found none or multiple elements for '<$itemToFind>' in the XML response",
 				),
 			);
 			Assert::assertNotEmpty(
