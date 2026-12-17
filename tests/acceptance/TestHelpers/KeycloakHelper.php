@@ -166,6 +166,7 @@ class KeycloakHelper {
 	 * @param string $roleName
 	 *
 	 * @return array
+	 * @throws InvalidArgumentException
 	 */
 	private static function getRealmRole(string $roleName): array {
 		$roleId = self::OCIS_KEYCLOAK_USER_ROLE_IDS[$roleName]
@@ -174,6 +175,27 @@ class KeycloakHelper {
 			'id' => $roleId,
 			'name' => $roleName,
 		];
+	}
+
+	/**
+	 * @param string $roleName
+	 *
+	 * @return bool
+	 * @throws InvalidArgumentException
+	 */
+	public static function isRealmRoleAllowedForMfa(string $roleName): bool {
+		switch ($roleName) {
+			case 'Admin':
+			case 'Space Admin':
+				return true;
+
+			case 'User':
+			case 'User Light':
+				return false;
+
+			default:
+				throw new InvalidArgumentException("Unknown oCIS role: {$roleName}");
+		}
 	}
 
 	/**
