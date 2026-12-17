@@ -1,5 +1,6 @@
 import { Page } from '@playwright/test'
 import * as po from './actions'
+import { QuotaType } from '../../../environment/constants'
 
 export class Account {
   #page: Page
@@ -8,8 +9,8 @@ export class Account {
     this.#page = page
   }
 
-  getQuotaValue(): Promise<string> {
-    return po.getQuotaValue({ page: this.#page })
+  getQuotaValue(args: { reload?: boolean; type?: QuotaType } = {}): Promise<string> {
+    return po.getQuotaValue({ page: this.#page, ...args })
   }
 
   getUserInfo(key: string): Promise<string> {
