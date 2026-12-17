@@ -25,6 +25,15 @@ import { AppConfigObject, ClassicApplicationScript } from '@ownclouders/web-pkg'
 
 export { NextApplication } from './next'
 
+/**
+ * returns the import map of the apps built within this mono repo, which is injected into
+ * index.html as a JSON data block at build time (see the `import-map` plugin in vite.config.ts)
+ */
+export const getWebAppsMap = (): Record<string, string> => {
+  const mapElement = document.getElementById('web-apps-map')
+  return mapElement ? JSON.parse(mapElement.textContent) : {}
+}
+
 // shim requirejs, trust me it's there... :
 const { requirejs, define } = window as any
 
@@ -104,7 +113,7 @@ export const buildApplication = async ({
         applicationScript = await loadScriptRequireJS<ClassicApplicationScript>(applicationPath)
       }
     } else {
-      const productionModule = window.WEB_APPS_MAP?.[applicationPath]
+      const productionModule = getWebAppsMap()[applicationPath]
       if (productionModule) {
         applicationScript =
           await loadScriptDynamicImport<ClassicApplicationScript>(productionModule)
