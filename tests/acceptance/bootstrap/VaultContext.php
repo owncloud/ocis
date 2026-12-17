@@ -172,9 +172,13 @@ class VaultContext implements Context {
 			return;
 		}
 		$userAttribute = $this->featureContext->getCreatedKeycloakUsers()[strtolower($user)];
+
+		$isUserAllowedForMfa = KeycloakHelper::isRealmRoleAllowedForMfa($userAttribute["role"]);
+		$acrValues = $isUserAllowedForMfa ? $this->featureContext->getAcrValuesToRequest() : null;
+
 		$tokenData = KeycloakHelper::setAccessTokenForKeycloakOcisUser(
 			$userAttribute,
-			$this->featureContext->getAcrValuesToRequest(),
+			$acrValues,
 		);
 		$this->featureContext->setOcisUserToken($userAttribute, $tokenData);
 
