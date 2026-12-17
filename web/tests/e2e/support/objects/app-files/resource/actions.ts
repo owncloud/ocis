@@ -643,8 +643,15 @@ export const getDocumentContent = async ({
       await page.waitForURL(/.*\/external-.*/)
       await focusOnlyOfficeEditor(page)
       break
-    case application.textEditor:
-      return page.locator(textEditorContentContainer).innerText()
+    case application.textEditor: {
+      const content = page
+        .locator(textEditorPlainTextInput)
+        .or(page.locator(textEditorContentContainer))
+        .first()
+      // make sure the content is loaded before returning the inner text
+      await expect.poll(async () => (await content.innerText()).trim()).not.toBe('')
+      return content.innerText()
+    }
     default:
       throw new Error(
         `Editor should be either '${application.collabora}', '${application.onlyOffice}' or '${application.textEditor}' but found '${editor}'`
