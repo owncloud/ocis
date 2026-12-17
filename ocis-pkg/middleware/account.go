@@ -52,13 +52,13 @@ func ExtractAccountUUID(opts ...account.Option) func(http.Handler) http.Handler 
 
 			u, tokenScope, err := tokenManager.DismantleToken(r.Context(), token)
 			if err != nil {
-				opt.Logger.Error().Err(err).Msg("could not dismantle token")
-				w.WriteHeader(http.StatusUnauthorized)
+				opt.Logger.Warn().Err(err).Msg("could not dismantle token")
+				http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 				return
 			}
 			if ok, err := scope.VerifyScope(r.Context(), tokenScope, r.URL.Path); err != nil || !ok {
-				opt.Logger.Error().Err(err).Msg("verifying scope failed")
-				w.WriteHeader(http.StatusUnauthorized)
+				opt.Logger.Warn().Err(err).Msg("verifying scope failed")
+				http.Error(w, http.StatusText(http.StatusForbidden), http.StatusForbidden)
 				return
 			}
 

@@ -2,8 +2,6 @@
 package http
 
 import (
-	nethttp "net/http"
-
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"go-micro.dev/v4"
@@ -44,10 +42,10 @@ func Server(opts ...Option) (ohttp.Service, error) {
 		chimiddleware.RequestID,
 		middleware.Version(options.Config.Service.Name, version.GetString()),
 		middleware.Logger(options.Logger),
-		requireIdentity(middleware.ExtractAccountUUID(
+		middleware.ExtractAccountUUID(
 			account.Logger(options.Logger),
 			account.JWTSecret(options.Config.TokenManager.JWTSecret),
-		)),
+		),
 		middleware.Cors(
 			cors.Logger(options.Logger),
 			cors.AllowedOrigins(options.Config.HTTP.CORS.AllowedOrigins),
@@ -71,24 +69,4 @@ func Server(opts ...Option) (ohttp.Service, error) {
 
 	newService.Init()
 	return newService, nil
-}
-
-// requireIdentity wraps the account middleware, which silently returns an
-// empty 200 when the token is invalid or out of scope. Reject those requests
-// explicitly instead.
-func requireIdentity(extract func(nethttp.Handler) nethttp.Handler) func(nethttp.Handler) nethttp.Handler {
-	return func(next nethttp.Handler) nethttp.Handler {
-		return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
-			passed := false
-			extract(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
-				passed = true
-				next.ServeHTTP(w, r)
-			})).ServeHTTP(w, r)
-			if !passed {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(nethttp.StatusUnauthorized)
-				_, _ = w.Write([]byte(`{"error":"invalid access token"}` + "\n"))
-			}
-		})
-	}
 }
