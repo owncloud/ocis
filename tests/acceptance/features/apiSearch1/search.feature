@@ -198,6 +198,36 @@ Feature: Search
       | spaces           |
 
 
+  Scenario: search on the WebDAV path of a space only returns resources of that space
+    Given using spaces DAV path
+    And user "Alice" has uploaded file with content "inside Alice personal space" to "insideAlicePersonal.txt"
+    When user "Alice" searches for "*inside*" using the WebDAV API
+    Then the HTTP status code should be "207"
+    And the search result should contain "2" entries
+    When user "Alice" searches for "*inside*" on the WebDAV path of space "project101" using the WebDAV API
+    Then the HTTP status code should be "207"
+    And the search result should contain "1" entries
+    And the search result of user "Alice" should contain these entries:
+      | folderMain/SubFolder1/subFOLDER2/insideTheFolder.txt |
+    But the search result of user "Alice" should not contain these entries:
+      | /insideAlicePersonal.txt |
+
+
+  Scenario: search on the WebDAV path of a folder only returns resources inside that folder
+    Given using spaces DAV path
+    And user "Alice" has uploaded a file inside space "project101" with content "outside of the folder" to "folderMain/insideFolderMain.txt"
+    When user "Alice" searches for "*inside*" using the WebDAV API
+    Then the HTTP status code should be "207"
+    And the search result should contain "2" entries
+    When user "Alice" searches for "*inside*" on the WebDAV path of folder "folderMain/SubFolder1" in space "project101" using the WebDAV API
+    Then the HTTP status code should be "207"
+    And the search result should contain "1" entries
+    And the search result of user "Alice" should contain these entries:
+      | folderMain/SubFolder1/subFOLDER2/insideTheFolder.txt |
+    But the search result of user "Alice" should not contain these entries:
+      | folderMain/insideFolderMain.txt |
+
+
   Scenario Outline: search inside folder in shares
     Given using <dav-path-version> DAV path
     And user "Alice" has sent the following resource share invitation:

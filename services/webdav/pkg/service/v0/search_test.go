@@ -1,6 +1,7 @@
 package svc
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,9 +10,13 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	searchmsg "github.com/owncloud/ocis/v2/protogen/gen/ocis/messages/search/v0"
 	searchsvc "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/search/v0"
+	searchmocks "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/search/v0/mocks"
 	"github.com/owncloud/ocis/v2/services/webdav/pkg/config"
 	"github.com/owncloud/reva/v2/pkg/utils"
+	"github.com/stretchr/testify/mock"
+	"go-micro.dev/v4/client"
 	merrors "go-micro.dev/v4/errors"
+	"google.golang.org/protobuf/proto"
 )
 
 // a file found in a project space
@@ -122,6 +127,7 @@ func TestSearchErrorResponse(t *testing.T) {
 	}{
 		{"bad request", merrors.BadRequest("search", "empty query provided"), http.StatusBadRequest, "empty query provided"},
 		{"forbidden", merrors.Forbidden("search", "vault search requires multi-factor authentication"), http.StatusForbidden, "vault search requires multi-factor authentication"},
+		{"not found", merrors.NotFound("search", "space not found"), http.StatusNotFound, "space not found"},
 		{"anything else", merrors.InternalServerError("search", "boom"), http.StatusInternalServerError, "could not get search results"},
 	}
 	for _, tt := range tests {
@@ -132,6 +138,84 @@ func TestSearchErrorResponse(t *testing.T) {
 			}
 			if got.Message != tt.wantMsg {
 				t.Errorf("message = %q, want %q", got.Message, tt.wantMsg)
+			}
+		})
+	}
+}
+
+func TestSearchScopesToTheRequestPath(t *testing.T) {
+	tests := []struct {
+		name    string
+		path    string
+		wantRef *searchmsg.Reference
+	}{
+		{"spaces root", "/dav/spaces", nil},
+		{"spaces root with slash", "/dav/spaces/", nil},
+		{"remote.php spaces root", "/remote.php/dav/spaces", nil},
+		{"remote.php spaces root with slash", "/remote.php/dav/spaces/", nil},
+		{"files endpoint", "/dav/files/admin", nil},
+		{"legacy webdav endpoint", "/webdav/folder", nil},
+		{
+			"space",
+			"/dav/spaces/storage-1$space-1",
+			&searchmsg.Reference{
+				ResourceId: &searchmsg.ResourceID{StorageId: "storage-1", SpaceId: "space-1"},
+				Path:       ".",
+			},
+		},
+		{
+			"remote.php space",
+			"/remote.php/dav/spaces/storage-1$space-1/",
+			&searchmsg.Reference{
+				ResourceId: &searchmsg.ResourceID{StorageId: "storage-1", SpaceId: "space-1"},
+				Path:       ".",
+			},
+		},
+		{
+			"folder in a space",
+			"/dav/spaces/storage-1$space-1/folder/sub",
+			&searchmsg.Reference{
+				ResourceId: &searchmsg.ResourceID{StorageId: "storage-1", SpaceId: "space-1"},
+				Path:       "./folder/sub",
+			},
+		},
+		{
+			"remote.php folder addressed by node id",
+			"/remote.php/dav/spaces/storage-1$space-1!opaque-1/sub",
+			&searchmsg.Reference{
+				ResourceId: &searchmsg.ResourceID{StorageId: "storage-1", SpaceId: "space-1", OpaqueId: "opaque-1"},
+				Path:       "./sub",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			searchClient := searchmocks.NewSearchProviderService(t)
+			var got *searchsvc.SearchRequest
+			searchClient.EXPECT().Search(mock.Anything, mock.Anything).
+				RunAndReturn(func(_ context.Context, req *searchsvc.SearchRequest, _ ...client.CallOption) (*searchsvc.SearchResponse, error) {
+					got = req
+					return &searchsvc.SearchResponse{}, nil
+				})
+			g := Webdav{
+				config:       &config.Config{},
+				log:          log.NopLogger(),
+				searchClient: searchClient,
+			}
+			body := `<oc:search-files xmlns:oc="http://owncloud.org/ns"><oc:search><oc:pattern>foo</oc:pattern><oc:limit>5</oc:limit></oc:search></oc:search-files>`
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest("REPORT", tt.path, strings.NewReader(body))
+
+			g.Search(w, r)
+
+			if w.Code != http.StatusMultiStatus {
+				t.Fatalf("expected status %d, got %d", http.StatusMultiStatus, w.Code)
+			}
+			if got.GetQuery() != "foo" || got.GetPageSize() != 5 {
+				t.Errorf("unexpected query %q or page size %d", got.GetQuery(), got.GetPageSize())
+			}
+			if !proto.Equal(got.GetRef(), tt.wantRef) {
+				t.Errorf("ref = %v, want %v", got.GetRef(), tt.wantRef)
 			}
 		})
 	}

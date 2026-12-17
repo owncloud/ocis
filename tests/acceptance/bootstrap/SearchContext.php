@@ -65,6 +65,7 @@ class SearchContext implements Context {
 		?string $scope = null,
 		?string $spaceName = null,
 		?TableNode $properties = null,
+		?string $requestPath = null,
 	): ResponseInterface {
 		$search = fn (): ResponseInterface => $this->searchFiles(
 			$user,
@@ -75,6 +76,7 @@ class SearchContext implements Context {
 			$scope,
 			$spaceName,
 			$properties,
+			$requestPath,
 		);
 
 		for ($attempt = 0; $attempt < SERVICE_READY_RETRY_COUNT; $attempt++) {
@@ -123,6 +125,7 @@ class SearchContext implements Context {
 	 * @param string|null $scope
 	 * @param string|null $spaceName
 	 * @param TableNode|null $properties
+	 * @param string|null $requestPath path below the spaces DAV root to send the request to
 	 *
 	 * @return ResponseInterface
 	 * @throws GuzzleException|JsonException
@@ -136,6 +139,7 @@ class SearchContext implements Context {
 		?string $scope = null,
 		?string $spaceName = null,
 		?TableNode $properties = null,
+		?string $requestPath = null,
 	): ResponseInterface {
 		$user = $this->featureContext->getActualUsername($user);
 		$baseUrl = $this->featureContext->getBaseUrl();
@@ -197,6 +201,9 @@ class SearchContext implements Context {
 		// - dav/files
 		// - dav/spaces
 		$davPath = WebDavHelper::getDavPath($davPathVersionToUse);
+		if ($requestPath !== null) {
+			$davPath = WebDavHelper::getDavPath(WebDavHelper::DAV_VERSION_SPACES, $requestPath);
+		}
 		$fullUrl = WebDavHelper::sanitizeUrl("$baseUrl/$davPath");
 
 		$headers = [];
@@ -402,6 +409,42 @@ class SearchContext implements Context {
 	): void {
 		$isVault = trim($isVault) === 'in vault';
 		$response = $this->searchWithRetry($user, $pattern, $isVault, null, $scopeType, $scope, $spaceName);
+		$this->featureContext->setResponse($response);
+	}
+
+	/**
+	 * @When /^user "([^"]*)" searches for "([^"]*)" on the WebDAV path of space "([^"]*)" using the WebDAV API$/
+	 * @When /^user "([^"]*)" searches for "([^"]*)" on the WebDAV path of folder "([^"]*)" in space "([^"]*)" using the WebDAV API$/
+	 *
+	 * @param string $user
+	 * @param string $pattern
+	 * @param string $folderOrSpace
+	 * @param string|null $spaceName
+	 *
+	 * @return void
+	 * @throws Exception|GuzzleException
+	 */
+	public function userSearchesOnTheWebDavPathOfFolderOrSpaceUsingWebDavAPI(
+		string $user,
+		string $pattern,
+		string $folderOrSpace,
+		?string $spaceName = null,
+	): void {
+		$folder = "";
+		if ($spaceName === null) {
+			$spaceName = $folderOrSpace;
+		} else {
+			$folder = "/" . \ltrim($folderOrSpace, "/");
+		}
+		$spaceId = $this->featureContext->spacesContext->getSpaceIdByName(
+			$this->featureContext->getActualUsername($user),
+			$spaceName,
+		);
+		$response = $this->searchWithRetry(
+			$user,
+			$pattern,
+			requestPath: $spaceId . $folder,
+		);
 		$this->featureContext->setResponse($response);
 	}
 }
