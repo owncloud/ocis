@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"os"
+	"strings"
 
 	gofig "github.com/gookit/config/v2"
 	"github.com/gookit/config/v2/yaml"
@@ -10,6 +11,10 @@ import (
 	"github.com/unrolled/secure"
 	"github.com/unrolled/secure/cspbuilder"
 )
+
+// idpCheckSessionIframePath is the path of the built-in IDP's OIDC
+// check-session iframe, see lico's bootstrap.
+const idpCheckSessionIframePath = "/konnect/v1/session/check-session.html"
 
 // LoadCSPConfig loads CSP header configuration from a yaml file.
 func LoadCSPConfig(proxyCfg *config.Config) (*config.CSP, error) {
@@ -57,7 +62,7 @@ func Security(cfg *config.Config, cspConfig *config.CSP) func(h http.Handler) ht
 		Directives: cspConfig.Directives,
 	}
 
-	secureMiddleware := secure.New(secure.Options{
+	opts := secure.Options{
 		ContentSecurityPolicy:        cspBuilder.MustBuild(),
 		ContentTypeNosniff:           true,
 		CustomFrameOptionsValue:      "SAMEORIGIN",
@@ -70,8 +75,24 @@ func Security(cfg *config.Config, cspConfig *config.CSP) func(h http.Handler) ht
 		STSPreload:                   true,
 		PermittedCrossDomainPolicies: "none",
 		RobotTag:                     "none",
-	})
+	}
+	secureMiddleware := secure.New(opts)
+
+	// The built-in IDP serves its OIDC check-session iframe with inline
+	// scripts and its own nonce-based CSP. A second CSP from the proxy would
+	// block those scripts, so leave the CSP to the IDP on that page.
+	opts.ContentSecurityPolicy = ""
+	noCSPMiddleware := secure.New(opts)
+
 	return func(next http.Handler) http.Handler {
-		return secureMiddleware.Handler(next)
+		withCSP := secureMiddleware.Handler(next)
+		withoutCSP := noCSPMiddleware.Handler(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, idpCheckSessionIframePath) {
+				withoutCSP.ServeHTTP(w, r)
+				return
+			}
+			withCSP.ServeHTTP(w, r)
+		})
 	}
 }

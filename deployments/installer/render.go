@@ -252,7 +252,7 @@ func RenderCSP(s *Settings) string {
 	b.WriteString("  manifest-src:\n" + list(self))
 	b.WriteString("  media-src:\n" + list(self))
 	b.WriteString("  object-src:\n" + list(self, "blob:"))
-	b.WriteString("  script-src:\n" + list(self, "'unsafe-inline'"))
+	b.WriteString("  script-src:\n" + list(self))
 	b.WriteString("  style-src:\n" + list(self, "'unsafe-inline'"))
 	return b.String()
 }
