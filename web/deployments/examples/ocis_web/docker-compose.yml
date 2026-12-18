@@ -45,7 +45,7 @@ services:
     restart: always
 
   ocis:
-    image: ${OCIS_DOCKER_IMAGE:-owncloud/ocis-rolling}:${OCIS_DOCKER_TAG:-master}
+    image: ${OCIS_DOCKER_IMAGE:-owncloud/ocis-rolling}:${OCIS_DOCKER_TAG:-latest}
     networks:
       ocis-net:
     entrypoint:
@@ -119,7 +119,7 @@ services:
     restart: always
 
   collaboration:
-    image: ${OCIS_DOCKER_IMAGE:-owncloud/ocis-rolling}:${OCIS_DOCKER_TAG:-master}
+    image: ${OCIS_DOCKER_IMAGE:-owncloud/ocis-rolling}:${OCIS_DOCKER_TAG:-latest}
     networks:
       ocis-net:
     depends_on:
