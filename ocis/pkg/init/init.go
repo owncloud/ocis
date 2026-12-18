@@ -273,6 +273,7 @@ func CreateConfig(insecure, forceOverwrite, diff bool, configPath, adminPassword
 		cfg.Notifications.Notifications.Events = _insecureEvents
 		cfg.Search.Events = _insecureEvents
 		cfg.Audit.Events = _insecureEvents
+		cfg.Telemetry.Events = _insecureEvents
 		cfg.Sharing.Events = _insecureEvents
 		cfg.StorageUsers.Events = _insecureEvents
 		cfg.Nats.Nats.TLSSkipVerifyClientCert = true

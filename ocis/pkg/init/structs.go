@@ -46,6 +46,12 @@ type OcisConfig struct {
 	AuthService       AuthService           `yaml:"auth_service"`
 	Clientlog         Clientlog             `yaml:"clientlog"`
 	Activitylog       Activitylog           `yaml:"activitylog"`
+	Telemetry         Telemetry             `yaml:"telemetry"`
+}
+
+// Telemetry is the configuration for the telemetry service
+type Telemetry struct {
+	Events Events
 }
 
 // Activitylog is the configuration for the activitylog service
