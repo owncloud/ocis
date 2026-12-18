@@ -1,0 +1,11 @@
+# Snyk (https://snyk.io) policy file
+version: v1.25.0
+exclude:
+  global:
+    - vendor/**
+    - tests/**
+    - deployments/**
+    - "**/*_test.go"
+    - "**/mocks/**"
+    - web/tests/**
+    - "web/packages/*/tests/**"
