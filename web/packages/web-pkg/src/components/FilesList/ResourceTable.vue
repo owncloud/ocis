@@ -33,7 +33,10 @@
     @contextmenu-clicked="showContextMenu"
     @item-dropped="fileDropped"
     @item-dragged="fileDragged"
-    @dragend="resourceDrag.clear()"
+    @dragend="
+      spaceFileDrag.clear()
+      resourceDrag.clear()
+    "
     @drop-row-styling="dropRowStyling"
     @sort="sort"
     @update:model-value="$emit('update:modelValue', $event)"
@@ -307,6 +310,7 @@ import {
   useClipboardStore,
   useResourceDragStore,
   useResourcesStore,
+  useSpaceFileDragStore,
   useRouter,
   useCanBeOpenedWithSecureView,
   useFileActions,
@@ -463,6 +467,7 @@ const authStore = useAuthStore()
 const { userContextReady } = storeToRefs(authStore)
 
 const resourcesStore = useResourcesStore()
+const spaceFileDrag = useSpaceFileDragStore()
 const resourceDrag = useResourceDragStore()
 const { areFileExtensionsShown, latestSelectedId, deleteQueue } = storeToRefs(resourcesStore)
 
@@ -909,6 +914,7 @@ async function fileDragged(file: Resource, event: DragEvent) {
     return
   }
 
+  spaceFileDrag.start(space, file, event)
   await setDragItem(file, event)
 
   addSelectedResource(file)
@@ -938,7 +944,7 @@ async function setDragItem(item: Resource, event: DragEvent) {
   unref(ghostElement).$el.style.top = '-99999px'
   event.dataTransfer.setDragImage(unref(ghostElement).$el, 0, 0)
   event.dataTransfer.dropEffect = 'move'
-  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.effectAllowed = spaceFileDrag.active ? 'copyMove' : 'move'
 }
 function dropRowStyling(selector: HTMLElement, leaving: boolean, event: DragEvent) {
   const hasFilePayload = (event.dataTransfer?.types || []).some((e) => e === 'Files')

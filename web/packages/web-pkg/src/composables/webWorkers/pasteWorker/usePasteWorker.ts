@@ -41,7 +41,8 @@ export const usePasteWorker = () => {
 
   const startWorker = (
     transferData: TransferData[],
-    callback: (result: CallbackOptions) => void
+    callback: (result: CallbackOptions) => void,
+    onError?: (error: Error) => void
   ) => {
     const worker = createWorker<PasteWorkerReturnData>(PasteWorker as unknown as string, {
       needsTokenRenewal: true
@@ -49,9 +50,24 @@ export const usePasteWorker = () => {
 
     let resolveLoading: (value: unknown) => void
 
-    unref(worker.worker).onmessage = (e: MessageEvent) => {
+    const finish = () => {
       terminateWorker(worker.id)
       resolveLoading?.(true)
+    }
+
+    if (onError) {
+      unref(worker.worker).onerror = (event: ErrorEvent) => {
+        finish()
+        onError(event.error ?? new Error(event.message))
+      }
+      unref(worker.worker).onmessageerror = () => {
+        finish()
+        onError(new Error('Could not read the file transfer result'))
+      }
+    }
+
+    unref(worker.worker).onmessage = (e: MessageEvent) => {
+      finish()
 
       const { successful, failed } = JSON.parse(e.data) as PasteWorkerReturnData
 

@@ -282,7 +282,10 @@ export class ResourceTransfer extends ConflictDialog {
           continue
         }
         if (resolveStrategy === ResolveStrategy.REPLACE) {
-          if (this.isOverwritingParentFolder(resource, this.targetFolder, targetFolderResources)) {
+          if (
+            this.sourceSpace.id === this.targetSpace.id &&
+            this.isOverwritingParentFolder(resource, this.targetFolder, targetFolderResources)
+          ) {
             const error = new Error()
             this.showResultMessage([{ error, resourceName: name }], [], transferType)
             continue

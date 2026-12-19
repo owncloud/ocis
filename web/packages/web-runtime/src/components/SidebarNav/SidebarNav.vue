@@ -41,12 +41,25 @@
           :name="link.name"
           :collapsed="closed"
           :handler="link.handler"
-          :class="{ 'trash-drag-active': link.acceptsTrashDrops && trashHovered }"
-          @dragover="onDragOver(link, $event)"
+          :class="{
+            'space-drag-active': link.acceptsSpaceFileDrops && spaceTargetAnchor,
+            'trash-drag-active': link.acceptsTrashDrops && trashHovered
+          }"
+          @dragenter="openSpaceTargets(link, $event)"
+          @dragover="
+            onDragOver(link, $event)
+            openSpaceTargets(link, $event)
+          "
           @dragleave="onDragLeave"
           @drop="onDrop(link, $event)"
         />
       </oc-list>
+      <space-drop-targets
+        v-if="spaceTargetAnchor"
+        :anchor="spaceTargetAnchor"
+        @close="spaceTargetAnchor = null"
+        @move="moveToSpace"
+      />
       <span
         class="oc-invisible-sr"
         role="status"
@@ -76,12 +89,16 @@ import {
   unref,
   watch
 } from 'vue'
+import type { SpaceResource } from '@ownclouders/web-client'
 import { v4 as uuidV4 } from 'uuid'
 import SidebarNavItem from './SidebarNavItem.vue'
+import SpaceDropTargets from './SpaceDropTargets.vue'
 import { NavItem } from '../../helpers/navItems'
 import {
   useCapabilityStore,
   getBackendVersion,
+  useSpaceFileDragStore,
+  useMoveFilesToSpace,
   useFileActionsDelete,
   useResourceDragStore,
   useResourcesStore
@@ -91,7 +108,8 @@ type NavItemRef = InstanceType<typeof SidebarNavItem>
 
 export default defineComponent({
   components: {
-    SidebarNavItem
+    SidebarNavItem,
+    SpaceDropTargets
   },
   props: {
     navItems: {
@@ -106,6 +124,25 @@ export default defineComponent({
     const navItemRefs = ref<Record<string, NavItemRef>>({})
     const highlighterAttrs = ref<Record<string, unknown>>({})
     const capabilityStore = useCapabilityStore()
+    const fileDrag = useSpaceFileDragStore()
+    const { move, moving } = useMoveFilesToSpace()
+    const spaceTargetAnchor = ref<HTMLElement>(null)
+
+    const openSpaceTargets = (link: NavItem, event: DragEvent) => {
+      if (moving.value || !link.acceptsSpaceFileDrops || !fileDrag.accepts(event)) {
+        return
+      }
+      event.preventDefault()
+      spaceTargetAnchor.value = event.currentTarget as HTMLElement
+    }
+
+    const moveToSpace = (target: SpaceResource) => {
+      const session = fileDrag.active
+      fileDrag.clear()
+      if (session) {
+        void move(session, target)
+      }
+    }
     const resourceDrag = useResourceDragStore()
     const resourcesStore = useResourcesStore()
     const { actions } = useFileActionsDelete()
@@ -208,7 +245,7 @@ export default defineComponent({
     })
 
     onBeforeUnmount(() => {
-      resizeObserver.disconnect()
+      resizeObserver?.disconnect()
     })
 
     const updateHighlighterPosition = () => {
@@ -241,7 +278,10 @@ export default defineComponent({
       onDrop,
       highlighterAttrs,
       navItemRefs,
-      backendVersion
+      backendVersion,
+      spaceTargetAnchor,
+      openSpaceTargets,
+      moveToSpace
     }
   },
   computed: {
@@ -295,6 +335,15 @@ export default defineComponent({
   overflow: hidden;
   transition: all 0.35s cubic-bezier(0.34, 0.11, 0, 1.12);
   z-index: 4;
+
+  .space-drag-active .oc-sidebar-nav-item-link {
+    outline: 2px solid var(--oc-color-swatch-primary-default);
+    outline-offset: -2px;
+
+    &:not(.active) {
+      background: var(--oc-color-swatch-primary-muted);
+    }
+  }
 
   .trash-drag-active .oc-sidebar-nav-item-link {
     outline: 2px solid var(--oc-color-swatch-danger-default);

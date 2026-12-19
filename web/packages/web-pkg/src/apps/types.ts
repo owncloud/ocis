@@ -23,6 +23,7 @@ export interface AppNavigationItem {
   route?: RouteLocationRaw
   handler?: () => void
   priority?: number
+  acceptsSpaceFileDrops?: boolean
   acceptsTrashDrops?: boolean
 }
 

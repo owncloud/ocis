@@ -104,6 +104,7 @@ export const navItems = (context: ComponentCustomProperties): AppNavigationItem[
     },
     {
       name: isInVault ? $gettext('Safe-Spaces') : $gettext('Spaces'),
+      acceptsSpaceFileDrops: true,
       icon: 'layout-grid',
       route: {
         path: `/${appInfo.id}/spaces/projects`
