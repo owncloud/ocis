@@ -187,12 +187,12 @@ describe('ResourceTiles component', () => {
   })
   describe('drag and drop', () => {
     it('emits the "update:selectedIds"-event on drag start', async () => {
-      const { wrapper } = getWrapper()
+      const { wrapper } = getWrapper({ props: { dragDrop: true } })
       ;(wrapper.vm as any).dragItem = mock<Resource>()
       await wrapper.vm.$nextTick()
       ;(wrapper.vm.$refs.ghostElementRef as ComponentPublicInstance<unknown>).$el = { style: {} }
       ;(wrapper.vm as any).dragStart(mock<Resource>(), {
-        dataTransfer: { setDragImage: vi.fn() }
+        dataTransfer: { setDragImage: vi.fn(), setData: vi.fn() }
       } as unknown as DragEvent)
       expect(wrapper.emitted('update:selectedIds')).toBeDefined()
     })

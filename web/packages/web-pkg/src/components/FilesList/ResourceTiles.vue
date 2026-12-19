@@ -49,6 +49,7 @@
           @mousedown="preventShiftTextSelection"
           @click="emitTileClick(resource)"
           @dragstart="dragStart(resource, $event)"
+          @dragend="resourceDrag.clear()"
           @dragenter.prevent="setDropStyling(resource, false, $event)"
           @dragleave.prevent="setDropStyling(resource, true, $event)"
           @drop="fileDropped(resource, $event)"
@@ -154,6 +155,7 @@ import {
   SortField,
   useResourceRouteResolver,
   useTileSize,
+  useResourceDragStore,
   useResourcesStore,
   useViewSizeMax,
   useEmbedMode,
@@ -206,6 +208,7 @@ const emit = defineEmits<Emits>()
 const { $gettext } = useGettext()
 const router = useRouter()
 const resourcesStore = useResourcesStore()
+const resourceDrag = useResourceDragStore()
 const { getDefaultAction } = useFileActions()
 const { getMatchingSpace } = useGetMatchingSpace()
 const { canBeOpenedWithSecureView } = useCanBeOpenedWithSecureView()
@@ -476,10 +479,11 @@ const setDropStyling = (resource: Resource, leaving: boolean, event: DragEvent) 
   el.$el.classList.add('oc-tiles-item-drop-highlight')
 }
 const dragSelection = computed(() => {
-  return selectedIds.filter((id) => id !== unref(dragItem).id)
+  return unref(selectedResources).filter(({ id }) => id !== unref(dragItem).id)
 })
 const setDragItem = async (item: Resource, event: DragEvent) => {
   dragItem.value = item
+  resourceDrag.start(event, space, [item, ...unref(dragSelection)])
   await nextTick()
   unref(ghostElementRef).$el.ariaHidden = 'true'
   unref(ghostElementRef).$el.style.left = '-99999px'
@@ -489,6 +493,9 @@ const setDragItem = async (item: Resource, event: DragEvent) => {
   event.dataTransfer.effectAllowed = 'move'
 }
 const dragStart = async (resource: Resource, event: DragEvent) => {
+  if (!dragDrop) {
+    return
+  }
   if (!isResourceSelected(resource)) {
     toggleSelection(resource)
   }

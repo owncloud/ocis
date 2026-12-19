@@ -116,6 +116,7 @@ export const navItems = (context: ComponentCustomProperties): AppNavigationItem[
     },
     {
       name: $gettext('Deleted files'),
+      acceptsTrashDrops: true,
       icon: 'delete-bin-5',
       route: {
         path: `/${appInfo.id}/trash/overview`

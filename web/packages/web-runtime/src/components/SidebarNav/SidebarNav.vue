@@ -41,6 +41,10 @@
           :name="link.name"
           :collapsed="closed"
           :handler="link.handler"
+          :class="{ 'trash-drag-active': link.acceptsTrashDrops && trashHovered }"
+          @dragover="onDragOver(link, $event)"
+          @dragleave="trashHovered = false"
+          @drop="onDrop(link, $event)"
         />
       </oc-list>
     </nav>
@@ -68,7 +72,12 @@ import {
 import { v4 as uuidV4 } from 'uuid'
 import SidebarNavItem from './SidebarNavItem.vue'
 import { NavItem } from '../../helpers/navItems'
-import { useCapabilityStore, getBackendVersion } from '@ownclouders/web-pkg'
+import {
+  useCapabilityStore,
+  getBackendVersion,
+  useFileActionsDelete,
+  useResourceDragStore
+} from '@ownclouders/web-pkg'
 
 type NavItemRef = InstanceType<typeof SidebarNavItem>
 
@@ -89,6 +98,48 @@ export default defineComponent({
     const navItemRefs = ref<Record<string, NavItemRef>>({})
     const highlighterAttrs = ref<Record<string, unknown>>({})
     const capabilityStore = useCapabilityStore()
+    const resourceDrag = useResourceDragStore()
+    const { actions } = useFileActionsDelete()
+    const trashHovered = ref(false)
+
+    const getDeleteAction = (link: NavItem, event: DragEvent) => {
+      if (!link.acceptsTrashDrops || !resourceDrag.accepts(event)) {
+        return
+      }
+      const { resources } = resourceDrag.active
+      if (resources.some((r) => r.locked || (r.type !== 'file' && r.type !== 'folder'))) {
+        return
+      }
+      return actions.value.find((a) => a.name === 'delete' && a.isVisible(resourceDrag.active))
+    }
+
+    const onDragOver = (link: NavItem, event: DragEvent) => {
+      trashHovered.value = !!getDeleteAction(link, event)
+      if (trashHovered.value) {
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'move'
+      }
+    }
+
+    const onDrop = (link: NavItem, event: DragEvent) => {
+      trashHovered.value = false
+      const action = getDeleteAction(link, event)
+      if (!action) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      const selection = resourceDrag.active
+      resourceDrag.clear()
+      void action.handler(selection)
+    }
+
+    watch(
+      () => resourceDrag.active,
+      () => {
+        trashHovered.value = false
+      }
+    )
 
     const backendVersion = computed(() => getBackendVersion({ capabilityStore }))
 
@@ -138,7 +189,7 @@ export default defineComponent({
       { deep: true, immediate: true }
     )
 
-    return { highlighterAttrs, navItemRefs, backendVersion }
+    return { trashHovered, onDragOver, onDrop, highlighterAttrs, navItemRefs, backendVersion }
   },
   computed: {
     toggleSidebarButtonClass() {
@@ -179,6 +230,11 @@ export default defineComponent({
   overflow: hidden;
   transition: all 0.35s cubic-bezier(0.34, 0.11, 0, 1.12);
   z-index: 4;
+
+  .trash-drag-active .oc-sidebar-nav-item-link {
+    outline: 2px solid var(--oc-color-swatch-danger-default);
+    outline-offset: -2px;
+  }
 
   .oc-list {
     position: relative;

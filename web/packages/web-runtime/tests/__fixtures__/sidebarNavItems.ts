@@ -19,6 +19,7 @@ export default [
   },
   {
     name: 'Deleted files',
+    acceptsTrashDrops: true,
     icon: 'delete',
     route: {
       name: 'files-trashbin',

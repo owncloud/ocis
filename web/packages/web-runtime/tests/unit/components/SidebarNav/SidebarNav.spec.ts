@@ -1,6 +1,23 @@
 import SidebarNav from '../../../../src/components/SidebarNav/SidebarNav.vue'
 import sidebarNavItemFixtures from '../../../__fixtures__/sidebarNavItems'
-import { defaultPlugins, mount } from '@ownclouders/web-test-helpers'
+import { useResourceDragStore } from '@ownclouders/web-pkg'
+import type { Resource, SpaceResource } from '@ownclouders/web-client'
+import { mock } from 'vitest-mock-extended'
+import {
+  defaultComponentMocks,
+  defaultPlugins,
+  mount,
+  type RouteLocation
+} from '@ownclouders/web-test-helpers'
+
+const { deleteFiles } = vi.hoisted(() => ({ deleteFiles: vi.fn() }))
+
+vi.mock(
+  '../../../../../web-pkg/src/composables/actions/helpers/useFileActionsDeleteResources',
+  () => ({
+    useFileActionsDeleteResources: () => ({ filesList_delete: deleteFiles })
+  })
+)
 
 vi.mock('uuid', () => ({
   v4: () => {
@@ -20,6 +37,57 @@ describe('OcSidebarNav', () => {
   it('renders navItems into a list', () => {
     const { wrapper } = getWrapper()
     expect(wrapper.html()).toMatchSnapshot()
+  })
+  describe('dropping on Deleted files', () => {
+    function setupDrag() {
+      deleteFiles.mockClear()
+      const { wrapper } = getWrapper()
+      const drag = useResourceDragStore()
+      const [personal, , trash] = wrapper.findAll('sidebar-nav-item-stub')
+      const types: string[] = []
+      const dataTransfer = {
+        types,
+        setData: (type: string) => types.push(type),
+        dropEffect: 'none'
+      }
+      const resources: Resource[] = ['file', 'folder'].map((type) =>
+        mock<Resource>({ type, locked: false, canBeDeleted: () => true })
+      )
+      drag.start(
+        { dataTransfer } as unknown as DragEvent,
+        mock<SpaceResource>({ driveType: 'personal' }),
+        resources
+      )
+      return { drag, personal, trash, dataTransfer, resources }
+    }
+
+    it('deletes the dragged file and folder once, only on drop', async () => {
+      const { drag, personal, trash, dataTransfer, resources } = setupDrag()
+      await personal.trigger('drop', { dataTransfer })
+      await trash.trigger('dragover', { dataTransfer })
+      expect(dataTransfer.dropEffect).toBe('move')
+      expect(trash.classes()).toContain('trash-drag-active')
+      expect(deleteFiles).not.toHaveBeenCalled()
+      await trash.trigger('drop', { dataTransfer })
+      await trash.trigger('drop', { dataTransfer })
+      expect(deleteFiles).toHaveBeenCalledExactlyOnceWith(resources)
+      expect(drag.active).toBeUndefined()
+      expect(trash.classes()).not.toContain('trash-drag-active')
+    })
+
+    it('ignores external, locked, unauthorized and cancelled drops', async () => {
+      const { drag, trash, dataTransfer, resources } = setupDrag()
+      await trash.trigger('drop', { dataTransfer: { types: ['Files'] } })
+      resources[0].locked = true
+      await trash.trigger('drop', { dataTransfer })
+      resources[0].locked = false
+      resources[1].canBeDeleted = () => false
+      await trash.trigger('drop', { dataTransfer })
+      resources[1].canBeDeleted = () => true
+      drag.clear()
+      await trash.trigger('drop', { dataTransfer })
+      expect(deleteFiles).not.toHaveBeenCalled()
+    })
   })
   it('expands the navbar in open state', () => {
     const { wrapper } = getWrapper({ closed: false })
@@ -47,6 +115,9 @@ describe('OcSidebarNav', () => {
 })
 
 function getWrapper({ closed = false } = {}) {
+  const mocks = defaultComponentMocks({
+    currentRoute: mock<RouteLocation>({ name: 'files-spaces-generic' })
+  })
   return {
     wrapper: mount(SidebarNav, {
       slots,
@@ -56,7 +127,9 @@ function getWrapper({ closed = false } = {}) {
       },
       global: {
         renderStubDefaultSlot: true,
-        plugins: [...defaultPlugins()],
+        provide: mocks,
+        mocks,
+        plugins: [...defaultPlugins({ piniaOptions: { stubActions: false } })],
         stubs: { SidebarNavItem: true }
       }
     })
