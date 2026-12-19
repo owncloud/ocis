@@ -231,6 +231,9 @@ func RenderCSP(s *Settings) string {
 	if s.Keycloak {
 		connects = append(connects, s.KeycloakURL()+"/")
 	}
+	if s.Extensions { // the draw.io extension from the App Store embeds its editor
+		frames = append(frames, "https://embed.diagrams.net/")
+	}
 	list := func(extra ...string) string {
 		var b strings.Builder
 		for _, e := range extra {

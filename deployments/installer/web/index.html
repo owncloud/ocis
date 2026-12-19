@@ -86,6 +86,7 @@
       <label class="check"><input type="checkbox" name="antivirus"> <span><strong>Antivirus</strong> – scan uploads with ClamAV <small>(~1.5 GB)</small></span></label>
       <label class="check"><input type="checkbox" name="vault"> <span><strong>Vault</strong> – extra-protected storage that needs multi-factor login. Adds Keycloak for login <small>(~1 GB)</small></span></label>
       </div>
+      <label class="check"><input type="checkbox" name="extensions"> <span><strong>App Store extensions</strong> – admins can install web extensions from the App Store</span></label>
       <label class="check"><input type="checkbox" name="mail"> <span><strong>Email notifications</strong> – needs an existing mail server</span></label>
       <div data-show="mail" class="nested">
         <div class="row">
@@ -123,6 +124,7 @@
           <span><strong>Latest</strong> – for testing only<br>
           <small>The daily development build of the main branch: the newest features, but it can break any day. Never use it for important data.</small></span></label>
         <p class="hint" data-show="runtime=binary">Without Docker, only the stable version is available – the daily development build is only published for Docker.</p>
+        <p class="hint" id="extensions-note" aria-live="polite" hidden></p>
       </fieldset>
       <fieldset data-show="runtime=docker access!=proxy">
         <legend>How should Traefik, the HTTPS proxy, be set up?</legend>

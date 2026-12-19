@@ -437,6 +437,9 @@ is still encrypted.`)
 func askMailAndRest(p *Prompter, inst *Installation, s *Settings, basic bool) error {
 	w := p.out
 	var err error
+	if s.Extensions, err = p.YesNo("Let admins install web extensions from the App Store?", s.Extensions); err != nil {
+		return err
+	}
 	mail, err := p.YesNo("Send email notifications (needs an existing mail server)?", s.SMTPHost != "")
 	if err != nil {
 		return err
@@ -492,10 +495,26 @@ func askMailAndRest(p *Prompter, inst *Installation, s *Settings, basic bool) er
 	}
 
 	fmt.Fprintln(w, "\n4. Technical details")
+	note := ""
+	if s.Extensions { // also with 'latest': stable may be chosen below
+		fmt.Fprintln(w, extensionsCheckMsg)
+		latest := " The 'latest' version below has them."
+		if basic {
+			latest = ""
+		}
+		support, version := inst.stableExtensionsSupport(p.ctx, inst.state(), s)
+		note = extensionsNote(support, version, latest)
+	}
 	if basic {
 		s.Channel = ChannelStable
 		fmt.Fprintln(w, "oCIS version: stable (the daily development build is only available with Docker).")
+		if note != "" {
+			fmt.Fprintln(w, note)
+		}
 	} else {
+		if note != "" {
+			fmt.Fprintln(w, note)
+		}
 		channels := []string{ChannelStable, ChannelLatest}
 		c, err := p.Choose("Which oCIS version?", []string{
 			"Stable - the newest tested release (recommended). Updates bring fixes, but stay on the same major version",
@@ -624,6 +643,7 @@ func printSummary(w io.Writer, inst *Installation, s *Settings) {
 	fmt.Fprintf(w, "  Full-text search:    %s\n", yes(s.Search))
 	fmt.Fprintf(w, "  Antivirus:           %s\n", yes(s.Antivirus))
 	fmt.Fprintf(w, "  Vault (+ Keycloak):  %s\n", yes(s.Vault))
+	fmt.Fprintf(w, "  App Store installs:  %s\n", yes(s.Extensions))
 	if s.Keycloak && !s.Vault {
 		fmt.Fprintf(w, "  Keycloak login:      yes\n")
 	}

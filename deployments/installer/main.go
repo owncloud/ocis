@@ -58,6 +58,7 @@ Install flags:
   --search           enable full-text search
   --antivirus        enable antivirus
   --vault            enable the vault (adds Keycloak)
+  --extensions       let admins install web extensions from the App Store
   --proxy MODE       file (no Docker socket) or docker (labels + socket)
   --http-port N, --https-port N   ports for Traefik
   --no-start         only write the files
@@ -207,6 +208,7 @@ func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []strin
 	search := fs.Bool("search", false, "")
 	antivirus := fs.Bool("antivirus", false, "")
 	vault := fs.Bool("vault", false, "")
+	extensions := fs.Bool("extensions", false, "")
 	proxy := fs.String("proxy", "", "")
 	httpPort := fs.Int("http-port", 0, "")
 	httpsPort := fs.Int("https-port", 0, "")
@@ -256,6 +258,8 @@ func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []strin
 			s.Antivirus = *antivirus
 		case "vault":
 			s.setVault(*vault, inst.Existing)
+		case "extensions":
+			s.Extensions = *extensions
 		case "proxy":
 			s.Proxy = *proxy
 		case "http-port":
@@ -306,6 +310,18 @@ func runInstall(ctx context.Context, fs *flag.FlagSet, dir *string, args []strin
 	case !*yes:
 		if err := TerminalWizard(ctx, prompter, inst, &s, dockerMissing); err != nil {
 			return err
+		}
+	default: // the wizard tells this before the version choice
+		if s.Extensions && s.Channel == ChannelStable {
+			log(extensionsCheckMsg)
+			latest := ""
+			if s.Runtime == RuntimeDocker {
+				latest = " The 'latest' version has them (--channel latest)."
+			}
+			support, version := inst.stableExtensionsSupport(ctx, inst.state(), &s)
+			if note := extensionsNote(support, version, latest); note != "" {
+				log("%s", note)
+			}
 		}
 	}
 	if opt.Start && s.Runtime == RuntimeDocker {
