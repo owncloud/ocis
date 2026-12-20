@@ -7,15 +7,16 @@
 # Rocio Chen, 2026
 # 振东 刘, 2026
 # DWXXX, 2026
+# Mars Lee, 2026
 # 
 #, fuzzy
 msgid ""
 msgstr ""
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: EMAIL\n"
-"POT-Creation-Date: 2026-12-10 02:21+0000\n"
+"POT-Creation-Date: 2026-12-20 02:14+0000\n"
 "PO-Revision-Date: 2026-01-02 10:10+0000\n"
-"Last-Translator: DWXXX, 2026\n"
+"Last-Translator: Mars Lee, 2026\n"
 "Language-Team: Chinese Traditional (https://app.transifex.com/owncloud-org/teams/6149/zh-Hant/)\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -31,7 +32,7 @@ msgstr "新增為空間成員"
 #. translation for the 'daily' email interval option
 #: pkg/store/defaults/templates.go:50
 msgid "Daily"
-msgstr ""
+msgstr "Daily"
 
 #. name of the notification option 'Email Interval'
 #: pkg/store/defaults/templates.go:44
@@ -51,7 +52,7 @@ msgstr "立刻"
 #. translation for the 'never' email interval option
 #: pkg/store/defaults/templates.go:54
 msgid "Never"
-msgstr ""
+msgstr "Never"
 
 #. description of the notification option 'Space Shared'
 #: pkg/store/defaults/templates.go:22
@@ -128,12 +129,12 @@ msgstr "共享已移除"
 #. name of the notification option 'Space Deleted'
 #: pkg/store/defaults/templates.go:36
 msgid "Space deleted"
-msgstr ""
+msgstr "Space deleted"
 
 #. name of the notification option 'Space Disabled'
 #: pkg/store/defaults/templates.go:32
 msgid "Space disabled"
-msgstr ""
+msgstr "Space disabled"
 
 #. name of the notification option 'Space Membership Expired'
 #: pkg/store/defaults/templates.go:28
@@ -143,4 +144,4 @@ msgstr "空间成员身份已过期"
 #. translation for the 'weekly' email interval option
 #: pkg/store/defaults/templates.go:52
 msgid "Weekly"
-msgstr ""
+msgstr "Weekly"
