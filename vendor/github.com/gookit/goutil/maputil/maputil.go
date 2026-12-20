@@ -16,24 +16,8 @@ const (
 	KeySepChar = '.'
 )
 
-// Copy copies all key/value pairs in src adding them to dst.
-// When a key in src is already present in dst,
-// the value in dst will be overwritten by the value associated
-// with the key in src.
-func Copy[M1 ~map[K]V, M2 ~map[K]V, K comparable, V any](dst M1, src M2) {
-	for k, v := range src {
-		dst[k] = v
-	}
-}
-
-// DeleteFunc deletes any key/value pairs from m for which del returns true.
-func DeleteFunc[M ~map[K]V, K comparable, V any](m M, del func(K, V) bool) {
-	for k, v := range m {
-		if del(k, v) {
-			delete(m, k)
-		}
-	}
-}
+// NOTE: Copy and DeleteFunc live in maps_go121.go and maps_legacy.go, they use
+// the maps package on go1.21+.
 
 // SimpleMerge simple merge two data map by string key. will merge the src to dst map
 func SimpleMerge(src, dst map[string]any) map[string]any {
@@ -92,8 +76,11 @@ func MergeStringMap(src, dst map[string]string, ignoreCase bool) map[string]stri
 	if len(src) == 0 {
 		return dst
 	}
-	if len(dst) == 0 {
+	if len(dst) == 0 && !ignoreCase {
 		return src
+	}
+	if dst == nil {
+		dst = make(map[string]string, len(src))
 	}
 
 	for k, v := range src {
@@ -189,10 +176,13 @@ func MakeByKeys(keys []string, val any) (mp map[string]any) {
 	// tip: a negative index is not a valid slice index, keep it as a literal key.
 	lastKey := keys[size-1]
 	if newK, idx, ok := parseArrKeyIndex(lastKey); ok && idx >= 0 {
-		// valTyp := reflect.TypeOf(val)
-		sliTyp := reflect.SliceOf(reflect.TypeOf(val))
+		nv := reflect.ValueOf(val)
+		if !nv.IsValid() {
+			nv = reflect.ValueOf(&val).Elem()
+		}
+		sliTyp := reflect.SliceOf(nv.Type())
 		sliVal := reflect.MakeSlice(sliTyp, idx+1, idx+1)
-		sliVal.Index(idx).Set(reflect.ValueOf(val))
+		sliVal.Index(idx).Set(nv)
 
 		// update val and last key
 		val = sliVal.Interface()

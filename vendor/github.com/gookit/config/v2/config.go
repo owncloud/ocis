@@ -40,6 +40,7 @@ package config
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 )
 
@@ -187,7 +188,9 @@ func (c *Config) AddDriver(driver Driver) {
 		}
 	}
 
-	c.driverNames = append(c.driverNames, format)
+	if !slices.Contains(c.driverNames, format) {
+		c.driverNames = append(c.driverNames, format)
+	}
 	c.decoders[format] = driver.GetDecoder()
 	c.encoders[format] = driver.GetEncoder()
 }
@@ -211,6 +214,12 @@ func (c *Config) DelDriver(format string) {
 	format = c.resolveFormat(format)
 	delete(c.decoders, format)
 	delete(c.encoders, format)
+
+	// keep DriverNames() in step with the decoders: a removed driver was still
+	// listed, so a caller that picked a name from it could not load the format.
+	if idx := slices.Index(c.driverNames, format); idx >= 0 {
+		c.driverNames = slices.Delete(c.driverNames, idx, idx+1)
+	}
 }
 
 /*************************************************************
