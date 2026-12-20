@@ -48,6 +48,7 @@ import {
 import { useTask } from 'vue-concurrency'
 import { useGettext } from 'vue3-gettext'
 
+import type { OpenEditor } from '@ownclouders/web-client/webdav'
 import { Resource, SpaceResource } from '@ownclouders/web-client'
 import { urlJoin } from '@ownclouders/web-client'
 import {
@@ -82,6 +83,7 @@ interface Props {
   isReadOnly: boolean
 }
 const props = defineProps<Props>()
+const emit = defineEmits<{ 'update:openEditor': [editor: OpenEditor] }>()
 const language = useGettext()
 const { $gettext } = language
 const { showErrorMessage } = useMessages()
@@ -175,7 +177,12 @@ const postToApp = (
 // ...) once the host has announced itself with `Host_PostmessageReady`. Without
 // this handshake "Save As" silently does nothing. Send it as soon as the iframe
 // has loaded. This handshake is Collabora-specific; other providers don't expect it.
+let pendingEditor: OpenEditor
 const onIframeLoad = () => {
+  if (pendingEditor) {
+    emit('update:openEditor', pendingEditor)
+    pendingEditor = undefined
+  }
   if (!unref(isCollabora)) {
     return
   }
@@ -278,6 +285,8 @@ const loadAppUrl = useTask(function* (signal, viewMode: string) {
       return
     }
 
+    pendingEditor = undefined
+    emit('update:openEditor', {})
     const fileId = props.resource.fileId
     const baseUrl = urlJoin(configStore.serverUrl, capabilityStore.filesAppProviders[0].open_url)
 
@@ -320,9 +329,11 @@ const loadAppUrl = useTask(function* (signal, viewMode: string) {
       ? withSaveAsUiDefaults(response.data.app_url)
       : response.data.app_url
     method.value = response.data.method
-
-    if (response.data.form_parameters) {
-      formParameters.value = response.data.form_parameters
+    // The host credential must never be submitted to the third-party iframe.
+    const { oc_edit_session: session, ...parameters } = response.data.form_parameters || {}
+    formParameters.value = parameters
+    if (viewMode === 'write') {
+      pendingEditor = { provider: unref(appName), session }
     }
 
     if (method.value === 'POST' && formParameters.value) {

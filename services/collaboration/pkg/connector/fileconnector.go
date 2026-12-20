@@ -245,6 +245,9 @@ func (f *FileConnector) Lock(ctx context.Context, lockID, oldLockID string) (*Co
 		if err != nil {
 			return nil, err
 		}
+		if wopiContext.ViewMode == appproviderv1beta1.ViewMode_VIEW_MODE_READ_WRITE && wopiContext.EditSessionDigest != "" {
+			req.Lock.Opaque = utils.AppendPlainToOpaque(req.Lock.Opaque, "edit-session", wopiContext.EditSessionDigest)
+		}
 		resp, err := gwc.SetLock(ctx, req)
 		if err != nil {
 			logger.Error().Err(err).Msg("SetLock failed")

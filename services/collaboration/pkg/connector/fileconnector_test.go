@@ -217,9 +217,12 @@ var _ = Describe("FileConnector", func() {
 			})
 
 			It("Set lock success", func() {
+				wopiCtx.EditSessionDigest = "first-session"
 				ctx := middleware.WopiContextToCtx(context.Background(), wopiCtx)
 
-				gatewayClient.On("SetLock", mock.Anything, mock.Anything).Times(1).Return(&providerv1beta1.SetLockResponse{
+				gatewayClient.On("SetLock", mock.Anything, mock.MatchedBy(func(req *providerv1beta1.SetLockRequest) bool {
+					return utils.ReadPlainFromOpaque(req.GetLock().GetOpaque(), "edit-session") == "first-session"
+				})).Times(1).Return(&providerv1beta1.SetLockResponse{
 					Status: status.NewOK(ctx),
 				}, nil)
 

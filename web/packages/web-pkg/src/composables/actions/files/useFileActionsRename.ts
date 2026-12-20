@@ -6,7 +6,7 @@ import {
   Resource
 } from '@ownclouders/web-client'
 import { dirname, join } from 'path'
-import { WebDAV } from '@ownclouders/web-client/webdav'
+import { OpenEditor, WebDAV } from '@ownclouders/web-client/webdav'
 import {
   SpaceResource,
   isPublicSpaceResource,
@@ -16,7 +16,7 @@ import {
 import { useResolvePasswordProtectedFolderCounterpart } from '../helpers'
 import { createFileRouteOptions } from '../../../helpers/router'
 import { renameResource as _renameResource } from '../../../helpers/resource'
-import { computed } from 'vue'
+import { computed, Ref } from 'vue'
 import { useClientService } from '../../clientService'
 import { useRouter } from '../../router'
 import { useGettext } from 'vue3-gettext'
@@ -31,7 +31,12 @@ import {
 } from '../../piniaStores'
 import { useAbility } from '../../ability'
 
-export const useFileActionsRename = () => {
+type RenameOptions = {
+  openEditor?: Ref<OpenEditor>
+  onRename?: (rename: () => Promise<Resource | void>) => Promise<void>
+}
+
+export const useFileActionsRename = ({ onRename, openEditor }: RenameOptions = {}) => {
   const { showErrorMessage } = useMessages()
   const capabilityStore = useCapabilityStore()
   const router = useRouter()
@@ -113,9 +118,13 @@ export const useFileActionsRename = () => {
         : Promise.resolve(null)
 
       const newPath = join(dirname(resource.path), newName)
-      await (clientService.webdav as WebDAV).moveFiles(space, resource, space, {
-        path: newPath
-      })
+      await clientService.webdav.moveFiles(
+        space,
+        resource,
+        space,
+        { path: newPath },
+        { openEditor: openEditor?.value }
+      )
 
       const resolvedPsecFile = await psecFilePromise
       if (resolvedPsecFile) {
@@ -159,34 +168,37 @@ export const useFileActionsRename = () => {
           currentFolder = { ...currentFolder } as Resource
           currentFolder.name = newName
           setCurrentFolder(currentFolder)
-          return router.push(
+          await router.push(
             createFileRouteOptions(space, {
               path: '',
               fileId: resource.fileId
             })
           )
+          return
         }
 
         const sharedResource = { ...resource }
         sharedResource.name = newName
         upsertResource(sharedResource)
-        return
+        return sharedResource
       }
 
       if (isCurrentFolder) {
         currentFolder = { ...currentFolder } as Resource
         _renameResource(space, currentFolder, newPath)
         setCurrentFolder(currentFolder)
-        return router.push(
+        await router.push(
           createFileRouteOptions(space, {
             path: newPath,
             fileId: resource.fileId
           })
         )
+        return
       }
       const fileResource = { ...resource } as Resource
       _renameResource(space, fileResource, newPath)
       upsertResource(fileResource)
+      return fileResource
     } catch (error) {
       console.error(error)
       let title = $gettext('Failed to rename "%{file}" to "%{newName}"', {
@@ -212,19 +224,18 @@ export const useFileActionsRename = () => {
     }
 
     const areFileExtensionsShown = resourcesStore.areFileExtensionsShown
+    const suffix =
+      !areFileExtensionsShown && resources[0].extension ? `.${resources[0].extension}` : ''
     const onConfirm = async (newName: string) => {
-      if (!areFileExtensionsShown) {
-        newName = `${newName}.${resources[0].extension}`
+      const rename = () => renameResource(space, resources[0], newName + suffix)
+      if (onRename) {
+        await onRename(rename)
+      } else {
+        await rename()
       }
-
-      await renameResource(space, resources[0], newName)
     }
     const checkName = (newName: string, setError: (error: string) => void) => {
-      if (!areFileExtensionsShown) {
-        newName = `${newName}.${resources[0].extension}`
-      }
-
-      const error = getNameErrorMsg(resources[0], newName, parentResources)
+      const error = getNameErrorMsg(resources[0], newName && newName + suffix, parentResources)
       setError(error)
     }
     const nameWithoutExtension = extractNameWithoutExtension(resources[0])
@@ -287,7 +298,10 @@ export const useFileActionsRename = () => {
           return false
         }
 
-        if (resources.length === 1 && resources[0].locked) {
+        if (
+          resources[0].locked &&
+          (!openEditor?.value.session || resources[0].lockOwner !== openEditor.value.provider)
+        ) {
           return false
         }
 

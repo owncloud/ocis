@@ -2,6 +2,9 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/url"
 	"path"
@@ -149,6 +152,15 @@ func (s *Service) OpenInApp(
 		}
 	}
 
+	// Only the opening web client receives the session secret. The signed
+	// WOPI context carries its digest to the provider's initial LOCK.
+	form := make(map[string]string)
+	if wopiContext.ViewMode == appproviderv1beta1.ViewMode_VIEW_MODE_READ_WRITE {
+		session := rand.Text()
+		digest := sha256.Sum256([]byte(session))
+		wopiContext.EditSessionDigest = hex.EncodeToString(digest[:])
+		form["oc_edit_session"] = session
+	}
 	accessToken, accessExpiration, err := middleware.GenerateWopiToken(wopiContext, s.config, s.store)
 	if err != nil {
 		logger.Error().Err(err).Msg("OpenInApp: error generating the token")
@@ -157,20 +169,16 @@ func (s *Service) OpenInApp(
 		}, err
 	}
 
+	form["access_token"] = accessToken
+	form["access_token_ttl"] = strconv.FormatInt(accessExpiration, 10)
 	logger.Debug().Msg("OpenInApp: success")
 
 	return &appproviderv1beta1.OpenInAppResponse{
 		Status: &rpcv1beta1.Status{Code: rpcv1beta1.Code_CODE_OK},
 		AppUrl: &appproviderv1beta1.OpenInAppURL{
-			AppUrl: appURL,
-			Method: "POST",
-			FormParameters: map[string]string{
-				// these parameters will be passed to the web server by the app provider application
-				"access_token": accessToken,
-				// milliseconds since Jan 1, 1970 UTC as required in https://docs.microsoft.com/en-us/microsoft-365/cloud-storage-partner-program/rest/concepts#access_token_ttl
-				//"access_token_ttl": strconv.FormatInt(claims.ExpiresAt.UnixMilli(), 10),
-				"access_token_ttl": strconv.FormatInt(accessExpiration, 10),
-			},
+			AppUrl:         appURL,
+			Method:         "POST",
+			FormParameters: form,
 		},
 	}, nil
 }

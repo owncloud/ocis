@@ -19,6 +19,11 @@ import { ListFavoriteFilesFactory } from './listFavoriteFiles'
 import { Headers } from 'webdav'
 import { FetchClient } from '../http'
 
+export interface OpenEditor {
+  provider?: string
+  session?: string
+}
+
 export interface WebDavOptions {
   httpClient: FetchClient
   baseUrl: string

@@ -25,7 +25,7 @@ describe.skip('ContextActions', () => {
     })
 
     it('render enabled actions', () => {
-      const enabledComposables = [
+      const enabledComposables: (typeof useFileActionsCopy)[] = [
         useFileActionsEnableSync,
         useFileActionsCopyPermanentLink,
         useFileActionsRename,

@@ -103,6 +103,15 @@ describe('MessageBar component', () => {
       expect(wrapper.find(selectors.assertiveRegion).text()).toBe('')
     })
 
+    it('groups visible messages in a named region without adding a third live region', async () => {
+      const { wrapper } = getShallowWrapper()
+      const region = '[role="region"][aria-label="Notifications"]'
+      expect(wrapper.find(region).exists()).toBe(false)
+      await addMessage({ id: '1', title: 'File is locked', status: 'danger' } as Message)
+      expect(wrapper.find(region).find(selectors.notificationMessage).exists()).toBe(true)
+      expect(wrapper.findAll('[aria-live]')).toHaveLength(2)
+    })
+
     it('announces a new message in the polite region', async () => {
       const { wrapper } = getShallowWrapper()
       await addMessage({ id: '1', title: 'Copied to clipboard!', status: 'success' } as Message)

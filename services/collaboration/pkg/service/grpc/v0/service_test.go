@@ -258,6 +258,11 @@ var _ = Describe("Discovery", func() {
 				Expect(err).To(Succeed())
 				Expect(resp.GetStatus().GetCode()).To(Equal(rpcv1beta1.Code_CODE_OK))
 				Expect(resp.GetAppUrl().GetAppUrl()).To(HavePrefix(expectedBaseUrl + "?"))
+				if viewMode == appproviderv1beta1.ViewMode_VIEW_MODE_READ_WRITE {
+					Expect(resp.GetAppUrl().GetFormParameters()["oc_edit_session"]).NotTo(BeEmpty())
+				} else {
+					Expect(resp.GetAppUrl().GetFormParameters()).NotTo(HaveKey("oc_edit_session"))
+				}
 			},
 			// newer Collabora versions advertise both "view" (read-only) and "edit" actions for the same extension
 			Entry("view and edit available, read/write requested", "Collabora", "/path/to/file.docx", appproviderv1beta1.ViewMode_VIEW_MODE_READ_WRITE, "https://test.server.prv/hosting/wopi/word/edit"),

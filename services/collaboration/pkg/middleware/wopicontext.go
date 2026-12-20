@@ -31,6 +31,7 @@ const (
 
 // WopiContext wraps all the information we need for WOPI
 type WopiContext struct {
+	EditSessionDigest string `json:",omitempty"`
 	AccessToken       string
 	ViewOnlyToken     string
 	FileReference     *providerv1beta1.Reference

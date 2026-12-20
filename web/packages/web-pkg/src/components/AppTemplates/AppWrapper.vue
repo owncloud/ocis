@@ -57,6 +57,7 @@ import {
   FileContentOptions,
   useFileActionsCopyPermanentLink,
   useFileActionsDownloadFile,
+  useFileActionsRename,
   useFileActionsShowDetails,
   useFileActionsShowShares,
   FileActionOptions,
@@ -86,7 +87,7 @@ import {
   isProjectSpaceResource,
   isShareSpaceResource
 } from '@ownclouders/web-client'
-import { DavPermission } from '@ownclouders/web-client/webdav'
+import { DavPermission, OpenEditor } from '@ownclouders/web-client/webdav'
 import { HttpError } from '@ownclouders/web-client'
 import { dirname } from 'path'
 import { useFileActionsOpenWithApp } from '../../composables/actions/files/useFileActionsOpenWithApp'
@@ -151,6 +152,7 @@ const url = ref('')
 const loading = ref(!unref(noResourceLoading))
 const loadingError: Ref<Error> = ref()
 const isReadOnly = ref(false)
+const openEditor = ref<OpenEditor>({})
 const serverContent = ref('')
 const currentContent = ref('')
 
@@ -407,9 +409,14 @@ watch(
   { immediate: true }
 )
 
+// Replacing the path after a MOVE must not reload the editor's draft or iframe.
+let renamedPath: string
 watch(
   currentFileContext,
-  async () => {
+  async (context) => {
+    if (renamedPath && context?.driveAliasAndItem === renamedPath) {
+      return
+    }
     if (!unref(noResourceLoading)) {
       await loadResourceTask.perform()
 
@@ -507,7 +514,45 @@ const saveFileTask = useTask(function* () {
   }
 }).drop()
 
+// A save includes a metadata lookup at the same path. Keep both sides of
+// the MOVE outside that sequence, including timer-driven autosaves.
+let pendingRename: Promise<void>
+const { actions: renameActions } = useFileActionsRename({
+  openEditor,
+  onRename(rename) {
+    if (pendingRename) {
+      return pendingRename
+    }
+    const original = resource.value
+    const route = currentRoute.value
+    const performRename = async () => {
+      if (saveFileTask.isRunning) {
+        await saveFileTask.last
+      }
+      const updated = await rename()
+      if (!updated || resource.value !== original || currentRoute.value !== route) {
+        return
+      }
+      // upsertResource merges into the existing object. Keep observing it on save.
+      const current = resourcesStore.resources.find(({ id }) => id === updated.id) ?? updated
+      resource.value = current
+      selectedResources.value = [current]
+      renamedPath = space.value.getDriveAliasAndItem(updated)
+      const { params, query, hash } = route
+      await router.replace({ params: { ...params, driveAliasAndItem: renamedPath }, query, hash })
+    }
+    pendingRename = performRename().finally(() => {
+      renamedPath = undefined
+      pendingRename = undefined
+    })
+    return pendingRename
+  }
+})
+
 const save = async () => {
+  if (pendingRename) {
+    await pendingRename
+  }
   await saveFileTask.perform()
 }
 
@@ -610,6 +655,9 @@ const menuItemsContext = computed(() => {
   return [
     ...unref(openWithAppActions),
     ...unref(fileActionsSave),
+    ...(!isReadOnly.value && (isEditor.value || openEditor.value.provider)
+      ? unref(renameActions)
+      : []),
     ...unref(saveAsActions).map((action) => {
       return {
         ...action,
@@ -709,6 +757,9 @@ const slotAttrs = computed(() => ({
   currentContent: unref(currentContent),
   isFolderLoading: unref(isFolderLoading),
 
+  'onUpdate:openEditor': (editor: OpenEditor) => {
+    openEditor.value = editor
+  },
   'onUpdate:resource': (value: Resource) => {
     resource.value = value
     space.value = unref(unref(currentFileContext).space)

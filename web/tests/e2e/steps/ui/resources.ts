@@ -867,7 +867,7 @@ export async function resourceShouldNotBeLockedForUser({
   const lockLocator = await resourceObject.getLockLocator({ resource })
 
   // can take more than 5 seconds for lock to be released in case of OnlyOffice
-  expect(lockLocator).not.toBeVisible({ timeout: config.timeout * 1000 })
+  await expect(lockLocator).not.toBeVisible({ timeout: config.timeout * 1000 })
 }
 
 export async function userNavigatesToFolderViaBreadcrumb({

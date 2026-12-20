@@ -48,6 +48,27 @@ describe('The app provider extension', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
   })
 
+  it('keeps the host session out of the provider form and waits for the frame to load', async () => {
+    const data = {
+      ...providerSuccessResponsePost,
+      form_parameters: {
+        ...providerSuccessResponsePost.form_parameters,
+        oc_edit_session: 'host-only'
+      }
+    }
+    const { wrapper } = createShallowMountWrapper(
+      vi.fn().mockResolvedValue({ status: 200, data }),
+      { appName: 'OnlyOffice', openAsPreview: false }
+    )
+    await flushPromises()
+    expect(wrapper.html()).not.toContain('host-only')
+    expect(wrapper.emitted('update:openEditor')).toEqual([[{}]])
+    await wrapper.find('iframe').trigger('load')
+    expect(wrapper.emitted('update:openEditor').at(-1)).toEqual([
+      { provider: 'OnlyOffice', session: 'host-only' }
+    ])
+  })
+
   it('should fail for unauthenticated users', async () => {
     const makeRequest = vi.fn().mockResolvedValue({
       ok: true,

@@ -5,7 +5,11 @@
   <div class="oc-invisible-sr" role="alert" aria-live="assertive" aria-atomic="true">
     {{ announcements.assertive }}
   </div>
-  <oc-notifications>
+  <oc-notifications
+    v-if="limitedMessages.length"
+    role="region"
+    :aria-label="$gettext('Notifications')"
+  >
     <oc-notification-message
       v-for="item in limitedMessages"
       :key="item.id"
