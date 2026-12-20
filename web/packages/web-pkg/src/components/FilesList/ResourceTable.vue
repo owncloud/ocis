@@ -841,7 +841,8 @@ const selectedResources = computed(() => {
   return resources.filter((resource) => selectedIds.includes(resource.id))
 })
 const dragSelection = computed(() => {
-  return unref(selectedResources).filter(({ id }) => id !== unref(dragItem).id)
+  // The rendered resources only cover the current page.
+  return resourcesStore.selectedResources.filter(({ id }) => id !== unref(dragItem).id)
 })
 function isResourceSelected(item: Resource) {
   return selectedIds.includes(item.id)

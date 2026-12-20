@@ -1,5 +1,9 @@
 <template>
-  <div class="oc-flex oc-width-1-1" :class="{ 'space-frontpage': isSpaceFrontpage }">
+  <div
+    ref="spaceView"
+    class="oc-flex oc-width-1-1"
+    :class="{ 'space-frontpage': isSpaceFrontpage }"
+  >
     <whitespace-context-menu ref="whitespaceContextMenu" :space="space" />
     <files-view-wrapper>
       <app-bar
@@ -209,6 +213,40 @@ const { options: configOptions } = storeToRefs(configStore)
 const resourcesStore = useResourcesStore()
 const { removeResources, resetSelection } = resourcesStore
 const { currentFolder, totalResourcesCount, ancestorMetaData } = storeToRefs(resourcesStore)
+
+const spaceView = ref<HTMLElement>()
+
+// The delete queue removes the focused menu trigger before the server responds.
+watch(
+  () => resourcesStore.deleteQueue,
+  (queue) => {
+    const current = document.activeElement?.closest<HTMLElement>('[data-item-id]')
+    if (
+      !current ||
+      !spaceView.value?.contains(current) ||
+      !queue.includes(current.dataset.itemId)
+    ) {
+      return
+    }
+
+    const items = Array.from(spaceView.value.querySelectorAll<HTMLElement>('[data-item-id]'))
+    const index = items.indexOf(current)
+    const candidates = [...items.slice(index + 1), ...items.slice(0, index).reverse()]
+    for (const item of candidates) {
+      if (queue.includes(item.dataset.itemId)) {
+        continue
+      }
+      const link = item.querySelector<HTMLElement>('.oc-resource-details .oc-resource-link')
+      if (link) {
+        link.focus()
+        return
+      }
+    }
+    spaceView.value
+      .querySelector<HTMLElement>('#files-breadcrumb button[aria-current="page"]')
+      ?.focus()
+  }
+)
 
 let loadResourcesEventToken: string
 

@@ -1,6 +1,6 @@
 import SidebarNav from '../../../../src/components/SidebarNav/SidebarNav.vue'
 import sidebarNavItemFixtures from '../../../__fixtures__/sidebarNavItems'
-import { useResourceDragStore } from '@ownclouders/web-pkg'
+import { useResourceDragStore, useResourcesStore } from '@ownclouders/web-pkg'
 import type { Resource, SpaceResource } from '@ownclouders/web-client'
 import { mock } from 'vitest-mock-extended'
 import {
@@ -51,14 +51,22 @@ describe('OcSidebarNav', () => {
         dropEffect: 'none'
       }
       const resources: Resource[] = ['file', 'folder'].map((type) =>
-        mock<Resource>({ type, locked: false, canBeDeleted: () => true })
+        mock<Resource>({ id: type, type, locked: false, canBeDeleted: () => true })
       )
       drag.start(
         { dataTransfer } as unknown as DragEvent,
         mock<SpaceResource>({ driveType: 'personal' }),
         resources
       )
-      return { drag, personal, trash, dataTransfer, resources }
+      return {
+        wrapper,
+        drag,
+        personal,
+        trash,
+        dataTransfer,
+        resources,
+        status: wrapper.get('[role="status"]')
+      }
     }
 
     it('deletes the dragged file and folder once, only on drop', async () => {
@@ -73,6 +81,38 @@ describe('OcSidebarNav', () => {
       expect(deleteFiles).toHaveBeenCalledExactlyOnceWith(resources)
       expect(drag.active).toBeUndefined()
       expect(trash.classes()).not.toContain('trash-drag-active')
+    })
+
+    it('announces eligible drops and clears the message on leave or cancellation', async () => {
+      const { drag, trash, dataTransfer, status } = setupDrag()
+      expect(status.attributes('aria-live')).toBe('polite')
+      expect(status.text()).toBe('')
+      await trash.trigger('dragover', { dataTransfer: { types: ['Files'] } })
+      expect(status.text()).toBe('')
+      await trash.trigger('dragover', { dataTransfer })
+      expect(status.text()).toBe('Release to move 2 items to Deleted files.')
+      await trash.trigger('dragleave')
+      expect(status.text()).toBe('')
+      await trash.trigger('dragover', { dataTransfer })
+      await drag.clear()
+      expect(status.text()).toBe('')
+    })
+
+    it('rejects a batch if any item enters the delete queue before drop', async () => {
+      const { trash, dataTransfer, resources, status, wrapper } = setupDrag()
+      const store = useResourcesStore()
+      await wrapper.vm.$nextTick()
+      await trash.trigger('dragover', { dataTransfer })
+      expect(status.text()).toContain('2 items')
+      store.addResourcesIntoDeleteQueue([resources[1].id])
+      await trash.trigger('drop', { dataTransfer })
+      expect(deleteFiles).not.toHaveBeenCalled()
+      await trash.trigger('dragover', { dataTransfer })
+      expect(status.text()).toBe('')
+      expect(trash.classes()).not.toContain('trash-drag-active')
+      store.removeResourcesFromDeleteQueue([resources[1].id])
+      await trash.trigger('drop', { dataTransfer })
+      expect(deleteFiles).toHaveBeenCalledExactlyOnceWith(resources)
     })
 
     it('ignores external, locked, unauthorized and cancelled drops', async () => {

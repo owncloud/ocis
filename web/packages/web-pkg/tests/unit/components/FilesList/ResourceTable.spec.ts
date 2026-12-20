@@ -356,13 +356,16 @@ describe('ResourceTable', () => {
     expect(wrapper.find('.oc-tbody-tr-notes .oc-table-data-cell-size').text()).toEqual('?')
   })
 
-  it('includes the dragged row and the existing selection, then clears the drag on dragend', async () => {
+  it('includes selected rows from other pages and clears the drag on dragend', async () => {
     const file = mock<Resource>({ id: '1', type: 'file' })
     const folder = mock<Resource>({ id: '2', type: 'folder' })
     const { wrapper } = getMountedWrapper({
-      resources: [file, folder],
+      resources: [file],
       props: { dragDrop: true, selectedIds: [folder.id] }
     })
+    const store = useResourcesStore()
+    store.resources = [file, folder]
+    store.selectedIds = [folder.id]
     const drag = useResourceDragStore()
     const row = wrapper.get('[data-item-id="1"]')
     await row.trigger('dragstart', { dataTransfer: { setDragImage: vi.fn(), setData: vi.fn() } })

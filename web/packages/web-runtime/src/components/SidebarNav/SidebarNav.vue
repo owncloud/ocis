@@ -43,10 +43,17 @@
           :handler="link.handler"
           :class="{ 'trash-drag-active': link.acceptsTrashDrops && trashHovered }"
           @dragover="onDragOver(link, $event)"
-          @dragleave="trashHovered = false"
+          @dragleave="onDragLeave"
           @drop="onDrop(link, $event)"
         />
       </oc-list>
+      <span
+        class="oc-invisible-sr"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        v-text="trashAnnouncement"
+      />
     </nav>
     <!-- @slot bottom content of the sidebar -->
     <slot name="bottom">
@@ -76,7 +83,8 @@ import {
   useCapabilityStore,
   getBackendVersion,
   useFileActionsDelete,
-  useResourceDragStore
+  useResourceDragStore,
+  useResourcesStore
 } from '@ownclouders/web-pkg'
 
 type NavItemRef = InstanceType<typeof SidebarNavItem>
@@ -99,6 +107,7 @@ export default defineComponent({
     const highlighterAttrs = ref<Record<string, unknown>>({})
     const capabilityStore = useCapabilityStore()
     const resourceDrag = useResourceDragStore()
+    const resourcesStore = useResourcesStore()
     const { actions } = useFileActionsDelete()
     const trashHovered = ref(false)
 
@@ -107,7 +116,14 @@ export default defineComponent({
         return
       }
       const { resources } = resourceDrag.active
-      if (resources.some((r) => r.locked || (r.type !== 'file' && r.type !== 'folder'))) {
+      if (
+        resources.some(
+          (r) =>
+            r.locked ||
+            resourcesStore.deleteQueue.includes(r.id) ||
+            (r.type !== 'file' && r.type !== 'folder')
+        )
+      ) {
         return
       }
       return actions.value.find((a) => a.name === 'delete' && a.isVisible(resourceDrag.active))
@@ -118,6 +134,12 @@ export default defineComponent({
       if (trashHovered.value) {
         event.preventDefault()
         event.dataTransfer.dropEffect = 'move'
+      }
+    }
+
+    const onDragLeave = (event: DragEvent) => {
+      if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node)) {
+        trashHovered.value = false
       }
     }
 
@@ -189,9 +211,30 @@ export default defineComponent({
       { deep: true, immediate: true }
     )
 
-    return { trashHovered, onDragOver, onDrop, highlighterAttrs, navItemRefs, backendVersion }
+    return {
+      trashHovered,
+      resourceDrag,
+      onDragOver,
+      onDragLeave,
+      onDrop,
+      highlighterAttrs,
+      navItemRefs,
+      backendVersion
+    }
   },
   computed: {
+    trashAnnouncement() {
+      const count = this.resourceDrag.active?.resources.length
+      if (!this.trashHovered || !count) {
+        return ''
+      }
+      return this.$ngettext(
+        'Release to move one item to Deleted files.',
+        'Release to move %{count} items to Deleted files.',
+        count,
+        { count: count.toString() }
+      )
+    },
     toggleSidebarButtonClass() {
       return this.closed
         ? 'toggle-sidebar-button-collapsed'

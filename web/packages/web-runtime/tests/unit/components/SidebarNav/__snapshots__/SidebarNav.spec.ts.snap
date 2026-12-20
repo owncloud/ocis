@@ -11,7 +11,7 @@ exports[`OcSidebarNav > renders navItems into a list 1`] = `
       <sidebar-nav-item-stub index="00000000000000000000000000000000" icon="folder" name="Personal" active="true" target="[object Object]" filltype="fill" collapsed="false" class=""></sidebar-nav-item-stub>
       <sidebar-nav-item-stub index="00000000000000000000000000000000" icon="share-forward" name="Shares" active="false" target="[object Object]" filltype="fill" collapsed="false" class=""></sidebar-nav-item-stub>
       <sidebar-nav-item-stub index="00000000000000000000000000000000" icon="delete" name="Deleted files" active="false" target="[object Object]" filltype="fill" collapsed="false" class=""></sidebar-nav-item-stub>
-    </ul>
+    </ul> <span class="oc-invisible-sr" role="status" aria-live="polite" aria-atomic="true"></span>
   </nav> <!-- @slot bottom content of the sidebar --> <span class="footer">Footer</span>
 </aside>"
 `;

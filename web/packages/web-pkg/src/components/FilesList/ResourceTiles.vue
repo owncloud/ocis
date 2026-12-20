@@ -479,7 +479,8 @@ const setDropStyling = (resource: Resource, leaving: boolean, event: DragEvent) 
   el.$el.classList.add('oc-tiles-item-drop-highlight')
 }
 const dragSelection = computed(() => {
-  return unref(selectedResources).filter(({ id }) => id !== unref(dragItem).id)
+  // The rendered resources only cover the current page.
+  return resourcesStore.selectedResources.filter(({ id }) => id !== unref(dragItem).id)
 })
 const setDragItem = async (item: Resource, event: DragEvent) => {
   dragItem.value = item
@@ -494,6 +495,10 @@ const setDragItem = async (item: Resource, event: DragEvent) => {
 }
 const dragStart = async (resource: Resource, event: DragEvent) => {
   if (!dragDrop) {
+    return
+  }
+  if (resourcesStore.deleteQueue.includes(resource.id)) {
+    event.preventDefault()
     return
   }
   if (!isResourceSelected(resource)) {
