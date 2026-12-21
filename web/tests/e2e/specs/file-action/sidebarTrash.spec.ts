@@ -74,7 +74,7 @@ for (const view of ['list', 'tiles']) {
     )
     const first = item('folder1')
     await dragToTrash('folder1')
-    await expect(status).toHaveText('Release to move one item to Deleted files.')
+    await expect(status).toHaveText('Release to move 1 item to Deleted files.')
     await page.mouse.up()
     await expect(status).toHaveText('')
     await expect(first).toHaveCount(0)
@@ -121,7 +121,7 @@ test('Deleted files rejects a second drag while a tile is being deleted', async 
   })
   try {
     await dragToTrash('folder1')
-    await expect(status).toHaveText('Release to move one item to Deleted files.')
+    await expect(status).toHaveText('Release to move 1 item to Deleted files.')
     await page.mouse.up()
     await expect.poll(() => deletes).toBe(1)
     await expect(status).toHaveText('')

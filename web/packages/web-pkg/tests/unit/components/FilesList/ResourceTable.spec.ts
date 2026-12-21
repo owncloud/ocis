@@ -377,6 +377,22 @@ describe('ResourceTable', () => {
     expect(drag.clear).toHaveBeenCalled()
   })
 
+  it('cancels the drag without reselecting a row queued for deletion', async () => {
+    const file = mock<Resource>({ id: '1', type: 'file' })
+    const { wrapper } = getMountedWrapper({ resources: [file], props: { dragDrop: true } })
+    const store = useResourcesStore()
+    store.deleteQueue = [file.id]
+    const event = new Event('dragstart', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'dataTransfer', {
+      value: { setDragImage: vi.fn(), setData: vi.fn() }
+    })
+    wrapper.get('[data-item-id="1"]').element.dispatchEvent(event)
+    await wrapper.vm.$nextTick()
+    expect(event.defaultPrevented).toBe(true)
+    expect(useResourceDragStore().start).not.toHaveBeenCalled()
+    expect(store.toggleSelection).not.toHaveBeenCalled()
+  })
+
   describe('resource selection', () => {
     it('adds resources to selection model via checkboxes', async () => {
       const { wrapper } = getMountedWrapper()

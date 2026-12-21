@@ -229,7 +229,7 @@ export default defineComponent({
         return ''
       }
       return this.$ngettext(
-        'Release to move one item to Deleted files.',
+        'Release to move %{count} item to Deleted files.',
         'Release to move %{count} items to Deleted files.',
         count,
         { count: count.toString() }

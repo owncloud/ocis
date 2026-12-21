@@ -1,3 +1,4 @@
+import { nextTick } from 'vue'
 import SidebarNav from '../../../../src/components/SidebarNav/SidebarNav.vue'
 import sidebarNavItemFixtures from '../../../__fixtures__/sidebarNavItems'
 import { useResourceDragStore, useResourcesStore } from '@ownclouders/web-pkg'
@@ -81,6 +82,18 @@ describe('OcSidebarNav', () => {
       expect(deleteFiles).toHaveBeenCalledExactlyOnceWith(resources)
       expect(drag.active).toBeUndefined()
       expect(trash.classes()).not.toContain('trash-drag-active')
+    })
+
+    it('announces the count for a single item', async () => {
+      const { drag, trash, dataTransfer, resources, status } = setupDrag()
+      drag.start(
+        { dataTransfer } as unknown as DragEvent,
+        mock<SpaceResource>({ driveType: 'personal' }),
+        resources.slice(0, 1)
+      )
+      await nextTick()
+      await trash.trigger('dragover', { dataTransfer })
+      expect(status.text()).toBe('Release to move 1 item to Deleted files.')
     })
 
     it('announces eligible drops and clears the message on leave or cancellation', async () => {

@@ -904,6 +904,10 @@ async function fileDragged(file: Resource, event: DragEvent) {
   if (!unref(dragDrop)) {
     return
   }
+  if (unref(deleteQueue).includes(file.id)) {
+    event.preventDefault()
+    return
+  }
 
   await setDragItem(file, event)
 

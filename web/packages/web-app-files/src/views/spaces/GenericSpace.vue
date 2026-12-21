@@ -242,9 +242,16 @@ watch(
         return
       }
     }
-    spaceView.value
-      .querySelector<HTMLElement>('#files-breadcrumb button[aria-current="page"]')
-      ?.focus()
+    const breadcrumb = spaceView.value.querySelector<HTMLElement>(
+      '#files-breadcrumb button[aria-current="page"]'
+    )
+    // The breadcrumb list is hidden on small screens.
+    if (breadcrumb?.getClientRects().length) {
+      breadcrumb.focus()
+      return
+    }
+    spaceView.value.tabIndex = -1
+    spaceView.value.focus()
   }
 )
 
