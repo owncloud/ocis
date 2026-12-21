@@ -250,8 +250,23 @@ watch(
       breadcrumb.focus()
       return
     }
-    spaceView.value.tabIndex = -1
-    spaceView.value.focus()
+    // Keep the focus in the view without outlining all of it.
+    const view = spaceView.value
+    view.tabIndex = -1
+    view.style.outline = 'none'
+    view.style.boxShadow = 'none'
+    const cleanUp = () => {
+      // Switching windows blurs the view while it keeps the focus.
+      if (document.activeElement === view) {
+        return
+      }
+      view.removeEventListener('blur', cleanUp)
+      view.removeAttribute('tabindex')
+      view.style.removeProperty('outline')
+      view.style.removeProperty('box-shadow')
+    }
+    view.addEventListener('blur', cleanUp)
+    view.focus()
   }
 )
 

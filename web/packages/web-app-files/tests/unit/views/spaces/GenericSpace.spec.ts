@@ -101,8 +101,10 @@ describe('GenericSpace view', () => {
     })
   })
   describe('focus after delete', () => {
+    let unmount: () => void
     const deleteLastItem = async (breadcrumbVisible: boolean) => {
       const { wrapper } = getMountedWrapper({ files: [mock<Resource>()] })
+      unmount = () => wrapper.unmount()
       const root = wrapper.element as HTMLElement
       document.body.appendChild(root)
       await flushPromises()
@@ -119,9 +121,12 @@ describe('GenericSpace view', () => {
       useResourcesStore().deleteQueue = ['1']
       await nextTick()
       const focused = document.activeElement
-      root.remove()
       return { root, breadcrumb, focused }
     }
+    afterEach(() => {
+      unmount()
+      document.body.replaceChildren()
+    })
 
     it('focuses the current breadcrumb when no other item remains', async () => {
       const { breadcrumb, focused } = await deleteLastItem(true)
@@ -130,6 +135,14 @@ describe('GenericSpace view', () => {
     it('focuses the view when the breadcrumb is hidden', async () => {
       const { root, focused } = await deleteLastItem(false)
       expect(focused).toBe(root)
+      expect(root.style.boxShadow).toBe('none')
+      // Switching windows blurs the view while it keeps the focus.
+      root.dispatchEvent(new FocusEvent('blur'))
+      expect(document.activeElement).toBe(root)
+      expect(root.getAttribute('tabindex')).toBe('-1')
+      root.blur()
+      expect(root.hasAttribute('tabindex')).toBe(false)
+      expect(root.style.cssText).toBe('')
     })
   })
   describe('breadcrumbs', () => {
