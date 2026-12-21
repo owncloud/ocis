@@ -41,6 +41,8 @@ type Request struct {
 type Manager interface {
 	// Generate creates a thumbnail and stores it.
 	// The function returns a key with which the actual file can be retrieved.
+	// Generate takes ownership of img and releases it before returning, so
+	// callers must not use img afterwards.
 	Generate(r Request, img any) (string, error)
 	// CheckThumbnail checks if a thumbnail with the requested attributes exists.
 	// The function will return a status if the file exists and the key to the file.
@@ -69,6 +71,8 @@ type SimpleManager struct {
 
 // Generate creates a thumbnail and stores it
 func (s SimpleManager) Generate(r Request, img any) (string, error) {
+	defer release(img)
+
 	var match image.Rectangle
 
 	inputDimensions, err := r.Generator.Dimensions(img)
@@ -86,6 +90,7 @@ func (s SimpleManager) Generate(r Request, img any) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	defer release(thumbnail)
 
 	buf := new(bytes.Buffer)
 	if err := r.Encoder.Encode(buf, thumbnail); err != nil {
@@ -98,6 +103,17 @@ func (s SimpleManager) Generate(r Request, img any) (string, error) {
 		return "", err
 	}
 	return k, nil
+}
+
+// release frees native memory held by an image, e.g. the libvips memory behind
+// a *vips.ImageRef. Go's garbage collector does not see that memory, so leaving
+// it to finalizers lets it pile up across requests until the process is
+// OOM-killed. Closing a *vips.ImageRef twice is safe, which covers the vips
+// generator resizing the source in place and returning it as the thumbnail.
+func release(img any) {
+	if c, ok := img.(interface{ Close() }); ok {
+		c.Close()
+	}
 }
 
 // CheckThumbnail checks if a thumbnail with the requested attributes exists.
