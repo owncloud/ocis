@@ -1,7 +1,7 @@
 import { test } from '../../environment/test'
 import * as ui from '../../steps/ui/index'
 import * as api from '../../steps/api/api'
-import { resourcePage } from '../../environment/constants'
+import { resourcePage, quotaType } from '../../environment/constants'
 
 test.describe('Application menu', { tag: '@predefined-users' }, () => {
   test.beforeEach(async () => {
@@ -18,6 +18,13 @@ test.describe('Application menu', { tag: '@predefined-users' }, () => {
       listType: resourcePage.filesList,
       stepUser: 'Alice',
       resources: ['New file.txt']
+    })
+    // the used quota is updated after saving, without reloading the page
+    await ui.userShouldHaveQuota({
+      stepUser: 'Alice',
+      quota: '11',
+      type: quotaType.used,
+      reload: false
     })
     await ui.userLogsOut({ stepUser: 'Alice' })
   })
