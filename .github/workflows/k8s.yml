@@ -155,16 +155,36 @@ jobs:
           echo "127.0.0.1 $TEST_SERVER_DOMAIN clamav email collabora onlyoffice fakeoffice tika $FED_SERVER_DOMAIN keycloak" \
             | sudo tee -a /etc/hosts
 
-      # On failure, dump who holds 80/443 (names any 443 squatter).
+      # Retry k3d's transient "token too long" flake (71KiB confd line vs 64KiB scanner cap).
+      # Other failures fail fast; dump listeners on final failure.
       - name: Spin up K3d Cluster
         run: |
-          if ! make -C tests/config/k8s create-cluster; then
-            echo "=== listeners on 80/443 ==="
-            sudo ss -ltnp | grep -E ':(80|443)\b' || true
-            echo "=== docker ps -a ==="
-            docker ps -a || true
-            exit 1
-          fi
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if make -C tests/config/k8s create-cluster 2>&1 | tee /tmp/k3d-create.log; then
+              exit 0
+            fi
+            # k3d rolls back on failure, but clean up leftovers before retrying.
+            k3d cluster delete local-ocis >/dev/null 2>&1 || true
+            if grep -qE "bufio\.Scanner: token too long" /tmp/k3d-create.log; then
+              echo "::warning title=k3d infrastructure::cluster create attempt $attempt failed (token too long)"
+              if [ "$attempt" -eq 3 ]; then
+                echo "::error title=Infrastructure Failure::k3d cluster create failed after 3 attempts - transient scanner error. Re-run the job to recover."
+                echo "=== listeners on 80/443 ==="
+                sudo ss -ltnp | grep -E ':(80|443)\b' || true
+                echo "=== docker ps -a ==="
+                docker ps -a || true
+                exit 1
+              fi
+            else
+              echo "=== listeners on 80/443 ==="
+              sudo ss -ltnp | grep -E ':(80|443)\b' || true
+              echo "=== docker ps -a ==="
+              docker ps -a || true
+              exit 1
+            fi
+            sleep $((attempt * 15))
+          done
 
       - name: Prepare Helm Charts
         env:
@@ -592,16 +612,36 @@ jobs:
           echo "127.0.0.1 $TEST_SERVER_DOMAIN clamav email collabora onlyoffice fakeoffice tika $FED_SERVER_DOMAIN keycloak" \
             | sudo tee -a /etc/hosts
 
-      # On failure, dump who holds 80/443 (names any 443 squatter).
+      # Retry k3d's transient "token too long" flake (71KiB confd line vs 64KiB scanner cap).
+      # Other failures fail fast; dump listeners on final failure.
       - name: Spin up K3d Cluster
         run: |
-          if ! make -C tests/config/k8s create-cluster; then
-            echo "=== listeners on 80/443 ==="
-            sudo ss -ltnp | grep -E ':(80|443)\b' || true
-            echo "=== docker ps -a ==="
-            docker ps -a || true
-            exit 1
-          fi
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if make -C tests/config/k8s create-cluster 2>&1 | tee /tmp/k3d-create.log; then
+              exit 0
+            fi
+            # k3d rolls back on failure, but clean up leftovers before retrying.
+            k3d cluster delete local-ocis >/dev/null 2>&1 || true
+            if grep -qE "bufio\.Scanner: token too long" /tmp/k3d-create.log; then
+              echo "::warning title=k3d infrastructure::cluster create attempt $attempt failed (token too long)"
+              if [ "$attempt" -eq 3 ]; then
+                echo "::error title=Infrastructure Failure::k3d cluster create failed after 3 attempts - transient scanner error. Re-run the job to recover."
+                echo "=== listeners on 80/443 ==="
+                sudo ss -ltnp | grep -E ':(80|443)\b' || true
+                echo "=== docker ps -a ==="
+                docker ps -a || true
+                exit 1
+              fi
+            else
+              echo "=== listeners on 80/443 ==="
+              sudo ss -ltnp | grep -E ':(80|443)\b' || true
+              echo "=== docker ps -a ==="
+              docker ps -a || true
+              exit 1
+            fi
+            sleep $((attempt * 15))
+          done
 
       - name: Prepare Helm Charts
         env:
