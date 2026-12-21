@@ -156,11 +156,23 @@ func (s *Service) Search(ctx context.Context, req *searchsvc.SearchRequest) (*se
 		if err != nil {
 			return nil, err
 		}
-		// GetPath the scope to get the full path in the space
-		gpRes, err := gatewayClient.GetPath(ctx, &provider.GetPathRequest{
+		if err := errtypes.NewErrtypeFromStatus(statRes.GetStatus()); err != nil {
+			return nil, err
+		}
+		// GetPath the scope to get the full path in the space. The searching user may not see the
+		// parents of a received share, so the path is resolved as the service user after the stat
+		// above has checked the access of the searching user.
+		serviceCtx, err := getAuthContext(ctx, s.serviceAccountID, s.gatewaySelector, s.serviceAccountSecret, s.logger)
+		if err != nil {
+			return nil, err
+		}
+		gpRes, err := gatewayClient.GetPath(serviceCtx, &provider.GetPathRequest{
 			ResourceId: statRes.GetInfo().GetId(),
 		})
 		if err != nil {
+			return nil, err
+		}
+		if err := errtypes.NewErrtypeFromStatus(gpRes.GetStatus()); err != nil {
 			return nil, err
 		}
 
@@ -388,6 +400,9 @@ func (s *Service) searchIndex(ctx context.Context, req *searchsvc.SearchRequest,
 		mountpointPrefix = utils.MakeRelativePath(gpRes.Path)
 		if searchPathPrefix == "" {
 			searchPathPrefix = mountpointPrefix
+		} else if scopePath := utils.MakeRelativePath(searchPathPrefix); scopePath != mountpointPrefix && !strings.HasPrefix(scopePath, mountpointPrefix+"/") {
+			// the scope is not inside of this share, e.g. it is inside of another share from the same space
+			return nil, errSkipSpace
 		}
 		sid, spid, oid, err := storagespace.SplitID(mountpointID)
 		if err != nil {
@@ -453,6 +468,7 @@ func (s *Service) searchIndex(ctx context.Context, req *searchsvc.SearchRequest,
 	matches := make([]*searchmsg.Match, 0, len(res.Matches))
 
 	for _, match := range res.Matches {
+		indexPath := match.GetEntity().GetRef().GetPath()
 		if mountpointPrefix != "" {
 			match.Entity.Ref.Path = utils.MakeRelativePath(strings.TrimPrefix(match.Entity.Ref.Path, mountpointPrefix))
 		}
@@ -467,7 +483,8 @@ func (s *Service) searchIndex(ctx context.Context, req *searchsvc.SearchRequest,
 		isDir := match.GetEntity().GetMimeType() == "httpd/unix-directory"
 		match.Entity.Permissions = convertToWebDAVPermissions(isShared, isMountpoint, isDir, permissions)
 
-		if req.Ref != nil && searchPathPrefix == "/"+match.Entity.Name {
+		if req.Ref != nil && indexPath == utils.MakeRelativePath(searchPathPrefix) {
+			// do not return the scope itself
 			continue
 		}
 

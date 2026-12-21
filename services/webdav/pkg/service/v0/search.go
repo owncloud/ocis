@@ -74,6 +74,8 @@ func searchErrorResponse(err error) *errResponse {
 		return errBadRequest(e.Detail)
 	case http.StatusForbidden:
 		return errPermissionDenied(e.Detail)
+	case http.StatusNotFound:
+		return errNotFound(e.Detail)
 	default:
 		return errInternalError("could not get search results")
 	}
