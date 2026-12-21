@@ -206,7 +206,7 @@ services:
         command:
           - sh
           - -c
-          - mkdir -p /var/lib/ocis/web/assets/themes && chown -R 1000:1000 /var/lib/ocis/web/assets/themes
+          - mkdir -p /var/lib/ocis/web/assets/themes /var/lib/ocis/web/assets/apps && chown -R 1000:1000 /var/lib/ocis/web/assets/themes /var/lib/ocis/web/assets/apps
         volumeMounts:
           - name: web-data
             mountPath: /var/lib/ocis

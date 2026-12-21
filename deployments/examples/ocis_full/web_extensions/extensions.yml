@@ -2,3 +2,16 @@ services:
   ocis:
     volumes:
       - ./data/ocis-apps:/var/lib/ocis/web/assets/apps
+    depends_on:
+      ocis-apps-init:
+        condition: service_completed_successfully
+
+  # the bind mount is created by root, oCIS (uid 1000) needs to write into it to install extensions.
+  # Only the folder itself is chowned, the extensions copied by the init containers stay owned by root.
+  ocis-apps-init:
+    image: alpine:latest
+    user: root
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["chown 1000:1000 /apps"]
+    volumes:
+      - ./data/ocis-apps:/apps

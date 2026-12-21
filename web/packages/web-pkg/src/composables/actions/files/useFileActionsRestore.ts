@@ -6,7 +6,8 @@ import {
   isProjectSpaceResource,
   extractExtensionFromFile,
   SpaceResource,
-  isTrashResource
+  isTrashResource,
+  HttpError
 } from '@ownclouders/web-client'
 import {
   ResolveStrategy,
@@ -65,23 +66,44 @@ export const useFileActionsRestore = () => {
     const conflicts: Resource[] = []
     const resolvedResources: Resource[] = []
     const missingFolderPaths: string[] = []
+    const listingErrors: Record<string, Error> = {}
+    const failedResources: { resource: Resource; error: Error }[] = []
     for (const resource of sortedResources) {
       const parentPath = dirname(resource.path)
+
+      // resources are sorted parents first, so a skipped folder is known before its children
+      const skippedAncestor = failedResources.find(({ resource: failed }) =>
+        resource.path.startsWith(`${failed.path}/`)
+      )
+      if (skippedAncestor) {
+        failedResources.push({ resource, error: skippedAncestor.error })
+        continue
+      }
 
       let existingResources: Resource[] = []
       if (parentPath in existingResourcesCache) {
         existingResources = existingResourcesCache[parentPath]
-      } else {
+      } else if (!(parentPath in listingErrors)) {
         try {
           existingResources = (
             await clientService.webdav.listFiles(space, {
               path: parentPath
             })
           ).children
-        } catch {
-          missingFolderPaths.push(parentPath)
+          existingResourcesCache[parentPath] = existingResources
+        } catch (error) {
+          if (error instanceof HttpError && error.statusCode === 404) {
+            missingFolderPaths.push(parentPath)
+            existingResourcesCache[parentPath] = existingResources
+          } else {
+            // without the folder content, conflicts can't be detected and restoring could replace an existing file
+            listingErrors[parentPath] = error
+          }
         }
-        existingResourcesCache[parentPath] = existingResources
+      }
+      if (parentPath in listingErrors) {
+        failedResources.push({ resource, error: listingErrors[parentPath] })
+        continue
       }
       // only a naming conflict in the parent folder needs to be resolved by the user,
       // a conflict between resources of the batch (e.g. multiple deleted versions of the same file) gets resolved automatically
@@ -95,7 +117,10 @@ export const useFileActionsRestore = () => {
       existingResourcesByPath: existingResourcesCache,
       conflicts,
       resolvedResources,
-      missingFolderPaths: missingFolderPaths.filter((path) => !existingResourcesCache[path]?.length)
+      missingFolderPaths: missingFolderPaths.filter(
+        (path) => !existingResourcesCache[path]?.length
+      ),
+      failedResources
     }
   }
 
@@ -189,15 +214,19 @@ export const useFileActionsRestore = () => {
       }
 
       if (failed.length) {
-        const translated =
-          failed.length === 1
-            ? $gettext('Failed to restore "%{resource}"', { resource: failed[0].resource.name })
-            : $gettext('Failed to restore %{resourceCount} files', {
-                resourceCount: failed.length.toString()
-              })
-        showErrorMessage({ title: translated, errors: failed.map(({ error }) => error) })
+        showRestoreErrorMessage(failed)
       }
     })
+  }
+
+  const showRestoreErrorMessage = (failed: { resource: Resource; error: Error }[]) => {
+    const translated =
+      failed.length === 1
+        ? $gettext('Failed to restore "%{resource}"', { resource: failed[0].resource.name })
+        : $gettext('Failed to restore %{resourceCount} files', {
+            resourceCount: failed.length.toString()
+          })
+    showErrorMessage({ title: translated, errors: [...new Set(failed.map(({ error }) => error))] })
   }
 
   const handler = async ({ space, resources }: FileActionOptions) => {
@@ -205,8 +234,17 @@ export const useFileActionsRestore = () => {
     const sortedResources = resources.sort((a, b) => a.path.length - b.path.length)
 
     // collect and request existing files in associated parent folders of each resource
-    const { existingResourcesByPath, conflicts, resolvedResources, missingFolderPaths } =
-      await collectConflicts(space, sortedResources)
+    const {
+      existingResourcesByPath,
+      conflicts,
+      resolvedResources,
+      missingFolderPaths,
+      failedResources
+    } = await collectConflicts(space, sortedResources)
+
+    if (failedResources.length) {
+      showRestoreErrorMessage(failedResources)
+    }
 
     // iterate through conflicts and collect resolve strategies
     const resolvedConflicts = await collectResolveStrategies(conflicts)
@@ -237,6 +275,10 @@ export const useFileActionsRestore = () => {
       resource.name = resolvedName
       resource.path = urlJoin(parentPath, resolvedName)
       resolvedResources.push(resource)
+    }
+
+    if (!resolvedResources.length) {
+      return
     }
 
     return restoreResources(space, resolvedResources, missingFolderPaths)

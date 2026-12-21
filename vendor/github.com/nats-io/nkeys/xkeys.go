@@ -89,8 +89,10 @@ func (pair *ckp) PrivateKey() ([]byte, error) {
 }
 
 func decodePubCurveKey(src string, dest []byte) error {
-	var raw [curveDecodeLen]byte // should always be 35
-	n, err := b32Enc.Decode(raw[:], []byte(src))
+	// Size the buffer from the input, so a string that decodes to more than
+	// curveDecodeLen bytes is rejected below instead of overrunning it.
+	raw := make([]byte, b32Enc.DecodedLen(len(src)))
+	n, err := b32Enc.Decode(raw, []byte(src))
 	if err != nil {
 		return err
 	}

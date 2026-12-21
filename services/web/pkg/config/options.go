@@ -18,6 +18,14 @@ type Options struct {
 	Embed                  *Embed              `json:"embed,omitempty" yaml:"embed"`
 	UserListRequiresFilter bool                `json:"userListRequiresFilter,omitempty" yaml:"userListRequiresFilter" env:"WEB_OPTION_USER_LIST_REQUIRES_FILTER" desc:"Defines whether one or more filters must be set in order to list users in the Web admin settings. Set this option to 'true' if running in an environment with a lot of users and listing all users could slow down performance. Defaults to 'false'." introductionVersion:"5.0"`
 	ConcurrentRequests     *ConcurrentRequests `json:"concurrentRequests,omitempty" yaml:"concurrentRequests"`
+	Extensions             *ExtensionsOptions  `json:"extensions,omitempty" yaml:"-"`
+}
+
+// ExtensionsOptions are the extension installation options exposed to the frontend,
+// they are computed from the Extensions service configuration and can't be set directly.
+type ExtensionsOptions struct {
+	InstallEnabled      bool `json:"installEnabled" yaml:"-"`
+	LocalInstallEnabled bool `json:"localInstallEnabled" yaml:"-"`
 }
 
 // AccountEditLink are the AccountEditLink options

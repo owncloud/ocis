@@ -3459,7 +3459,7 @@ trait Sharing {
 
 		$shareData = $this->getLastCreatedPublicShare();
 		$owner = (string) $shareData->uid_owner;
-		$name = $this->encodePath((string) $shareData->file_target);
+		$name = WebDavhelper::encodePath((string) $shareData->file_target);
 		$name = \trim($name, "/");
 		$ownerDisplayName = (string) $shareData->displayname_owner;
 		$token = (string) $shareData->token;

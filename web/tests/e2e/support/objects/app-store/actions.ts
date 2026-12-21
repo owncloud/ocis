@@ -160,3 +160,48 @@ export const downloadApp = async (args: { page: Page; app: string }): Promise<Do
 
   return download
 }
+
+const extensionSelectors = {
+  uploadButton: '#app-store-upload-extension',
+  uploadFileInput: '#upload-extension-file',
+  modalConfirm: '.oc-modal-body-actions-confirm',
+  localExtension: '//li[contains(@class,"local-extensions-item")][.//span[text()="%s"]]',
+  uninstallButton: '//button[.//span[text()="Uninstall"]]'
+}
+
+export const uploadExtension = async (args: { page: Page; path: string }): Promise<void> => {
+  const { page, path } = args
+  await page.locator(extensionSelectors.uploadButton).click()
+  await page.locator(extensionSelectors.uploadFileInput).setInputFiles(path)
+  await Promise.all([
+    page.waitForResponse(
+      (resp) =>
+        resp.url().endsWith('/web/extensions/upload') &&
+        resp.request().method() === 'POST' &&
+        resp.status() === 201
+    ),
+    page.locator(extensionSelectors.modalConfirm).click()
+  ])
+}
+
+export const uninstallLocalExtension = async (args: { page: Page; id: string }): Promise<void> => {
+  const { page, id } = args
+  const item = page.locator(util.format(extensionSelectors.localExtension, id))
+  await item.locator(extensionSelectors.uninstallButton).click()
+  await Promise.all([
+    page.waitForResponse(
+      (resp) =>
+        resp.url().endsWith(`/web/extensions/${id}`) &&
+        resp.request().method() === 'DELETE' &&
+        resp.status() === 204
+    ),
+    page.locator(extensionSelectors.modalConfirm).click()
+  ])
+}
+
+export const isExtensionScriptLoaded = (args: { page: Page }): Promise<boolean> => {
+  const { page } = args
+  return page.evaluate(
+    () => (window as unknown as { __e2eExtensionLoaded?: boolean }).__e2eExtensionLoaded === true
+  )
+}

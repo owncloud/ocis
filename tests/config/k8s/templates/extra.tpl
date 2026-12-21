@@ -69,6 +69,12 @@
 - name: OCIS_TRANSLATION_PATH
   value: /etc/ocis/translations
 {{- end -}}
+{{- if eq .appName "web" }}
+- name: WEB_EXTENSIONS_INSTALL_ENABLED
+  value: "true"
+- name: WEB_EXTENSIONS_LOCAL_INSTALL_ENABLED
+  value: "true"
+{{- end -}}
 {{- if and (eq .appName "web") (not .Values.features.vault.enabled) }}
 - name: WEB_UI_CONFIG_FILE
   value: /etc/ocis-web-ui/web-config.json
@@ -127,6 +133,16 @@
   value: "false"
 - name: OCIS_ADMIN_USER_ID
   value: ""
+{{- end -}}
+{{- end -}}
+{{- if and .Values.features.mfa.enabled (not .Values.features.vault.enabled) }}
+{{- if or (eq .appName "proxy") (eq .appName "frontend") }}
+- name: OCIS_MFA_ENABLED
+  value: "true"
+{{- end -}}
+{{- if eq .appName "web" }}
+- name: WEB_OIDC_SCOPE
+  value: "openid profile email acr"
 {{- end -}}
 {{- end -}}
 {{- if .Values.features.vault.enabled }}

@@ -24,8 +24,6 @@ use Behat\Behat\Context\Context;
 use Behat\Behat\Hook\Scope\BeforeScenarioScope;
 use Behat\Gherkin\Node\TableNode;
 use GuzzleHttp\Exception\GuzzleException;
-use TusPhp\Exception\ConnectionException;
-use TusPhp\Exception\TusException;
 use Psr\Http\Message\ResponseInterface;
 use TestHelpers\HttpRequestHelper;
 use TestHelpers\WebDavHelper;
@@ -247,11 +245,8 @@ class TUSContext implements Context {
 	 * @param string $checksum
 	 *
 	 * @return void
-	 * @throws ConnectionException
 	 * @throws GuzzleException
 	 * @throws JsonException
-	 * @throws ReflectionException
-	 * @throws TusException
 	 */
 	public function userUploadsUsingTusAFileTo(
 		?string $user,
@@ -277,16 +272,19 @@ class TUSContext implements Context {
 	}
 
 	/**
-	 * @param string $user
+	 * @param string|null $user
 	 * @param string $source
 	 * @param string $destination
 	 * @param string|null $spaceId
 	 * @param array $uploadMetadata
-	 * @param integer $noOfChunks
-	 * @param integer|null $bytes
+	 * @param int $noOfChunks
+	 * @param int|null $bytes
 	 * @param string $checksum
 	 *
 	 * @return ResponseInterface
+	 * @throws GuzzleException
+	 * @throws JsonException
+	 * @throws ReflectionException
 	 */
 	public function uploadFileUsingTus(
 		?string $user,
@@ -398,7 +396,7 @@ class TUSContext implements Context {
 	 * @param array $metadata
 	 *
 	 * @return TusClient
-	 * @throws ReflectionException
+	 * @throws RuntimeException
 	 */
 	private function createTusClient(
 		string $baseUrl,
@@ -419,6 +417,9 @@ class TUSContext implements Context {
 		$client->setMetadata($metadata);
 		$client->setChecksumAlgorithm('sha1');
 		$client->setKey((string)rand())->file($sourceFile, $destination);
+		// tus-php sends base64(hash_file(...)), i.e. base64 of the hex text. The TUS spec
+		// requires the base64 of the raw digest, so set it explicitly.
+		$client->setChecksum(\hash_file('sha1', $sourceFile, true));
 		return $client;
 	}
 
@@ -457,11 +458,9 @@ class TUSContext implements Context {
 	 * @param string $destination
 	 *
 	 * @return void
-	 * @throws ConnectionException
 	 * @throws GuzzleException
 	 * @throws JsonException
 	 * @throws ReflectionException
-	 * @throws TusException
 	 * @throws Exception
 	 * @throws GuzzleException
 	 */

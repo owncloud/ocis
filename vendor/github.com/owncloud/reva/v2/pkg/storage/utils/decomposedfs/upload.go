@@ -24,10 +24,12 @@ import (
 	iofs "io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
+	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/metadata"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/metadata/prefixes"
 	"github.com/pkg/errors"
 	"github.com/rogpeppe/go-internal/lockedfile"
@@ -101,6 +103,22 @@ func (fs *Decomposedfs) CommitUpload(ctx context.Context, ref *provider.Referenc
 		return errtypes.NotFound(ref.String())
 	}
 
+	// A rollback while a later upload owned the node dropped this session's revision,
+	// e.g. an aborted upload that is restarted afterwards. Nothing references the blob
+	// any more, so writing it would only leak storage.
+	// Under the lock and read afresh: a concurrent rollback may move the revision that
+	// references the blob onto the node. The check is repeated once the blob is
+	// written, as the reference can go meanwhile, see clearProcessing.
+	var referenced bool
+	if err := fs.withNodeLock(ctx, n, func() (err error) {
+		referenced, err = fs.blobReferenced(ctx, n, sessionID)
+		return err
+	}); err != nil {
+		return err
+	} else if !referenced {
+		return errtypes.Aborted("Decomposedfs: upload was superseded and rolled back")
+	}
+
 	blobNode := node.New(n.SpaceID, n.ID, "", "", source.Length, sessionID,
 		provider.ResourceType_RESOURCE_TYPE_FILE, nil, fs.lu)
 
@@ -109,6 +127,16 @@ func (fs *Decomposedfs) CommitUpload(ctx context.Context, ref *provider.Referenc
 			appctx.GetLogger(ctx).Error().Err(derr).Str("nodeid", n.ID).Str("blobid", sessionID).Msg("could not clean up orphaned blob after failed write")
 		}
 		return errors.Wrap(err, "Decomposedfs: failed to write blob")
+	}
+
+	// The blob is written, so nothing may stay marked as processing for it: not the
+	// node, and not a revision a later upload captured it in. In one locked step, so
+	// an overwrite cannot capture the mark after it is cleared from revisions.
+	if err := fs.clearProcessing(ctx, n, sessionID, blobNode); err != nil {
+		if _, superseded := err.(errtypes.IsAborted); superseded {
+			return err
+		}
+		return errors.Wrap(err, "Decomposedfs: could not clear processing mark")
 	}
 
 	// on the node, not the session: the session is deleted when the upload finishes
@@ -230,6 +258,7 @@ func (fs *Decomposedfs) PrepareUpload(ctx context.Context, ref *provider.Referen
 
 	var (
 		sizeDiff       int64
+		revisionSeq    int64
 		versionCreated bool
 		versionPath    string
 		oldAttrs       node.Attributes
@@ -243,6 +272,9 @@ func (fs *Decomposedfs) PrepareUpload(ctx context.Context, ref *provider.Referen
 		if versionCreated {
 			if err := os.Remove(versionPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 				appctx.GetLogger(ctx).Error().Err(err).Str("versionpath", versionPath).Msg("could not remove version file during rollback")
+			}
+			if err := fs.lu.MetadataBackend().Purge(ctx, versionPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+				appctx.GetLogger(ctx).Error().Err(err).Str("versionpath", versionPath).Msg("could not purge version metadata during rollback")
 			}
 		}
 		if info.NodeExisted && oldAttrs != nil {
@@ -320,46 +352,73 @@ func (fs *Decomposedfs) PrepareUpload(ctx context.Context, ref *provider.Referen
 			return nil, err
 		}
 
-		if !fs.o.DisableVersioning {
-			versionPath = fs.lu.InternalPath(n.SpaceID, n.ID+node.RevisionIDDelimiter+oldMtime.UTC().Format(time.RFC3339Nano))
-			revFile, err := os.OpenFile(versionPath, os.O_CREATE|os.O_EXCL, 0600)
+		// also without versioning: a failed upload must restore what it replaced. The
+		// revision is dropped once the node settles, see dropRevisions.
+		versionPath = fs.lu.InternalPath(n.SpaceID, n.ID+node.RevisionIDDelimiter+oldMtime.UTC().Format(time.RFC3339Nano))
+		revFile, err := os.OpenFile(versionPath, os.O_CREATE|os.O_EXCL, 0600)
+		switch {
+		case err == nil:
+			revFile.Close()
+		case !errors.Is(err, os.ErrExist):
+			return nil, err
+		case fs.canReclaimRevision(ctx, n, oldAttrs, versionPath):
+			// the same, written content twice under one name: keep one blob
+			blobID, _, err := fs.lu.ReadBlobIDAndSizeAttr(ctx, versionPath, nil)
 			if err != nil {
-				if !errors.Is(err, os.ErrExist) {
-					return nil, err
-				}
-				// revision with this mtime already exists; verify blobs match then reclaim the slot
-				if err := validateChecksums(ctx, fs.lu, n, versionPath); err != nil {
-					return nil, err
-				}
-				blobID, _, err := fs.lu.ReadBlobIDAndSizeAttr(ctx, versionPath, nil)
-				if err != nil {
-					return nil, err
-				}
+				return nil, err
+			}
+			// a restore that failed to remove its revision leaves one sharing the node's blob
+			if blobID != old.BlobID {
 				if err := fs.tp.DeleteBlob(&node.Node{BlobID: blobID, SpaceID: n.SpaceID}); err != nil {
 					return nil, err
 				}
-				f2, err := os.Create(versionPath)
-				if err != nil {
-					return nil, err
-				}
-				f2.Close()
-			} else {
-				revFile.Close()
 			}
-
-			if err := fs.lu.CopyMetadataWithSourceLock(ctx, targetPath, versionPath, func(attributeName string, value []byte) ([]byte, bool) {
-				return value, strings.HasPrefix(attributeName, prefixes.ChecksumPrefix) ||
-					attributeName == prefixes.TypeAttr ||
-					attributeName == prefixes.BlobIDAttr ||
-					attributeName == prefixes.BlobsizeAttr ||
-					attributeName == prefixes.MTimeAttr
-			}, f, true); err != nil {
+			f2, err := os.Create(versionPath)
+			if err != nil {
 				return nil, err
 			}
-			if err := os.Chtimes(versionPath, oldMtime, oldMtime); err != nil {
-				return nil, errtypes.InternalError(fmt.Sprintf("failed to set mtime on version node: %s", err))
+			f2.Close()
+		default:
+			// The existing revision may be the only reference to its blob, or
+			// the content differs, so keep both.
+			if versionPath, err = fs.createRevisionAfter(n, oldMtime); err != nil {
+				return nil, err
 			}
-			versionCreated = true
+		}
+		// from here a failure must remove it again
+		versionCreated = true
+		// The copy below only adds keys, so metadata left at this path, by a
+		// reclaimed revision or a failed purge, would survive it.
+		if err := fs.lu.MetadataBackend().Purge(ctx, versionPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+
+		if err := fs.lu.CopyMetadataWithSourceLock(ctx, targetPath, versionPath, func(attributeName string, value []byte) ([]byte, bool) {
+			if attributeName == prefixes.StatusPrefix {
+				// a version still in postprocessing stays marked, so restoring it
+				// keeps it hidden until its upload finishes
+				return value, node.OwnProcessingMark([]byte(old.BlobID), value) != nil
+			}
+			return value, strings.HasPrefix(attributeName, prefixes.ChecksumPrefix) ||
+				attributeName == prefixes.TypeAttr ||
+				attributeName == prefixes.BlobIDAttr ||
+				attributeName == prefixes.BlobsizeAttr ||
+				attributeName == prefixes.MTimeAttr
+		}, f, true); err != nil {
+			return nil, err
+		}
+		if revisionSeq, err = n.NextRevisionSeq(ctx); err != nil {
+			return nil, err
+		}
+		revAttrs := map[string][]byte{prefixes.RevisionSeqAttr: []byte(strconv.FormatInt(revisionSeq, 10))}
+		if fs.o.DisableVersioning {
+			revAttrs[prefixes.TransientRevisionAttr] = []byte("1")
+		}
+		if err := fs.lu.MetadataBackend().SetMultiple(ctx, versionPath, revAttrs, true); err != nil {
+			return nil, err
+		}
+		if err := os.Chtimes(versionPath, oldMtime, oldMtime); err != nil {
+			return nil, errtypes.InternalError(fmt.Sprintf("failed to set mtime on version node: %s", err))
 		}
 
 		sizeDiff = info.Size - old.Blobsize
@@ -385,6 +444,9 @@ func (fs *Decomposedfs) PrepareUpload(ctx context.Context, ref *provider.Referen
 	attrs[prefixes.ChecksumPrefix+"adler32"] = info.Checksums.Adler32
 	// in the same batch, so marking the node costs no write of its own
 	attrs.SetString(prefixes.StatusPrefix, node.ProcessingStatus+sessionID)
+	if versionCreated {
+		attrs.SetInt64(prefixes.RevisionSeqAttr, revisionSeq)
+	}
 
 	mtime := time.Now()
 	if !info.MTime.IsZero() {
@@ -403,7 +465,7 @@ func (fs *Decomposedfs) PrepareUpload(ctx context.Context, ref *provider.Referen
 	}
 	committed = true
 
-	result := &storage.PrepareUploadResult{VersionCreated: versionCreated, SizeDiff: sizeDiff}
+	result := &storage.PrepareUploadResult{VersionCreated: versionCreated && !fs.o.DisableVersioning, SizeDiff: sizeDiff}
 	if !info.NodeExisted {
 		// Read off the disk, not through ListGrants: an uploader who cannot see the
 		// space root still needs the manager of a project space reported.
@@ -457,16 +519,47 @@ func (fs *Decomposedfs) RollbackUpload(ctx context.Context, ref *provider.Refere
 		return err
 	}
 
-	curProcessingID, err := n.ProcessingID(ctx)
+	// Locked as MarkProcessing and PrepareUpload are, so a concurrent upload, commit or
+	// rollback cannot change the owner between the check and the revert.
+	f, err := lockedfile.OpenFile(fs.lu.MetadataBackend().LockfilePath(n.InternalPath()), os.O_RDWR|os.O_CREATE, 0600)
 	if err != nil {
+		return err
+	}
+	defer func() {
+		if cerr := f.Close(); cerr != nil {
+			appctx.GetLogger(ctx).Error().Err(cerr).Str("nodeid", n.ID).Msg("could not close rollback lock")
+		}
+	}()
+	n.ResetXattrsCache()
+
+	curProcessingID, err := n.ProcessingID(ctx)
+	if err != nil && !metadata.IsAttrUnset(err) {
 		return fmt.Errorf("RollbackUpload: could not read processing ID: %w", err)
 	}
 	if curProcessingID != sessionID {
-		return nil
+		// The node is not this upload's: it was committed, already rolled back, or a
+		// later upload overwrote it. In the last case the later upload captured this
+		// session's BlobID in a revision. The blob will not be written, so drop that
+		// revision, otherwise rolling back the later upload restores a missing blob.
+		// The size stays: the later upload's diff was computed against this one, and
+		// its rollback reverts by what it actually restores.
+		return n.RemoveProcessingRevisions(ctx, sessionID)
 	}
 
-	if info.NodeExisted {
-		if err := n.RevertCurrentRevision(ctx, false); err != nil {
+	return fs.revertOwnedLocked(ctx, n, sessionID, info.NodeExisted)
+}
+
+// revertOwnedLocked reverts the node sessionID owns to the version before it, or
+// purges it if the upload created it. The caller must hold the node's metadata lock.
+func (fs *Decomposedfs) revertOwnedLocked(ctx context.Context, n *node.Node, sessionID string, nodeExisted bool) error {
+	_, before, err := fs.lu.ReadBlobIDAndSizeAttr(ctx, n.InternalPath(), nil)
+	if err != nil {
+		return fmt.Errorf("RollbackUpload: could not read blob size: %w", err)
+	}
+	var after int64
+	if nodeExisted {
+		// skipping a leftover capture of this session's own blob, see below
+		if after, err = n.RevertCurrentRevisionLocked(ctx, sessionID); err != nil {
 			return err
 		}
 	} else {
@@ -477,12 +570,204 @@ func (fs *Decomposedfs) RollbackUpload(ctx context.Context, ref *provider.Refere
 		}
 	}
 
-	if info.SizeDiff != 0 {
-		if err := fs.tp.Propagate(ctx, n, -info.SizeDiff); err != nil {
-			appctx.GetLogger(ctx).Error().Err(err).Msg("RollbackUpload: could not revert propagate")
-		}
+	// By what the node lost, not the session's SizeDiff: a dropped revision of an
+	// earlier upload may have been skipped.
+	fs.revertPropagation(ctx, n, before-after)
+	if !nodeExisted {
+		return nil
+	}
+
+	// A revision still marked for this session is left only when removing a
+	// restored revision failed. Its blob will not be written.
+	if err := n.RemoveProcessingRevisions(ctx, sessionID); err != nil {
+		appctx.GetLogger(ctx).Error().Err(err).Str("nodeid", n.ID).Msg("RollbackUpload: could not remove leftover revisions")
+	}
+	n.ResetXattrsCache()
+	if !n.IsProcessing(ctx) {
+		fs.dropRevisions(ctx, n)
 	}
 	return nil
+}
+
+// revertStale reverts what an upload whose session is gone left behind, for the
+// RevertRevision event "ocis storage-users uploads delete-stale-nodes" sends for
+// every metadata file marked processing without a session. A node is reverted like
+// a failed upload. A revision, addressed as <node id>.REV.<time>, is dropped with the
+// node's other revisions still marked for that upload: its blob will never be written.
+func (fs *Decomposedfs) revertStale(ctx context.Context, id *provider.ResourceId) error {
+	nodeID, revision, isRevision := strings.Cut(id.GetOpaqueId(), node.RevisionIDDelimiter)
+	n, err := fs.lu.NodeFromID(ctx, &provider.ResourceId{StorageId: id.GetStorageId(), SpaceId: id.GetSpaceId(), OpaqueId: nodeID})
+	if err != nil {
+		return err
+	}
+	if !n.Exists {
+		return nil
+	}
+	if n.SpaceRoot, err = node.ReadNode(ctx, fs.lu, n.SpaceID, n.SpaceID, false, nil, false); err != nil {
+		return err
+	}
+	return fs.withNodeLock(ctx, n, func() error {
+		var (
+			status []byte
+			err    error
+		)
+		if isRevision {
+			status, err = fs.lu.MetadataBackend().Get(ctx, n.InternalPath()+node.RevisionIDDelimiter+revision, prefixes.StatusPrefix)
+		} else {
+			status, err = n.Xattr(ctx, prefixes.StatusPrefix)
+		}
+		switch {
+		case metadata.IsAttrUnset(err), errors.Is(err, os.ErrNotExist):
+			return nil // no longer stale
+		case err != nil:
+			return err
+		}
+		sessionID, ok := strings.CutPrefix(string(status), node.ProcessingStatus)
+		if !ok || sessionID == "" {
+			return nil
+		}
+		// The command found the upload's session gone, but it only sends the node: by
+		// now a new upload may own it.
+		if _, err := os.Stat(filepath.Join(fs.o.UploadDirectory, sessionID+".info")); !errors.Is(err, os.ErrNotExist) {
+			return err // nil if the session exists
+		}
+		if isRevision {
+			return n.RemoveProcessingRevisions(ctx, sessionID)
+		}
+		return fs.revertOwnedLocked(ctx, n, sessionID, true)
+	})
+}
+
+func (fs *Decomposedfs) revertPropagation(ctx context.Context, n *node.Node, sizeDiff int64) {
+	if sizeDiff == 0 {
+		return
+	}
+	if err := fs.tp.Propagate(ctx, n, -sizeDiff); err != nil {
+		appctx.GetLogger(ctx).Error().Err(err).Msg("RollbackUpload: could not revert propagate")
+	}
+}
+
+// withNodeLock runs f holding the node's metadata lock, with the node's cached
+// attributes dropped so f reads them from disk.
+func (fs *Decomposedfs) withNodeLock(ctx context.Context, n *node.Node, f func() error) error {
+	lock, err := lockedfile.OpenFile(fs.lu.MetadataBackend().LockfilePath(n.InternalPath()), os.O_RDWR|os.O_CREATE, 0600)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if cerr := lock.Close(); cerr != nil {
+			appctx.GetLogger(ctx).Error().Err(cerr).Str("nodeid", n.ID).Msg("could not close node lock")
+		}
+	}()
+	n.ResetXattrsCache()
+	return f()
+}
+
+// clearProcessing clears the processing marks for sessionID's written blob, or
+// deletes the blob if nothing references it any more: with versioning disabled a
+// later upload's commit drops the revision of one still processing.
+func (fs *Decomposedfs) clearProcessing(ctx context.Context, n *node.Node, sessionID string, blob *node.Node) error {
+	return fs.withNodeLock(ctx, n, func() error {
+		referenced, err := fs.blobReferenced(ctx, n, sessionID)
+		if err != nil {
+			return err
+		}
+		if !referenced {
+			if err := fs.tp.DeleteBlob(blob); err != nil {
+				appctx.GetLogger(ctx).Error().Err(err).Str("nodeid", n.ID).Str("blobid", sessionID).Msg("could not delete blob of superseded upload")
+			}
+			return errtypes.Aborted("Decomposedfs: upload was superseded and rolled back")
+		}
+		return fs.clearProcessingLocked(ctx, n, sessionID)
+	})
+}
+
+func (fs *Decomposedfs) clearProcessingLocked(ctx context.Context, n *node.Node, sessionID string) error {
+	// revisions first: if that fails, the node stays processing and the commit is
+	// retried, rather than the new content going live on a failed commit
+	if err := n.ClearRevisionsProcessing(ctx, sessionID); err != nil {
+		return err
+	}
+	n.ResetXattrsCache()
+	id, err := n.ProcessingID(ctx)
+	if err != nil && !metadata.IsAttrUnset(err) {
+		return err
+	}
+	if id != sessionID {
+		return nil
+	}
+	if err := n.RemoveXattr(ctx, prefixes.StatusPrefix, false); err != nil {
+		return err
+	}
+	fs.dropRevisions(ctx, n)
+	return nil
+}
+
+// dropRevisions removes, with versioning disabled, the revisions kept while uploads
+// were processing, once the node settled, and deletes the written blobs they held.
+// Revisions from before versioning was disabled stay.
+// A pending upload whose revision goes was superseded and is refused at commit. It
+// is cleanup, so failures are logged. The caller must hold the node's metadata lock.
+func (fs *Decomposedfs) dropRevisions(ctx context.Context, n *node.Node) {
+	if !fs.o.DisableVersioning {
+		return
+	}
+	log := appctx.GetLogger(ctx).With().Str("nodeid", n.ID).Logger()
+	cur, err := n.Xattr(ctx, prefixes.BlobIDAttr)
+	if err != nil {
+		log.Error().Err(err).Msg("could not read blob id, keeping revisions")
+		return
+	}
+	revisions, err := n.Revisions(ctx)
+	if err != nil {
+		log.Error().Err(err).Msg("could not list revisions")
+		return
+	}
+	for _, rev := range revisions {
+		attrs, err := fs.lu.MetadataBackend().All(ctx, rev)
+		if err != nil {
+			log.Error().Err(err).Str("revision", rev).Msg("could not read revision")
+			continue
+		}
+		if _, transient := attrs[prefixes.TransientRevisionAttr]; !transient {
+			continue
+		}
+		// the revision first, so none is left pointing at a deleted blob
+		if err := n.RemoveRevision(ctx, rev); err != nil {
+			log.Error().Err(err).Str("revision", rev).Msg("could not remove revision")
+			continue
+		}
+		blobID := string(attrs[prefixes.BlobIDAttr])
+		if blobID == "" || blobID == string(cur) || strings.HasPrefix(string(attrs[prefixes.StatusPrefix]), node.ProcessingStatus) {
+			continue // no blob, the node's own, or never written
+		}
+		// another revision, e.g. one a revert failed to remove, may still reference it
+		if others, err := n.RevisionsWithBlobID(ctx, blobID, false); err != nil || len(others) > 0 {
+			if err != nil {
+				log.Error().Err(err).Str("blobid", blobID).Msg("could not check other revisions, keeping blob")
+			}
+			continue
+		}
+		if err := fs.tp.DeleteBlob(&node.Node{BlobID: blobID, SpaceID: n.SpaceID}); err != nil {
+			log.Error().Err(err).Str("blobid", blobID).Msg("could not delete blob of dropped revision")
+		}
+	}
+}
+
+// blobReferenced reports whether the node or one of its revisions references blobID.
+func (fs *Decomposedfs) blobReferenced(ctx context.Context, n *node.Node, blobID string) (bool, error) {
+	cur, err := n.Xattr(ctx, prefixes.BlobIDAttr)
+	if err != nil {
+		return false, fmt.Errorf("CommitUpload: could not read blob ID: %w", err)
+	}
+	if string(cur) == blobID {
+		return true, nil
+	}
+	revisions, err := n.RevisionsWithBlobID(ctx, blobID, false)
+	if err != nil {
+		return false, fmt.Errorf("CommitUpload: could not read revisions: %w", err)
+	}
+	return len(revisions) > 0, nil
 }
 
 // node metadata corrupt, use session ids to release quota
@@ -522,6 +807,53 @@ func (fs *Decomposedfs) rollbackOrphaned(ctx context.Context, ref *provider.Refe
 		appctx.GetLogger(ctx).Error().Err(err).Str("path", childEntry).Msg("RollbackUpload: removing orphaned child entry failed")
 	}
 	return nil
+}
+
+// canReclaimRevision reports whether the existing revision at versionPath can give
+// up its blob for the version about to be captured: both are written, neither is
+// still processing, and their checksums match.
+func (fs *Decomposedfs) canReclaimRevision(ctx context.Context, n *node.Node, nodeAttrs node.Attributes, versionPath string) bool {
+	if strings.HasPrefix(string(nodeAttrs[prefixes.StatusPrefix]), node.ProcessingStatus) {
+		return false
+	}
+	// without versioning the reclaimed slot becomes transient, which would drop a kept version
+	if fs.o.DisableVersioning {
+		if _, err := fs.lu.MetadataBackend().Get(ctx, versionPath, prefixes.TransientRevisionAttr); err != nil {
+			return false
+		}
+	}
+	status, err := fs.lu.MetadataBackend().Get(ctx, versionPath, prefixes.StatusPrefix)
+	if err != nil && !metadata.IsAttrUnset(err) {
+		return false
+	}
+	if strings.HasPrefix(string(status), node.ProcessingStatus) {
+		return false
+	}
+	// the blob it would delete must be referenced by this revision only
+	blobID, err := fs.lu.MetadataBackend().Get(ctx, versionPath, prefixes.BlobIDAttr)
+	if err != nil || len(blobID) == 0 || string(blobID) == string(nodeAttrs[prefixes.BlobIDAttr]) {
+		return false
+	}
+	if others, err := n.RevisionsWithBlobID(ctx, string(blobID), false); err != nil || len(others) != 1 {
+		return false
+	}
+	return validateChecksums(ctx, fs.lu, n, versionPath) == nil
+}
+
+// createRevisionAfter creates a revision of n named a little after mtime, for when the
+// name mtime gives is taken. The name only orders revisions without a capture number.
+func (fs *Decomposedfs) createRevisionAfter(n *node.Node, mtime time.Time) (string, error) {
+	for i := 1; i <= 1000; i++ {
+		path := fs.lu.InternalPath(n.SpaceID, n.ID+node.RevisionIDDelimiter+mtime.Add(time.Duration(i)).UTC().Format(time.RFC3339Nano))
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL, 0600)
+		if err == nil {
+			return path, f.Close()
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return "", err
+		}
+	}
+	return "", errtypes.InternalError("could not find a free revision name")
 }
 
 func validateChecksums(ctx context.Context, lu node.PathLookup, n *node.Node, versionPath string) error {

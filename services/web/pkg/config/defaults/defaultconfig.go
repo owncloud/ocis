@@ -85,6 +85,10 @@ func DefaultConfig() *config.Config {
 			ThemesPath: filepath.Join(defaults.BaseDataPath(), "web/assets/themes"),
 		},
 		GatewayAddress: "com.owncloud.api.gateway",
+		Extensions: config.Extensions{
+			InstallEnabled:      false,
+			LocalInstallEnabled: false,
+		},
 		Web: config.Web{
 			ThemeServer: "https://localhost:9200",
 			ThemePath:   "/themes/owncloud/theme.json",

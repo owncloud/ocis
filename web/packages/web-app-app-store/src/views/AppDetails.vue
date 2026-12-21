@@ -15,6 +15,7 @@
         </span>
       </div>
       <p class="oc-my-rm">{{ app.subtitle }}</p>
+      <app-actions class="oc-mt-s" :app="app" />
       <div v-if="app.description">
         <h3>{{ $gettext('Details') }}</h3>
         <text-editor
@@ -56,6 +57,7 @@ import { useAppsStore } from '../piniaStores'
 import AppResources from '../components/AppResources.vue'
 import AppTags from '../components/AppTags.vue'
 import AppVersions from '../components/AppVersions.vue'
+import AppActions from '../components/AppActions.vue'
 import AppAuthors from '../components/AppAuthors.vue'
 import AppImageGallery from '../components/AppImageGallery.vue'
 import AppContextualHelper from '../components/AppContextualHelper.vue'

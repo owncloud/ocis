@@ -1,5 +1,5 @@
 x-ocis-server: &ocis-service
-  image: ${OCIS_IMAGE:-owncloud/ocis-rolling:master}
+  image: ${OCIS_IMAGE:-owncloud/ocis-rolling:latest}
   entrypoint: /bin/sh
   command: ['-c', 'ocis init || true && ocis server']
   environment: &ocis-environment
@@ -144,7 +144,7 @@ services:
       - ${OCIS_WEB_CONFIG:-./dev/docker/ocis.web-federated.config.json}:/web/config.json:ro
 
   collaboration:
-    image: ${OCIS_IMAGE:-owncloud/ocis-rolling:master}
+    image: ${OCIS_IMAGE:-owncloud/ocis-rolling:latest}
     depends_on:
       ocis:
         condition: service_started
@@ -217,7 +217,7 @@ services:
       - traefik
 
   collaboration-oo:
-    image: ${OCIS_IMAGE:-owncloud/ocis-rolling:master}
+    image: ${OCIS_IMAGE:-owncloud/ocis-rolling:latest}
     depends_on:
       ocis:
         condition: service_started

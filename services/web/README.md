@@ -158,6 +158,45 @@ the `apps.yaml` or the `config.json` file can also contain the following fields:
 *   `disabled` - optional\
     Defaults to `false`. If set to `true`, the application will not be loaded.
 
+### Installing Extensions
+
+Admins can install and uninstall web extensions directly from the built-in App Store. Changes are picked up by the WebUI after a browser refresh, a restart of Infinite Scale is not required.
+
+The feature is disabled by default and controlled by two environment variables:
+
+*   `WEB_EXTENSIONS_INSTALL_ENABLED`\
+    Shows the **Install** and **Uninstall** buttons in the App Store and enables the installation API. Extensions are downloaded from the marketplaces configured for the App Store, the default is `https://marketplace.owncloud.com/api/ocis/v1/apps.json`. Only HTTPS downloads are allowed. If a version in the marketplace index has a `sha256` checksum, the downloaded archive must match it.
+*   `WEB_EXTENSIONS_LOCAL_INSTALL_ENABLED`\
+    Additionally allows uploading local extension zip files. Only takes effect when `WEB_EXTENSIONS_INSTALL_ENABLED` is set to `true`.
+
+For a public demo instance, set `WEB_EXTENSIONS_INSTALL_ENABLED=true` and leave `WEB_EXTENSIONS_LOCAL_INSTALL_ENABLED` unset. Users with the `Extensions.Manage` permission can then install marketplace extensions but cannot upload their own code.
+
+Only users with the `Extensions.Manage` permission can install or uninstall extensions. By default, only the Admin role has this permission.
+
+IMPORTANT: An installed extension is JavaScript that runs in the session of every user. Only install extensions you trust.
+
+**Building a zip for upload**
+
+The zip must contain an application as described in [Application Structure](#application-structure), either at the top level of the archive or inside a single top-level folder:
+
+```shell
+zip -r my-ext.zip dist/
+```
+
+The extension is installed under the name of the single top-level folder in the zip (`draw-io-1.2.0.zip` containing `draw-io/` installs as `draw-io`), so the configuration of the app in `apps.yaml` keeps applying to new versions. Zips without a top-level folder, with a folder name that is not a valid ID, or with a build output folder (`dist`, `build`, `out`), are installed under their file name (`my-ext.zip` installs as `my-ext`). A build output folder is only used as the name if the file name contains nothing usable. The name is lowercased and characters other than letters, numbers and dashes are replaced by dashes. Names of built-in or already installed apps cannot be used. Archives are limited to 50 MiB, 1000 entries and 200 MiB unpacked, macOS metadata (`__MACOSX/`, `.DS_Store`) is not counted.
+
+**Notes**
+
+*   Installed extensions are stored in `WEB_ASSET_APPS_PATH`, next to the extensions provided by the administrator. The folder must be writable by Infinite Scale.
+*   When running multiple replicas of the web service, `WEB_ASSET_APPS_PATH` must be on a shared volume. Each replica picks up changes to the folder on the next request, or after at most 30 seconds on filesystems that cache directory attributes like NFS.
+*   Uploaded extensions are not matched against marketplace extensions by their marketplace ID, only by name. An uploaded `draw-io` blocks installing `draw-io` from the marketplace until it is uninstalled.
+*   Only extensions installed via the App Store can be uninstalled there. Extensions provided by the administrator are never touched.
+*   To recover from a broken extension, delete `WEB_ASSET_APPS_PATH/<id>` and refresh the browser.
+*   Marketplace indexes and archives are only downloaded via HTTPS. Archives must be hosted on a public address or on the host of the index that lists them, so an internal mirror has to serve its index and archives from the same host and port. Redirects of an index may only lead to public addresses or to the same host and port as the index. When an outgoing proxy is configured (`HTTPS_PROXY`), requests through it are not checked, the proxy has to restrict which hosts are reachable. Networks that translate IPv6 to internal IPv4 addresses with their own NAT64 prefix also need the proxy or an outgoing firewall, such addresses can't be told apart from public ones.
+*   Extensions that need additional configuration, for example Content Security Policy entries, app registry entries or an application configuration, still need to be configured by the administrator.
+*   When the proxy routes are replaced with custom `policies` in the proxy configuration, they must include a protected route for `/web/extensions` to the `com.owncloud.web.web` service, otherwise the installation API is not reachable.
+*   When the default roles are replaced via `SETTINGS_BUNDLES_PATH`, the role that manages extensions needs the `Extensions.Manage` permission, otherwise nobody can install or uninstall extensions.
+
 ### Using Custom Assets
 
 Besides the configuration and application registration, in the process of loading the application assets, the system uses a mechanism to load custom assets.

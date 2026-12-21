@@ -239,6 +239,131 @@ describe('restore', () => {
     expect(resolvedResources.map(({ path }) => path)).toEqual(['/file.txt', '/file (2).txt'])
   })
 
+  it('should treat a parent folder as missing when listing it returns 404', async () => {
+    const resource = { id: '1', path: '/folder/file.txt', name: 'file.txt' } as TrashResource
+    let result: ReturnType<ReturnType<typeof useFileActionsRestore>['collectConflicts']>
+    getWrapper({
+      listFilesError: new HttpError('not found', undefined, 404),
+      setup: ({ collectConflicts }, { space }) => {
+        result = collectConflicts(space, [resource])
+      }
+    })
+    const { resolvedResources, missingFolderPaths, failedResources } = await result
+
+    expect(resolvedResources).toEqual([resource])
+    expect(missingFolderPaths).toEqual(['/folder'])
+    expect(failedResources).toHaveLength(0)
+  })
+
+  it.each([
+    { name: 'a server error', error: new HttpError('server error', undefined, 500) },
+    { name: 'a network error', error: new Error('network error') }
+  ])(
+    'should not restore a resource when listing its parent folder fails with $name',
+    async ({ error }) => {
+      const resources = [
+        { id: '1', path: '/folder/file.txt', name: 'file.txt' },
+        { id: '2', path: '/folder/other.txt', name: 'other.txt' }
+      ] as TrashResource[]
+      let result: ReturnType<ReturnType<typeof useFileActionsRestore>['collectConflicts']>
+      getWrapper({
+        listFilesError: error,
+        setup: ({ collectConflicts }, { space }) => {
+          result = collectConflicts(space, resources)
+        }
+      })
+      const { conflicts, resolvedResources, missingFolderPaths, failedResources } = await result
+
+      expect(conflicts).toHaveLength(0)
+      expect(resolvedResources).toHaveLength(0)
+      expect(missingFolderPaths).toHaveLength(0)
+      expect(failedResources).toEqual([
+        { resource: resources[0], error },
+        { resource: resources[1], error }
+      ])
+    }
+  )
+
+  it('should show an error and skip the restore of resources whose parent folder cannot be listed', async () => {
+    const resource = { id: '1', path: '/folder/file.txt', name: 'file.txt' } as TrashResource
+    const error = new HttpError('server error', undefined, 500)
+    let done: void | Promise<void>
+    const { mocks } = getWrapper({
+      listFilesError: error,
+      setup: ({ actions }, { space }) => {
+        done = unref(actions)[0].handler({ space, resources: [resource] })
+      }
+    })
+    await done
+
+    const { startWorker } = useRestoreWorker()
+    expect(startWorker).not.toHaveBeenCalled()
+    const { showErrorMessage } = useMessages()
+    expect(showErrorMessage).toHaveBeenCalledWith(expect.objectContaining({ errors: [error] }))
+    expect(mocks.$clientService.webdav.listFiles).toHaveBeenCalledTimes(1)
+  })
+
+  it('should not restore resources inside a folder that is skipped because its parent cannot be listed', async () => {
+    const folder = { id: '1', path: '/Docs', name: 'Docs' } as TrashResource
+    const child = { id: '2', path: '/Docs/report.pdf', name: 'report.pdf' } as TrashResource
+    const error = new HttpError('server error', undefined, 500)
+    let result: ReturnType<ReturnType<typeof useFileActionsRestore>['collectConflicts']>
+    getWrapper({
+      listFilesImplementation: (_, { path }) =>
+        path === '/Docs'
+          ? Promise.reject(new HttpError('not found', undefined, 404))
+          : Promise.reject(error),
+      setup: ({ collectConflicts }, { space }) => {
+        result = collectConflicts(space, [folder, child])
+      }
+    })
+    const { resolvedResources, missingFolderPaths, failedResources } = await result
+
+    expect(resolvedResources).toHaveLength(0)
+    expect(missingFolderPaths).toHaveLength(0)
+    expect(failedResources).toEqual([
+      { resource: folder, error },
+      { resource: child, error }
+    ])
+  })
+
+  it('should not skip a resource whose name only starts with the name of a skipped folder', async () => {
+    const folder = { id: '1', path: '/a/Docs', name: 'Docs' } as TrashResource
+    const sibling = { id: '2', path: '/Docs2/file.txt', name: 'file.txt' } as TrashResource
+    let result: ReturnType<ReturnType<typeof useFileActionsRestore>['collectConflicts']>
+    getWrapper({
+      listFilesImplementation: (_, { path }) =>
+        path === '/a'
+          ? Promise.reject(new HttpError('server error', undefined, 500))
+          : Promise.resolve({ resource: mock<Resource>(), children: [] }),
+      setup: ({ collectConflicts }, { space }) => {
+        result = collectConflicts(space, [folder, sibling])
+      }
+    })
+    const { resolvedResources } = await result
+
+    expect(resolvedResources).toEqual([sibling])
+  })
+
+  it('should pass each listing error only once to the error message', async () => {
+    const resources = [
+      { id: '1', path: '/folder/a.txt', name: 'a.txt' },
+      { id: '2', path: '/folder/b.txt', name: 'b.txt' }
+    ] as TrashResource[]
+    const error = new HttpError('server error', undefined, 500)
+    let done: void | Promise<void>
+    getWrapper({
+      listFilesError: error,
+      setup: ({ actions }, { space }) => {
+        done = unref(actions)[0].handler({ space, resources })
+      }
+    })
+    await done
+
+    const { showErrorMessage } = useMessages()
+    expect(showErrorMessage).toHaveBeenCalledWith(expect.objectContaining({ errors: [error] }))
+  })
+
   it('should add files without conflict to resolved resources', () => {
     getWrapper({
       setup: async ({ collectConflicts }, { space }) => {
@@ -258,10 +383,14 @@ function getWrapper({
   getFileInfoResult,
   getFileInfoImplementation,
   existingResources = [],
+  listFilesError,
+  listFilesImplementation,
   getDriveResult = mock<SpaceResource>(),
   setup
 }: {
   existingResources?: Resource[]
+  listFilesError?: Error
+  listFilesImplementation?: (...args: any[]) => Promise<any>
   invalidLocation?: boolean
   driveType?: string
   restoreResult?: {
@@ -297,7 +426,13 @@ function getWrapper({
     }),
     space: mock<ProjectSpaceResource>({ driveType })
   }
-  mocks.$clientService.webdav.listFiles.mockImplementation(() => {
+  mocks.$clientService.webdav.listFiles.mockImplementation((...args: any[]) => {
+    if (listFilesImplementation) {
+      return listFilesImplementation(...args)
+    }
+    if (listFilesError) {
+      return Promise.reject(listFilesError)
+    }
     return Promise.resolve({ resource: mock<Resource>(), children: existingResources })
   })
   if (getFileInfoImplementation) {

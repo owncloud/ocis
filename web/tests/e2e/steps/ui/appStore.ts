@@ -136,3 +136,43 @@ export async function userSelectsTag({
   const pageObject = new objects.appStore.AppStore({ page })
   await pageObject.selectTag(tag)
 }
+
+export async function userUploadsExtension({
+  stepUser,
+  file
+}: {
+  stepUser: string
+  file: string
+}): Promise<void> {
+  const world = getWorld()
+  const { page } = world.actorsEnvironment.getActor({ key: stepUser })
+  const pageObject = new objects.appStore.AppStore({ page })
+  const { path } = world.filesEnvironment.getFile({ name: file })
+  await pageObject.uploadExtension({ path })
+}
+
+export async function userUninstallsLocalExtension({
+  stepUser,
+  id
+}: {
+  stepUser: string
+  id: string
+}): Promise<void> {
+  const world = getWorld()
+  const { page } = world.actorsEnvironment.getActor({ key: stepUser })
+  const pageObject = new objects.appStore.AppStore({ page })
+  await pageObject.uninstallLocalExtension(id)
+}
+
+export async function extensionShouldBeLoaded({
+  stepUser,
+  loaded
+}: {
+  stepUser: string
+  loaded: boolean
+}): Promise<void> {
+  const world = getWorld()
+  const { page } = world.actorsEnvironment.getActor({ key: stepUser })
+  const pageObject = new objects.appStore.AppStore({ page })
+  await expect.poll(() => pageObject.isExtensionScriptLoaded()).toBe(loaded)
+}

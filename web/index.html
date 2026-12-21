@@ -98,7 +98,7 @@
       </div>
       <button
         class="oc-button oc-button-primary oc-button-primary-filled oc-rounded"
-        onclick="forceOldBrowser()"
+        id="splash-force-old-browser"
       >
         I want to continue anyway
       </button>
@@ -117,72 +117,11 @@
     <noscript>
       <div class="splash-banner"><h3>Please enable JavaScript</h3></div>
     </noscript>
-    <script>
-      function runtimeLoaded() {}
-
-      var loader = document.getElementById('splash-loading')
-      var browserError = document.getElementById('splash-incompatible')
-
-      var loaderTimer = setTimeout(function () {
-        loader.classList.remove('splash-hide')
-      }, 500);
-
-      function displayError() {
-        loader.classList.remove('splash-hide')
-        loader.innerHTML = "<h3>Oops. Something went wrong.</h3>"
-      }
-
-      function displayBrowserError() {
-        clearTimeout(loaderTimer)
-        removeLoadingSpinner()
-        browserError.classList.remove('splash-hide')
-      }
-
-      function forceOldBrowser() {
-        localStorage.setItem("forceAllowOldBrowser", JSON.stringify({expiry: new Date().getTime() + 30*24*60*60*1000}))
-        browserError.classList.add('splash-hide')
-        init()
-      }
-
-      function removeLoadingSpinner() {
-        if (!loader.classList.contains('splash-hide')) {
-          loader.classList.add('splash-hide')
-        }
-      }
-
-      function init() {
-        if (typeof requirejs === 'undefined') {
-          displayError()
-        } else {
-          window.runtimeLoaded = function(runtime) {
-            clearTimeout(loaderTimer)
-            runtime.bootstrapApp('config.json', removeLoadingSpinner).catch((error) => {
-              removeLoadingSpinner()
-              runtime.bootstrapErrorApp(error)
-            })
-          }
-        }
-      }
-
-      const supportedBrowsers = <%= data.supportedBrowsersRegex %>
-      const forceAllowOldBrowser = localStorage.getItem("forceAllowOldBrowser") || false
-      const validForceAllowOldBrowser = forceAllowOldBrowser && JSON.parse(localStorage.getItem("forceAllowOldBrowser")).expiry > new Date().getTime()
-
-      if (forceAllowOldBrowser && !validForceAllowOldBrowser)
-        localStorage.removeItem("forceAllowOldBrowser")
-
-      if (!validForceAllowOldBrowser && !supportedBrowsers.test(navigator.userAgent)) {
-        displayBrowserError()
-      } else {
-        init()
-      }
-
-      var scriptTags = document.getElementsByTagName('script')
-      for (let i = 0; i < scriptTags.length; i++) {
-        if (scriptTags[i].src) {
-          scriptTags[i].onerror = displayError
-        }
-      }
-    </script>
+    <script
+      vite-ignore
+      src="js/splash.js?<%= data.distTimestamp %>"
+      data-supported-browsers="<%= data.supportedBrowsersRegex.source %>"
+      data-supported-browsers-flags="<%= data.supportedBrowsersRegex.flags %>"
+    ></script>
   </body>
 </html>

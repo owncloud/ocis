@@ -90,9 +90,9 @@ func TestService(t *testing.T) {
 		{"goodbye_route", "/signin/v1/goodbye", 200, ""},
 		{"oidc_discovery", "/.well-known/openid-configuration", 200, "issuer"},
 		{"jwks_endpoint", "/konnect/v1/jwks.json", 200, "keys"},
-		{"handles_204", "/signin/v1/identifier", 200, "res.status === 204"},
-		{"logon_mode", "/signin/v1/identifier", 200, `params: [username, password, "1"]`},
-		{"query_params", "/signin/v1/identifier", 200, "window.location.search"},
+		{"handles_204", "/signin/v1/static/login.js", 200, "res.status === 204"},
+		{"logon_mode", "/signin/v1/static/login.js", 200, `params: [username, password, "1"]`},
+		{"query_params", "/signin/v1/static/login.js", 200, "window.location.search"},
 	}
 
 	for _, tt := range tests {
@@ -200,12 +200,15 @@ func TestHTMLStructure(t *testing.T) {
 		_, body, _ := getPage(t, srv, "/signin/v1/identifier", "")
 		required := []string{
 			"<form", `id="login-form"`, `id="oc-login-username"`, `id="oc-login-password"`, `id="submit-btn"`,
-			`fetchApi("/_/logon"`,
 		}
 		for _, s := range required {
 			if !strings.Contains(body, s) {
 				t.Errorf("missing %q", s)
 			}
+		}
+		_, js, _ := getPage(t, srv, "/signin/v1/static/login.js", "")
+		if !strings.Contains(js, `fetchApi("/_/logon"`) {
+			t.Errorf("missing %q", `fetchApi("/_/logon"`)
 		}
 	})
 
@@ -298,7 +301,8 @@ func TestNoInlineJSTranslations(t *testing.T) {
 	// L10n strings must live in data-* attributes, never in raw JS string literals.
 	// Check that none of the MSG_* values appear as JS var assignments.
 	jsVarPattern := regexp.MustCompile(`var MSG_\w+\s*=\s*"[^"]*[a-zA-Z]`)
-	if matches := jsVarPattern.FindAllString(body, -1); len(matches) > 0 {
+	_, js, _ := getPage(t, srv, "/signin/v1/static/login.js", "")
+	if matches := jsVarPattern.FindAllString(body+js, -1); len(matches) > 0 {
 		t.Errorf("l10n strings found in inline JS (should use data-* attributes): %v", matches)
 	}
 
@@ -318,7 +322,7 @@ func TestNoInlineJSTranslations(t *testing.T) {
 	}
 
 	// Verify JS reads from dataset
-	if !strings.Contains(body, "form.dataset.") {
+	if !strings.Contains(js, "form.dataset.") {
 		t.Error("JS should read l10n strings from form.dataset")
 	}
 }
@@ -359,16 +363,17 @@ func TestLoginErrorMessagesAreDistinct(t *testing.T) {
 
 	// The client must give up on a request that gets no answer, and must not map
 	// an aborted request to the wrong-credentials message.
-	if !strings.Contains(body, "AbortController") {
+	_, js, _ := getPage(t, srv, "/signin/v1/static/login.js", "")
+	if !strings.Contains(js, "AbortController") {
 		t.Error("logon requests have no timeout (no AbortController)")
 	}
-	if regexp.MustCompile(`AbortError"\)\s*\{\s*showError\(MSG_INVALID\)`).MatchString(body) {
+	if regexp.MustCompile(`AbortError"\)\s*\{\s*showError\(MSG_INVALID\)`).MatchString(js) {
 		t.Error("an aborted request is reported as wrong credentials")
 	}
 	// Only a failed request may show the network message; an exception thrown by
 	// the page's own code must fall through to the generic one.
 	for _, want := range []string{`kind === "timeout"`, `kind === "network"`, `showError(MSG_TIMEOUT)`} {
-		if !strings.Contains(body, want) {
+		if !strings.Contains(js, want) {
 			t.Errorf("login page does not tell request failures apart: missing %s", want)
 		}
 	}
@@ -542,5 +547,70 @@ func TestConsentRedirect(t *testing.T) {
 	}
 	if !strings.Contains(loc, "flow=consent") || !strings.Contains(loc, "state=abc") {
 		t.Errorf("redirect dropped query params: %q", loc)
+	}
+}
+
+func TestNoInlineScripts(t *testing.T) {
+	_, srv := newTestService(t, nil)
+
+	// Every <script> must load an external file. An inline script body is blocked
+	// when the proxy CSP does not allow 'unsafe-inline' in script-src, because
+	// the browser enforces the proxy policy on top of the IdP's nonce policy.
+	scriptRe := regexp.MustCompile(`(?s)<script([^>]*)>(.*?)</script>`)
+
+	for _, p := range []string{
+		"/signin/v1/identifier",
+		"/signin/v1/welcome",
+		"/signin/v1/goodbye",
+		"/signin/v1/consent",
+		"/signin/v1/loginerror",
+		"/signin/v1/chooseaccount",
+	} {
+		t.Run(p, func(t *testing.T) {
+			code, body, _ := getPage(t, srv, p, "")
+			if code != http.StatusOK {
+				t.Fatalf("status = %d, want 200", code)
+			}
+			for _, m := range scriptRe.FindAllStringSubmatch(body, -1) {
+				if strings.TrimSpace(m[2]) != "" {
+					t.Errorf("inline script body found in <script%s>", m[1])
+				}
+				if !strings.Contains(m[1], `src="`) {
+					t.Errorf("<script%s> has no src", m[1])
+				}
+			}
+		})
+	}
+}
+
+func TestPageScriptsServed(t *testing.T) {
+	_, srv := newTestService(t, nil)
+
+	for page, script := range map[string]string{
+		"/signin/v1/identifier":    "/signin/v1/static/login.js",
+		"/signin/v1/consent":       "/signin/v1/static/consent.js",
+		"/signin/v1/chooseaccount": "/signin/v1/static/chooseaccount.js",
+	} {
+		t.Run(page, func(t *testing.T) {
+			_, body, _ := getPage(t, srv, page, "")
+			nonce := regexp.MustCompile(`<script nonce="([^"]+)" src="` + regexp.QuoteMeta(script) + `"`).FindStringSubmatch(body)
+			if nonce == nil {
+				t.Fatalf("page does not load %s with a nonce", script)
+			}
+
+			code, js, headers := getPage(t, srv, script, "")
+			if code != http.StatusOK {
+				t.Fatalf("%s status = %d, want 200", script, code)
+			}
+			if !strings.Contains(headers.Get("Content-Type"), "javascript") {
+				t.Errorf("Content-Type = %q, want javascript", headers.Get("Content-Type"))
+			}
+			if headers.Get("Cache-Control") != "no-cache" {
+				t.Errorf("Cache-Control = %q, want no-cache", headers.Get("Cache-Control"))
+			}
+			if strings.Contains(js, "{{") {
+				t.Errorf("%s contains template placeholders", script)
+			}
+		})
 	}
 }

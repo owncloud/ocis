@@ -15,7 +15,7 @@ create-cluster:
 	@mkdir -p $(LOGS_DIR)
 	@chmod 777 $(LOGS_DIR)
 	k3d cluster create local-ocis \
-		-p '80:80@loadbalancer' -p '443:443@loadbalancer' -p '9100-9399:30100-30399@loadbalancer' \
+		-p '80:80@loadbalancer' -p '127.0.0.1:443:443@loadbalancer' -p '$(HOST_IP):443:443@loadbalancer' -p '9100-9399:30100-30399@loadbalancer' \
 		--k3s-arg '--tls-san=k3d@server:*' --k3s-arg '--disable=metrics-server@server:*' \
 		--host-alias $(HOST_IP):ocis-server --host-alias $(HOST_IP):federation-ocis-server \
 		-v $(LOGS_DIR):/logs \
@@ -32,6 +32,7 @@ prepare-charts:
 	sed 's|https://ocis-server:9200|https://$(DOMAIN)|g' ../ci/ocis-config.json > $(CHART_REPO)/web-config.json
 	@if [ "$(ENABLE_WOPI)" = "true" ]; then sed -i 's|"files",|"files", "external",|' $(CHART_REPO)/web-config.json; fi
 	@if [ "$(ENABLE_OCM)" = "true" ]; then sed -i 's|"files",|"files", "ocm",|' $(CHART_REPO)/web-config.json; fi
+	@if [ "$(ENABLE_MFA)" = "true" ]; then sed -i 's|"scope": "openid profile email"|"scope": "openid profile email acr"|' $(CHART_REPO)/web-config.json; fi
 	@if [ "$(ENABLE_OIDC_OFFLINE_ACCESS)" = "true" ]; then sed -i 's|"scope": "openid profile email"|"scope": "openid profile email offline_access"|' $(CHART_REPO)/web-config.json; fi
 	kubectl create configmap -n $(DOMAIN) ocis-web-config \
 		--from-file=web-config.json=$(CHART_REPO)/web-config.json || true

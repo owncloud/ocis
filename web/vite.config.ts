@@ -312,7 +312,11 @@ export default defineConfig(({ mode, command }) => {
           transformIndexHtml: {
             order: 'pre',
             handler(html, { filename }) {
-              if (basename(filename) !== 'index.html') {
+              if (
+                !['index.html', 'oidc-callback.html', 'oidc-silent-redirect.html'].includes(
+                  basename(filename)
+                )
+              ) {
                 return
               }
               return ejs.render(html, {
@@ -360,10 +364,12 @@ export default defineConfig(({ mode, command }) => {
                   })
                   .filter(Boolean)
               )
+              // a JSON data block instead of an inline script, so the CSP does not need to allow inline scripts
               return [
                 {
                   tag: 'script',
-                  children: `window.WEB_APPS_MAP = ${JSON.stringify(map)}`
+                  attrs: { type: 'application/json', id: 'web-apps-map' },
+                  children: JSON.stringify(map).replace(/</g, '\\u003c')
                 }
               ]
             }

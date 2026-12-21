@@ -30,3 +30,13 @@ func TestSanitize_RemovesEmbedWhenAllUnset(t *testing.T) {
 		t.Errorf("Embed should be nil when all fields are unset, got %+v", cfg.Web.Config.Options.Embed)
 	}
 }
+
+func TestDefaults_ExtensionsDisabled(t *testing.T) {
+	cfg := DefaultConfig()
+	if cfg.Extensions.InstallEnabled {
+		t.Error("InstallEnabled should default to false")
+	}
+	if cfg.Extensions.LocalInstallEnabled {
+		t.Error("LocalInstallEnabled should default to false")
+	}
+}

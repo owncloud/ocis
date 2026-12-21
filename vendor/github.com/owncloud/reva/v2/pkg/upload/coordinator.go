@@ -548,7 +548,7 @@ func (c *coordinator) finishAsync(ctx context.Context, session Session) error {
 		if _, err = c.commit(ctx, session); err == nil {
 			return nil
 		}
-		if attempt == maxAttempts {
+		if _, superseded := err.(errtypes.IsAborted); superseded || attempt == maxAttempts {
 			break
 		}
 		backoff = min(backoff, maxCommitRetryBackoff)

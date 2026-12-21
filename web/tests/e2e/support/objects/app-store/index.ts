@@ -51,4 +51,16 @@ export class AppStore {
   async navigateToAppStoreOverview(): Promise<void> {
     await po.navigateToAppStoreOverview({ page: this.#page })
   }
+
+  uploadExtension({ path }: { path: string }): Promise<void> {
+    return po.uploadExtension({ page: this.#page, path })
+  }
+
+  uninstallLocalExtension(id: string): Promise<void> {
+    return po.uninstallLocalExtension({ page: this.#page, id })
+  }
+
+  isExtensionScriptLoaded(): Promise<boolean> {
+    return po.isExtensionScriptLoaded({ page: this.#page })
+  }
 }

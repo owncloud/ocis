@@ -18,6 +18,7 @@ export type AbilityActions =
 export type AbilitySubjects =
   | 'Account'
   | 'Drive'
+  | 'Extension'
   | 'Favorite'
   | 'Group'
   | 'Language'

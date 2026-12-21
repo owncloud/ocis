@@ -108,3 +108,30 @@ func TestXXSSProtection(t *testing.T) {
 	expected := "0"
 	assert.Equal(t, xssHeader, expected, "X-XSS-Protection must be '0' to disable deprecated XSS filter (audit requirement)")
 }
+
+func TestCSPSkippedForIDPCheckSessionIframe(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	cspConfig := &config.CSP{
+		Directives: map[string][]string{
+			"script-src": {"'self'"},
+		},
+	}
+	securityMiddleware := Security(&config.Config{}, cspConfig)
+
+	for path, wantCSP := range map[string]bool{
+		"/konnect/v1/session/check-session.html": false,
+		"/konnect/v1/static/check-session.html":  true,
+		"/signin/v1/identifier":                  true,
+		"/":                                      true,
+	} {
+		req := httptest.NewRequest("GET", "https://example.com"+path, nil)
+		rr := httptest.NewRecorder()
+		securityMiddleware(handler).ServeHTTP(rr, req)
+
+		assert.Equal(t, rr.Header().Get("Content-Security-Policy") != "", wantCSP, path)
+		assert.Equal(t, rr.Header().Get("X-Content-Type-Options"), "nosniff", path)
+		assert.Equal(t, rr.Header().Get("X-Frame-Options"), "SAMEORIGIN", path)
+	}
+}
