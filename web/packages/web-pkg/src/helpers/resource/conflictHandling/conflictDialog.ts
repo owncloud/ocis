@@ -75,7 +75,6 @@ export class ConflictDialog {
           ? this.$gettext('Folder already exists')
           : this.$gettext('File already exists'),
         hideActions: true,
-        onCancel: () => resolve({ strategy: ResolveStrategy.SKIP, doForAllConflicts: false }),
         customComponent: ResourceConflictModal,
         customComponentAttrs: () => ({
           resource,

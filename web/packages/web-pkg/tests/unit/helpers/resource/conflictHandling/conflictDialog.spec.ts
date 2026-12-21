@@ -1,10 +1,6 @@
 import { mock, mockDeep } from 'vitest-mock-extended'
 import { Resource } from '@ownclouders/web-client'
-import {
-  ConflictDialog,
-  ResolveConflict,
-  ResolveStrategy
-} from '../../../../../src/helpers/resource'
+import { ConflictDialog, ResolveConflict } from '../../../../../src/helpers/resource'
 import { useModals } from '../../../../../src/composables/piniaStores'
 import { setActivePinia } from 'pinia'
 import { createMockStore } from '../../../../../src/testing'
@@ -37,16 +33,6 @@ describe('conflict dialog', () => {
     })
   })
   describe('method "resolveFileExists"', () => {
-    it('skips the conflict when Escape dismisses the modal', async () => {
-      setActivePinia(createMockStore())
-      const result = getConflictDialogInstance().resolveFileExists(mock<Resource>(), 2)
-      vi.mocked(useModals().dispatchModal).mock.calls[0][0].onCancel()
-      await expect(result).resolves.toEqual({
-        strategy: ResolveStrategy.SKIP,
-        doForAllConflicts: false
-      })
-    })
-
     it('should create the modal in the end', () => {
       setActivePinia(createMockStore())
       const { dispatchModal } = useModals()

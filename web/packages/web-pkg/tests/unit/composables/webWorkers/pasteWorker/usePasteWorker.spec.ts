@@ -57,6 +57,47 @@ describe('usePasteWorker', () => {
         ]
       })
     })
+
+    it('terminates the worker and reports the error when the worker fails', () => {
+      const callback = vi.fn()
+      const onError = vi.fn()
+      const error = new Error('boom')
+      getWrapper({
+        setup: ({ startWorker }, { webWorkersStore, workerMock }) => {
+          startWorker([mock<TransferData>()], callback, onError)
+          unref(workerMock.worker).onerror({ error } as ErrorEvent)
+          expect(webWorkersStore.terminateWorker).toHaveBeenCalledWith(workerMock.id)
+        }
+      })
+
+      expect(onError).toHaveBeenCalledWith(error)
+      expect(callback).not.toHaveBeenCalled()
+    })
+
+    it('falls back to the event message when the worker error carries none', () => {
+      const onError = vi.fn()
+      getWrapper({
+        setup: ({ startWorker }, { workerMock }) => {
+          startWorker([mock<TransferData>()], vi.fn(), onError)
+          unref(workerMock.worker).onerror({ message: 'script error' } as ErrorEvent)
+        }
+      })
+
+      expect(onError).toHaveBeenCalledWith(new Error('script error'))
+    })
+
+    it('reports an error when the worker result cannot be read', () => {
+      const onError = vi.fn()
+      getWrapper({
+        setup: ({ startWorker }, { webWorkersStore, workerMock }) => {
+          startWorker([mock<TransferData>()], vi.fn(), onError)
+          unref(workerMock.worker).onmessageerror({} as MessageEvent)
+          expect(webWorkersStore.terminateWorker).toHaveBeenCalledWith(workerMock.id)
+        }
+      })
+
+      expect(onError).toHaveBeenCalledWith(expect.any(Error))
+    })
   })
 })
 
