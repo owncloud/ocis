@@ -15,6 +15,7 @@ import { createTestingPinia } from '../../../../../src/testing'
 import { ClientService } from '../../../../../src/services'
 import { useMessages } from '../../../../../src/composables'
 import { computed } from 'vue'
+import { join } from 'path'
 
 /**
  * Unlike a plain spy, this interpolates the message, so that assertions can be made on what
@@ -677,11 +678,14 @@ describe('resourcesTransfer', () => {
     expect(noNamingClash).toBeFalsy()
   })
   describe('replacing a folder with the same name in another space', () => {
-    const getReplaceTransferData = (draggedId: string) => {
+    const getReplaceTransferData = (
+      draggedId: string,
+      sourceFolder = { id: 'storage$project!sub', path: '/Sub' }
+    ) => {
       const dragged = mock<Resource>({
         id: draggedId,
         name: 'Foo',
-        path: '/Sub/Foo',
+        path: join(sourceFolder.path, 'Foo'),
         type: 'folder',
         isFolder: true
       })
@@ -702,7 +706,7 @@ describe('resourcesTransfer', () => {
         [dragged],
         buildSpace({ id: 'storage$project' } as Drive, {}),
         targetRoot,
-        computed(() => mock<Resource>({ id: 'storage$project!sub', path: '/Sub' })),
+        computed(() => mock<Resource>(sourceFolder)),
         clientServiceMock,
         vi.fn(),
         vi.fn()
@@ -716,6 +720,10 @@ describe('resourcesTransfer', () => {
 
     it('blocks it when the source is stored in the target space, e.g. in a share of it', async () => {
       expect(await getReplaceTransferData('storage$project!foo2')).toEqual([])
+    })
+    it('blocks it when the source sits in the root of a share of the target space', async () => {
+      const shareRoot = { id: 'storage$project!foo', path: '/' }
+      expect(await getReplaceTransferData('storage$project!foo2', shareRoot)).toEqual([])
     })
     it('allows it when the source is stored elsewhere', async () => {
       const transferData = await getReplaceTransferData('storage$other!foo2')

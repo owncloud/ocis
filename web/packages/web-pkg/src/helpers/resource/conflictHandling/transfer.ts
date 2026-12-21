@@ -335,7 +335,8 @@ export class ResourceTransfer extends ConflictDialog {
       return false
     }
 
-    if (targetFolder.path === unref(this.currentFolder)?.path) {
+    // compare ids, the root of a share and the root of a space both have the path "/"
+    if (targetFolder.id === unref(this.currentFolder)?.id) {
       return false
     }
 
