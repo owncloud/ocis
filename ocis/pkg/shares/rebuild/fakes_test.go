@@ -460,11 +460,11 @@ func (f *fixture) addDenialShare(id, grantee, resID, name string, ctime time.Tim
 	return s
 }
 
-func (f *fixture) deps(setting func(context.Context, *userpb.UserId) (bool, bool, error)) Deps {
+func (f *fixture) deps(setting UserSettingFunc) *Rebuilder {
 	if setting == nil {
 		setting = func(context.Context, *userpb.UserId) (bool, bool, error) { return false, false, nil }
 	}
-	return Deps{
+	return &Rebuilder{
 		Storage:     f.storage,
 		Gateway:     f.gw,
 		UserSetting: setting,

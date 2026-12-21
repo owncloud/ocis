@@ -27,7 +27,6 @@ import (
 	sdk "github.com/owncloud/reva/v2/pkg/sdk/common"
 	"github.com/owncloud/reva/v2/pkg/share/manager/jsoncs3"
 	"github.com/owncloud/reva/v2/pkg/share/manager/registry"
-	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/lookup"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/walker"
 	"github.com/owncloud/reva/v2/pkg/utils"
 
@@ -36,6 +35,7 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/config/parser"
 	mregistry "github.com/owncloud/ocis/v2/ocis-pkg/registry"
 	"github.com/owncloud/ocis/v2/ocis/pkg/register"
+	"github.com/owncloud/ocis/v2/ocis/pkg/shares/stuckupload"
 	sharingparser "github.com/owncloud/ocis/v2/services/sharing/pkg/config/parser"
 	storagesystemparser "github.com/owncloud/ocis/v2/services/storage-system/pkg/config/parser"
 )
@@ -1550,25 +1550,25 @@ A dry run also checks the configuration of the storage-system service, as the re
 			}
 
 			rootMetadata := filepath.Join(c.String("basepath"), "storage", "metadata")
-			warning, err := checkStorageSystemConfig(cfg.StorageSystem, rootMetadata)
+			warning, err := stuckupload.CheckConfig(cfg.StorageSystem, rootMetadata)
 			if err != nil {
 				return configlog.ReturnError(err)
 			}
 			if warning != "" {
 				fmt.Printf("Warning: %s\n\n", warning)
 			}
-			opts := stuckUploadOptions{
+			opts := stuckupload.Options{
 				MetadataRoot: rootMetadata,
 				Filename:     c.String("filename"),
 				MinAge:       c.Duration("min-age"),
 				DryRun:       dryRun,
 			}
 			if !dryRun {
-				opts.Backend = storageSystemBackend(cfg.StorageSystem, rootMetadata)
+				opts.Backend = stuckupload.NewBackend(cfg.StorageSystem, rootMetadata)
 			}
 
-			fmt.Printf("Scanning for missing blobs in: %s\n\n", filepath.Join(rootMetadata, "spaces", lookup.Pathify(jsoncs3MetadataSpace, 1, 2)))
-			results, err := restoreStuckUploadBlobs(c.Context, opts)
+			fmt.Printf("Scanning for missing blobs in: %s\n\n", stuckupload.SpacePath(rootMetadata))
+			results, err := stuckupload.Restore(c.Context, opts)
 			if err != nil {
 				return err
 			}
@@ -1590,7 +1590,10 @@ A dry run also checks the configuration of the storage-system service, as the re
 				printJSON(results, "results")
 			}
 			fmt.Printf("\nFound %d nodes with a missing blob or a stale processing marker: %v\n", len(results), counts)
-			return stuckUploadExit(counts)
+			if code, msg := stuckupload.Exit(counts); code != 0 {
+				return cli.Exit(msg, code)
+			}
+			return nil
 		},
 	}
 }

@@ -1,4 +1,4 @@
-package command
+package stuckupload
 
 import (
 	"context"
@@ -13,14 +13,12 @@ import (
 	"testing"
 	"time"
 
-	ssdefaults "github.com/owncloud/ocis/v2/services/storage-system/pkg/config/defaults"
 	"github.com/owncloud/reva/v2/pkg/storage/cache"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/lookup"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/metadata"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/metadata/prefixes"
 	"github.com/shamaton/msgpack/v2"
 	"github.com/test-go/testify/require"
-	"github.com/urfave/cli/v2"
 )
 
 const (
@@ -50,7 +48,7 @@ type fixtureOpts struct {
 func newStuckFixture(t *testing.T, o fixtureOpts) *stuckFixture {
 	t.Helper()
 	root := t.TempDir()
-	spaceRoot := filepath.Join(root, "spaces", lookup.Pathify(jsoncs3MetadataSpace, 1, 2))
+	spaceRoot := SpacePath(root)
 	nodePath := filepath.Join(spaceRoot, "nodes", lookup.Pathify(testNodeID, 4, 2))
 	require.NoError(t, os.MkdirAll(filepath.Dir(nodePath), 0o700))
 	require.NoError(t, os.WriteFile(nodePath, nil, 0o600))
@@ -95,9 +93,9 @@ func newStuckFixture(t *testing.T, o fixtureOpts) *stuckFixture {
 	}
 }
 
-func (f *stuckFixture) run(t *testing.T, dryRun bool) []stuckUploadResult {
+func (f *stuckFixture) run(t *testing.T, dryRun bool) []Result {
 	t.Helper()
-	res, err := restoreStuckUploadBlobs(context.Background(), stuckUploadOptions{
+	res, err := Restore(context.Background(), Options{
 		MetadataRoot: f.root,
 		Filename:     "received.json",
 		MinAge:       time.Hour,
@@ -122,7 +120,7 @@ func exists(p string) bool {
 	return err == nil
 }
 
-func TestRestoreStuckUploadBlobsRestoresBlobAndClearsMarker(t *testing.T) {
+func TestRestoreRestoresBlobAndClearsMarker(t *testing.T) {
 	f := newStuckFixture(t, fixtureOpts{
 		mtime:   time.Now().Add(-48 * time.Hour),
 		status:  "processing:" + testBlobID,
@@ -143,7 +141,7 @@ func TestRestoreStuckUploadBlobsRestoresBlobAndClearsMarker(t *testing.T) {
 	require.Equal(t, "", f.status(t), "marker must be removed, also in the cache")
 }
 
-func TestRestoreStuckUploadBlobsRestoresNodeWithoutMarker(t *testing.T) {
+func TestRestoreRestoresNodeWithoutMarker(t *testing.T) {
 	f := newStuckFixture(t, fixtureOpts{
 		mtime:   time.Now().Add(-48 * time.Hour),
 		binData: testContent,
@@ -156,7 +154,7 @@ func TestRestoreStuckUploadBlobsRestoresNodeWithoutMarker(t *testing.T) {
 	require.True(t, exists(f.blobPath))
 }
 
-func TestRestoreStuckUploadBlobsSkipsYoungNode(t *testing.T) {
+func TestRestoreSkipsYoungNode(t *testing.T) {
 	f := newStuckFixture(t, fixtureOpts{
 		mtime:   time.Now().Add(-time.Minute),
 		status:  "processing:" + testBlobID,
@@ -172,7 +170,7 @@ func TestRestoreStuckUploadBlobsSkipsYoungNode(t *testing.T) {
 	require.Equal(t, "processing:"+testBlobID, f.status(t))
 }
 
-func TestRestoreStuckUploadBlobsSkipsOtherUpload(t *testing.T) {
+func TestRestoreSkipsOtherUpload(t *testing.T) {
 	f := newStuckFixture(t, fixtureOpts{
 		mtime:   time.Now().Add(-48 * time.Hour),
 		status:  "processing:11111111-2222-3333-4444-555555555555",
@@ -187,7 +185,7 @@ func TestRestoreStuckUploadBlobsSkipsOtherUpload(t *testing.T) {
 	require.False(t, exists(f.blobPath))
 }
 
-func TestRestoreStuckUploadBlobsSkipsSizeMismatch(t *testing.T) {
+func TestRestoreSkipsSizeMismatch(t *testing.T) {
 	f := newStuckFixture(t, fixtureOpts{
 		mtime:   time.Now().Add(-48 * time.Hour),
 		status:  "processing:" + testBlobID,
@@ -203,7 +201,7 @@ func TestRestoreStuckUploadBlobsSkipsSizeMismatch(t *testing.T) {
 	require.Equal(t, "processing:"+testBlobID, f.status(t))
 }
 
-func TestRestoreStuckUploadBlobsSkipsChecksumMismatch(t *testing.T) {
+func TestRestoreSkipsChecksumMismatch(t *testing.T) {
 	other := make([]byte, len(testContent))
 	copy(other, testContent)
 	other[0] = '['
@@ -223,7 +221,7 @@ func TestRestoreStuckUploadBlobsSkipsChecksumMismatch(t *testing.T) {
 	require.Equal(t, "processing:"+testBlobID, f.status(t))
 }
 
-func TestRestoreStuckUploadBlobsReportsMissingUpload(t *testing.T) {
+func TestRestoreReportsMissingUpload(t *testing.T) {
 	f := newStuckFixture(t, fixtureOpts{
 		mtime:  time.Now().Add(-48 * time.Hour),
 		status: "processing:" + testBlobID,
@@ -236,7 +234,7 @@ func TestRestoreStuckUploadBlobsReportsMissingUpload(t *testing.T) {
 	require.Equal(t, "processing:"+testBlobID, f.status(t))
 }
 
-func TestRestoreStuckUploadBlobsDryRunChangesNothing(t *testing.T) {
+func TestRestoreDryRunChangesNothing(t *testing.T) {
 	f := newStuckFixture(t, fixtureOpts{
 		mtime:   time.Now().Add(-48 * time.Hour),
 		status:  "processing:" + testBlobID,
@@ -253,7 +251,7 @@ func TestRestoreStuckUploadBlobsDryRunChangesNothing(t *testing.T) {
 	require.Equal(t, "processing:"+testBlobID, f.status(t))
 }
 
-func TestRestoreStuckUploadBlobsIgnoresHealthyNode(t *testing.T) {
+func TestRestoreIgnoresHealthyNode(t *testing.T) {
 	f := newStuckFixture(t, fixtureOpts{
 		mtime: time.Now().Add(-48 * time.Hour),
 	})
@@ -263,38 +261,6 @@ func TestRestoreStuckUploadBlobsIgnoresHealthyNode(t *testing.T) {
 	res := f.run(t, false)
 
 	require.Empty(t, res)
-}
-
-func TestCheckStorageSystemConfigRejectsOtherRoot(t *testing.T) {
-	cfg := ssdefaults.DefaultConfig()
-	cfg.Drivers.OCIS.Root = "/var/lib/ocis/storage/metadata"
-
-	_, err := checkStorageSystemConfig(cfg, "/tmp/other/storage/metadata")
-
-	require.Error(t, err)
-}
-
-func TestCheckStorageSystemConfigWarnsForMemoryStore(t *testing.T) {
-	cfg := ssdefaults.DefaultConfig()
-	cfg.Drivers.OCIS.Root = "/var/lib/ocis/storage/metadata/"
-	cfg.FileMetadataCache.Store = "memory"
-
-	warning, err := checkStorageSystemConfig(cfg, "/var/lib/ocis/storage/metadata")
-
-	require.NoError(t, err)
-	require.NotEmpty(t, warning)
-	require.NotNil(t, storageSystemBackend(cfg, "/var/lib/ocis/storage/metadata"))
-}
-
-func TestCheckStorageSystemConfigSharedStoreHasNoWarning(t *testing.T) {
-	cfg := ssdefaults.DefaultConfig()
-	cfg.Drivers.OCIS.Root = "/var/lib/ocis/storage/metadata"
-	cfg.FileMetadataCache.Store = "noop"
-
-	warning, err := checkStorageSystemConfig(cfg, "/var/lib/ocis/storage/metadata")
-
-	require.NoError(t, err)
-	require.Empty(t, warning)
 }
 
 // failRemoveBackend is a backend whose Remove fails, for example because the
@@ -307,9 +273,9 @@ func (failRemoveBackend) Remove(context.Context, string, string, bool) error {
 	return errors.New("cache store is down")
 }
 
-func (f *stuckFixture) runWith(t *testing.T, backend metadata.Backend, dryRun bool) []stuckUploadResult {
+func (f *stuckFixture) runWith(t *testing.T, backend metadata.Backend, dryRun bool) []Result {
 	t.Helper()
-	res, err := restoreStuckUploadBlobs(context.Background(), stuckUploadOptions{
+	res, err := Restore(context.Background(), Options{
 		MetadataRoot: f.root,
 		Filename:     "received.json",
 		MinAge:       time.Hour,
@@ -328,7 +294,7 @@ func (f *stuckFixture) writeBlob(t *testing.T, content []byte) {
 	require.NoError(t, os.WriteFile(f.blobPath, content, 0o600))
 }
 
-func TestRestoreStuckUploadBlobsSecondRunClearsTheMarker(t *testing.T) {
+func TestRestoreSecondRunClearsTheMarker(t *testing.T) {
 	f := newStuckFixture(t, fixtureOpts{
 		mtime:   time.Now().Add(-48 * time.Hour),
 		status:  "processing:" + testBlobID,
@@ -350,7 +316,7 @@ func TestRestoreStuckUploadBlobsSecondRunClearsTheMarker(t *testing.T) {
 	require.Equal(t, testContent, data)
 }
 
-func TestRestoreStuckUploadBlobsClearsStaleMarker(t *testing.T) {
+func TestRestoreClearsStaleMarker(t *testing.T) {
 	f := newStuckFixture(t, fixtureOpts{
 		mtime:  time.Now().Add(-48 * time.Hour),
 		status: "processing:" + testBlobID,
@@ -369,7 +335,7 @@ func TestRestoreStuckUploadBlobsClearsStaleMarker(t *testing.T) {
 	require.False(t, exists(f.binPath+".info"), "upload info must be removed")
 }
 
-func TestRestoreStuckUploadBlobsStaleMarkerDryRunChangesNothing(t *testing.T) {
+func TestRestoreStaleMarkerDryRunChangesNothing(t *testing.T) {
 	f := newStuckFixture(t, fixtureOpts{
 		mtime:  time.Now().Add(-48 * time.Hour),
 		status: "processing:" + testBlobID,
@@ -383,7 +349,7 @@ func TestRestoreStuckUploadBlobsStaleMarkerDryRunChangesNothing(t *testing.T) {
 	require.Equal(t, "processing:"+testBlobID, f.status(t))
 }
 
-func TestRestoreStuckUploadBlobsStaleMarkerSkipsYoungNode(t *testing.T) {
+func TestRestoreStaleMarkerSkipsYoungNode(t *testing.T) {
 	f := newStuckFixture(t, fixtureOpts{
 		mtime:  time.Now().Add(-time.Minute),
 		status: "processing:" + testBlobID,
@@ -397,7 +363,7 @@ func TestRestoreStuckUploadBlobsStaleMarkerSkipsYoungNode(t *testing.T) {
 	require.Equal(t, "processing:"+testBlobID, f.status(t))
 }
 
-func TestRestoreStuckUploadBlobsStaleMarkerSkipsBlobMismatch(t *testing.T) {
+func TestRestoreStaleMarkerSkipsBlobMismatch(t *testing.T) {
 	other := make([]byte, len(testContent))
 	copy(other, testContent)
 	other[0] = '['
@@ -414,7 +380,7 @@ func TestRestoreStuckUploadBlobsStaleMarkerSkipsBlobMismatch(t *testing.T) {
 	require.Equal(t, "processing:"+testBlobID, f.status(t))
 }
 
-func TestRestoreStuckUploadBlobsIgnoresBlobWithOtherMarker(t *testing.T) {
+func TestRestoreIgnoresBlobWithOtherMarker(t *testing.T) {
 	// Another upload runs. Its marker names a different session.
 	f := newStuckFixture(t, fixtureOpts{
 		mtime:  time.Now().Add(-48 * time.Hour),
@@ -428,7 +394,7 @@ func TestRestoreStuckUploadBlobsIgnoresBlobWithOtherMarker(t *testing.T) {
 	require.Equal(t, "processing:11111111-2222-3333-4444-555555555555", f.status(t))
 }
 
-func TestStuckUploadExit(t *testing.T) {
+func TestExit(t *testing.T) {
 	cases := []struct {
 		name   string
 		counts map[string]int
@@ -439,24 +405,22 @@ func TestStuckUploadExit(t *testing.T) {
 		{"all repaired", map[string]int{outcomeRestored: 2, outcomeMarkerCleared: 1}, 0, ""},
 		{"dry run can repair all", map[string]int{outcomeWouldRestore: 1, outcomeWouldClearMarker: 1}, 0, ""},
 		{"other upload", map[string]int{outcomeOtherUpload: 1}, 0, ""},
-		{"no upload file", map[string]int{outcomeRestored: 1, outcomeUploadNotFound: 2}, exitStillStuck, "use ocis shares rebuild-received"},
-		{"size mismatch", map[string]int{outcomeSizeMismatch: 1}, exitStillStuck, "does not match"},
-		{"checksum mismatch", map[string]int{outcomeChecksumMismatch: 1}, exitStillStuck, "does not match"},
-		{"too young", map[string]int{outcomeTooYoung: 1}, exitStillStuck, "Run the command again later"},
-		{"one line for each cause", map[string]int{outcomeUploadNotFound: 1, outcomeTooYoung: 1}, exitStillStuck, "2 nodes are still stuck:\n  - 1 nodes have no upload file. For received.json, use ocis shares rebuild-received.\n  - 1 nodes are younger than --min-age. Run the command again later."},
+		{"no upload file", map[string]int{outcomeRestored: 1, outcomeUploadNotFound: 2}, ExitStillStuck, "use ocis shares rebuild-received"},
+		{"size mismatch", map[string]int{outcomeSizeMismatch: 1}, ExitStillStuck, "does not match"},
+		{"checksum mismatch", map[string]int{outcomeChecksumMismatch: 1}, ExitStillStuck, "does not match"},
+		{"too young", map[string]int{outcomeTooYoung: 1}, ExitStillStuck, "Run the command again later"},
+		{"one line for each cause", map[string]int{outcomeUploadNotFound: 1, outcomeTooYoung: 1}, ExitStillStuck, "2 nodes are still stuck:\n  - 1 nodes have no upload file. For received.json, use ocis shares rebuild-received.\n  - 1 nodes are younger than --min-age. Run the command again later."},
 		{"error wins", map[string]int{outcomeError: 1, outcomeUploadNotFound: 1}, 1, "1 nodes failed, 1 nodes are still stuck"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			err := stuckUploadExit(c.counts)
+			code, msg := Exit(c.counts)
+			require.Equal(t, c.code, code)
 			if c.code == 0 {
-				require.NoError(t, err)
+				require.Empty(t, msg)
 				return
 			}
-			var ec cli.ExitCoder
-			require.True(t, errors.As(err, &ec), "error %v has no exit code", err)
-			require.Equal(t, c.code, ec.ExitCode())
-			require.True(t, strings.Contains(err.Error(), c.text), "message %q does not contain %q", err.Error(), c.text)
+			require.True(t, strings.Contains(msg, c.text), "message %q does not contain %q", msg, c.text)
 		})
 	}
 }

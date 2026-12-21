@@ -27,7 +27,7 @@ func missingCfg() Config {
 	return Config{UserID: testUser, Mode: ModeMissing, DryRun: false, MinAge: 24 * time.Hour, AutoAcceptDefault: true}
 }
 
-func settingValue(v bool) func(context.Context, *userpb.UserId) (bool, bool, error) {
+func settingValue(v bool) UserSettingFunc {
 	return func(context.Context, *userpb.UserId) (bool, bool, error) { return v, true, nil }
 }
 
@@ -56,7 +56,7 @@ func TestResetAcceptsAllUserShares(t *testing.T) {
 	f.addUserShare("s3", testUser, "r3", "Chemistry", t0.Add(2*time.Hour))
 	f.stuck(f.now.Add(-48 * time.Hour))
 
-	res, err := Run(context.Background(), resetCfg(), f.deps(nil))
+	res, err := f.deps(nil).Run(context.Background(), resetCfg())
 	wantCode(t, err, 0)
 
 	if res.Planned != 3 || res.Accepted != 3 || res.Skipped != 0 || res.Failed != 0 {
@@ -88,7 +88,7 @@ func TestPlanKeepsOnlyUserSharesOfTheUser(t *testing.T) {
 	f.addGroupShare("group", "teachers", "r3", "Chemistry", t0)
 	f.stuck(f.now.Add(-48 * time.Hour))
 
-	res, err := Run(context.Background(), resetCfg(), f.deps(nil))
+	res, err := f.deps(nil).Run(context.Background(), resetCfg())
 	wantCode(t, err, 0)
 
 	if !reflect.DeepEqual(f.gw.accepted, []string{"mine"}) {
@@ -110,7 +110,7 @@ func TestAcceptInCtimeOrder(t *testing.T) {
 	f.addUserShare("b-old", testUser, "r1", "Homework", t0)
 	f.stuck(f.now.Add(-48 * time.Hour))
 
-	_, err := Run(context.Background(), resetCfg(), f.deps(nil))
+	_, err := f.deps(nil).Run(context.Background(), resetCfg())
 	wantCode(t, err, 0)
 
 	if !reflect.DeepEqual(f.gw.accepted, []string{"b-old", "a-new"}) {
@@ -134,7 +134,7 @@ func TestDryRunWritesNothing(t *testing.T) {
 	cfg := resetCfg()
 	cfg.DryRun = true
 	deps := f.deps(nil)
-	res, err := Run(context.Background(), cfg, deps)
+	res, err := deps.Run(context.Background(), cfg)
 	wantCode(t, err, 0)
 
 	after := f.storage.get(receivedPath(testUser))
@@ -163,7 +163,7 @@ func TestGuards(t *testing.T) {
 		name    string
 		cfg     func() Config
 		setup   func(f *fixture)
-		setting func(context.Context, *userpb.UserId) (bool, bool, error)
+		setting UserSettingFunc
 		code    int
 	}{
 		{
@@ -314,7 +314,7 @@ func TestGuards(t *testing.T) {
 			tt.setup(f)
 			before := f.storage.get(receivedPath(testUser))
 
-			_, err := Run(context.Background(), tt.cfg(), f.deps(tt.setting))
+			_, err := f.deps(tt.setting).Run(context.Background(), tt.cfg())
 			wantCode(t, err, tt.code)
 
 			after := f.storage.get(receivedPath(testUser))
@@ -333,7 +333,7 @@ func TestMissingModeNeedsNoMinimumAge(t *testing.T) {
 	f.addUserShare("s1", testUser, "r1", "Maths", f.now.Add(-30*24*time.Hour))
 	f.received(&receivedsharecache.Spaces{}) // written just now by a stopped run
 
-	_, err := Run(context.Background(), missingCfg(), f.deps(nil))
+	_, err := f.deps(nil).Run(context.Background(), missingCfg())
 	wantCode(t, err, 0)
 	if !reflect.DeepEqual(f.gw.accepted, []string{"s1"}) {
 		t.Errorf("accepted = %v, want [s1]", f.gw.accepted)
@@ -348,7 +348,7 @@ func TestResetDoesNotOverwriteAChangedNode(t *testing.T) {
 		f.storage.put(receivedPath(testUser), []byte(`{"Spaces":{"new":{}}}`), f.now, false)
 	}
 
-	_, err := Run(context.Background(), resetCfg(), f.deps(nil))
+	_, err := f.deps(nil).Run(context.Background(), resetCfg())
 	wantCode(t, err, ExitReset)
 
 	if got := string(f.storage.get(receivedPath(testUser)).content); got != `{"Spaces":{"new":{}}}` {
@@ -365,7 +365,7 @@ func TestResetRefusesAnEmptyEtag(t *testing.T) {
 	f.stuck(f.now.Add(-48 * time.Hour))
 	f.storage.files[clean(receivedPath(testUser))].etag = ""
 
-	_, err := Run(context.Background(), resetCfg(), f.deps(nil))
+	_, err := f.deps(nil).Run(context.Background(), resetCfg())
 	wantCode(t, err, ExitGuard)
 	if !f.storage.get(receivedPath(testUser)).processing {
 		t.Error("the tool overwrote the node without a condition")
@@ -381,7 +381,7 @@ func TestDeletedResourceIsSkipped(t *testing.T) {
 	f.gw.resources["r2"].deleted = true
 	f.stuck(f.now.Add(-48 * time.Hour))
 
-	res, err := Run(context.Background(), resetCfg(), f.deps(nil))
+	res, err := f.deps(nil).Run(context.Background(), resetCfg())
 	wantCode(t, err, 0)
 
 	if res.Planned != 3 || res.Accepted != 2 || res.Skipped != 1 {
@@ -402,7 +402,7 @@ func TestExpiredShareIsNotPlanned(t *testing.T) {
 	f.addShare(expired, "Physics")
 	f.stuck(f.now.Add(-48 * time.Hour))
 
-	res, err := Run(context.Background(), resetCfg(), f.deps(nil))
+	res, err := f.deps(nil).Run(context.Background(), resetCfg())
 	wantCode(t, err, 0)
 
 	if !reflect.DeepEqual(f.gw.accepted, []string{"s1"}) {
@@ -427,7 +427,7 @@ func TestMissingAcceptsOnlyTheMissingShares(t *testing.T) {
 	}
 	f.received(&receivedsharecache.Spaces{Spaces: map[string]*receivedsharecache.Space{spaceKey: {States: existing}}})
 
-	res, err := Run(context.Background(), missingCfg(), f.deps(nil))
+	res, err := f.deps(nil).Run(context.Background(), missingCfg())
 	wantCode(t, err, 0)
 
 	if !reflect.DeepEqual(f.gw.accepted, []string{"s2", "s4"}) {
@@ -452,7 +452,7 @@ func TestFailedShareDoesNotStopTheRun(t *testing.T) {
 	f.gw.failStatus["s2"] = rpc.Code_CODE_INTERNAL
 
 	deps := f.deps(nil)
-	res, err := Run(context.Background(), resetCfg(), deps)
+	res, err := deps.Run(context.Background(), resetCfg())
 	wantCode(t, err, ExitWrite)
 	if res.Accepted != 2 || res.Failed != 1 {
 		t.Errorf("first run result = %+v", res)
@@ -471,7 +471,7 @@ func TestFailedShareDoesNotStopTheRun(t *testing.T) {
 	// The same share fails again. The run writes nothing else and does
 	// not stop before the end.
 	f.gw.accepted = nil
-	res, err = Run(context.Background(), missingCfg(), f.deps(nil))
+	res, err = f.deps(nil).Run(context.Background(), missingCfg())
 	wantCode(t, err, ExitWrite)
 	if !reflect.DeepEqual(f.gw.accepted, []string{"s2"}) || res.Failed != 1 {
 		t.Errorf("second run calls = %v, result = %+v", f.gw.accepted, res)
@@ -479,7 +479,7 @@ func TestFailedShareDoesNotStopTheRun(t *testing.T) {
 
 	delete(f.gw.failStatus, "s2")
 	f.gw.accepted = nil
-	res, err = Run(context.Background(), missingCfg(), f.deps(nil))
+	res, err = f.deps(nil).Run(context.Background(), missingCfg())
 	wantCode(t, err, 0)
 	if !reflect.DeepEqual(f.gw.accepted, []string{"s2"}) || res.Accepted != 1 {
 		t.Errorf("third run calls = %v, result = %+v", f.gw.accepted, res)
@@ -498,7 +498,7 @@ func TestTransportErrorStopsTheRun(t *testing.T) {
 	f.stuck(f.now.Add(-48 * time.Hour))
 	f.gw.failErr["s2"] = errors.New("connection refused")
 
-	res, err := Run(context.Background(), resetCfg(), f.deps(nil))
+	res, err := f.deps(nil).Run(context.Background(), resetCfg())
 	wantCode(t, err, ExitWrite)
 	if !reflect.DeepEqual(f.gw.accepted, []string{"s1", "s2"}) || res.Accepted != 1 || res.Failed != 1 {
 		t.Errorf("calls = %v, result = %+v", f.gw.accepted, res)
@@ -514,7 +514,7 @@ func TestVerifyDetectsAMissingState(t *testing.T) {
 	f.stuck(f.now.Add(-48 * time.Hour))
 	f.gw.noWrite = true
 
-	_, err := Run(context.Background(), resetCfg(), f.deps(nil))
+	_, err := f.deps(nil).Run(context.Background(), resetCfg())
 	wantCode(t, err, ExitWrite)
 }
 
@@ -524,7 +524,7 @@ func TestEmptySpaceShareFileIsIgnored(t *testing.T) {
 	f.storage.put(path.Join("storages", testStorageID, "empty-space.json"), nil, f.now, false)
 	f.stuck(f.now.Add(-48 * time.Hour))
 
-	res, err := Run(context.Background(), resetCfg(), f.deps(nil))
+	res, err := f.deps(nil).Run(context.Background(), resetCfg())
 	wantCode(t, err, 0)
 	if res.Accepted != 1 {
 		t.Errorf("result = %+v", res)
@@ -541,7 +541,7 @@ func TestGroupSharesAreCountedButNotAccepted(t *testing.T) {
 	f.stuck(f.now.Add(-48 * time.Hour))
 
 	deps := f.deps(nil)
-	res, err := Run(context.Background(), resetCfg(), deps)
+	res, err := deps.Run(context.Background(), resetCfg())
 	wantCode(t, err, 0)
 
 	if !reflect.DeepEqual(f.gw.accepted, []string{"u1"}) {
@@ -572,7 +572,7 @@ func TestAcceptGroupShares(t *testing.T) {
 	cfg := resetCfg()
 	cfg.AcceptGroupShares = true
 	deps := f.deps(nil)
-	res, err := Run(context.Background(), cfg, deps)
+	res, err := deps.Run(context.Background(), cfg)
 	wantCode(t, err, 0)
 
 	if !reflect.DeepEqual(f.gw.accepted, []string{"g-maths", "u-maths", "g-bio"}) {
@@ -609,7 +609,7 @@ func TestAcceptGroupSharesInMissingMode(t *testing.T) {
 
 	cfg := missingCfg()
 	cfg.AcceptGroupShares = true
-	res, err := Run(context.Background(), cfg, f.deps(nil))
+	res, err := f.deps(nil).Run(context.Background(), cfg)
 	wantCode(t, err, 0)
 
 	if !reflect.DeepEqual(f.gw.accepted, []string{"g-new"}) {
@@ -632,7 +632,7 @@ func TestExpiredGroupShareIsNotPlanned(t *testing.T) {
 
 	cfg := resetCfg()
 	cfg.AcceptGroupShares = true
-	res, err := Run(context.Background(), cfg, f.deps(nil))
+	res, err := f.deps(nil).Run(context.Background(), cfg)
 	wantCode(t, err, 0)
 
 	if len(f.gw.accepted) != 0 || res.GroupShares != 0 || res.Expired != 1 {
@@ -657,7 +657,7 @@ func TestScanProgress(t *testing.T) {
 	cfg := resetCfg()
 	cfg.DryRun = true
 	deps := f.deps(nil)
-	_, err := Run(context.Background(), cfg, deps)
+	_, err := deps.Run(context.Background(), cfg)
 	wantCode(t, err, 0)
 	out := deps.Out.(*strings.Builder).String()
 
@@ -690,7 +690,7 @@ func TestScanProgressSmall(t *testing.T) {
 	f.stuck(f.now.Add(-48 * time.Hour))
 
 	deps := f.deps(nil)
-	_, err := Run(context.Background(), resetCfg(), deps)
+	_, err := deps.Run(context.Background(), resetCfg())
 	wantCode(t, err, 0)
 
 	if out := deps.Out.(*strings.Builder).String(); !strings.Contains(out, "scan: 1/1 space files, 1 shares for the user found\n") {
@@ -708,7 +708,7 @@ func TestScanProgressVerbose(t *testing.T) {
 	cfg.DryRun = true
 	cfg.Verbose = true
 	deps := f.deps(nil)
-	_, err := Run(context.Background(), cfg, deps)
+	_, err := deps.Run(context.Background(), cfg)
 	wantCode(t, err, 0)
 	out := deps.Out.(*strings.Builder).String()
 
@@ -733,7 +733,7 @@ func TestScanProgressNamesTheFileBeforeAHang(t *testing.T) {
 	cfg := resetCfg()
 	cfg.Verbose = true
 	deps := f.deps(nil)
-	_, err := Run(context.Background(), cfg, deps)
+	_, err := deps.Run(context.Background(), cfg)
 	wantCode(t, err, ExitPlan)
 
 	// The line comes before the read, so it names the file also when the read hangs.
@@ -767,7 +767,7 @@ func TestAutoAcceptOffForTheUserWritesPending(t *testing.T) {
 	f.stuck(f.now.Add(-48 * time.Hour))
 
 	deps := f.deps(settingValue(false))
-	res, err := Run(context.Background(), resetCfg(), deps)
+	res, err := deps.Run(context.Background(), resetCfg())
 	wantCode(t, err, 0)
 
 	if !reflect.DeepEqual(f.gw.accepted, []string{"s1", "s2"}) {
@@ -800,7 +800,7 @@ func TestAutoAcceptOffByDefaultWritesPending(t *testing.T) {
 	cfg := resetCfg()
 	cfg.AutoAcceptDefault = false
 	deps := f.deps(nil) // the user has no value
-	res, err := Run(context.Background(), cfg, deps)
+	res, err := deps.Run(context.Background(), cfg)
 	wantCode(t, err, 0)
 
 	wantPending(t, f, "s1")
@@ -819,7 +819,7 @@ func TestUserSettingOverridesTheDefault(t *testing.T) {
 
 	cfg := resetCfg()
 	cfg.AutoAcceptDefault = false
-	res, err := Run(context.Background(), cfg, f.deps(settingValue(true)))
+	res, err := f.deps(settingValue(true)).Run(context.Background(), cfg)
 	wantCode(t, err, 0)
 
 	st := f.receivedStates()["s1"]
@@ -842,7 +842,7 @@ func TestMissingModeWritesOnlyTheMissingSharesAsPending(t *testing.T) {
 		spaceKey: {States: map[string]*receivedsharecache.State{"s1": accepted}},
 	}})
 
-	_, err := Run(context.Background(), missingCfg(), f.deps(settingValue(false)))
+	_, err := f.deps(settingValue(false)).Run(context.Background(), missingCfg())
 	wantCode(t, err, 0)
 
 	if !reflect.DeepEqual(f.gw.accepted, []string{"s2"}) {
@@ -860,7 +860,7 @@ func TestVerifyDetectsAMissingPendingState(t *testing.T) {
 	f.stuck(f.now.Add(-48 * time.Hour))
 	f.gw.noWrite = true
 
-	_, err := Run(context.Background(), resetCfg(), f.deps(settingValue(false)))
+	_, err := f.deps(settingValue(false)).Run(context.Background(), resetCfg())
 	wantCode(t, err, ExitWrite)
 }
 
@@ -871,7 +871,7 @@ func TestDenialShareIsAcceptedAndVerified(t *testing.T) {
 	f.addDenialShare("deny", testUser, "r2", "Secret", t0.Add(time.Hour))
 	f.stuck(f.now.Add(-48 * time.Hour))
 
-	res, err := Run(context.Background(), resetCfg(), f.deps(nil))
+	res, err := f.deps(nil).Run(context.Background(), resetCfg())
 	wantCode(t, err, 0)
 
 	// The frontend auto-accept also accepts a denial share.
@@ -892,7 +892,7 @@ func TestVerifyChecksTheFileForADenialShare(t *testing.T) {
 	f.stuck(f.now.Add(-48 * time.Hour))
 	f.gw.noWrite = true
 
-	_, err := Run(context.Background(), resetCfg(), f.deps(nil))
+	_, err := f.deps(nil).Run(context.Background(), resetCfg())
 	wantCode(t, err, ExitWrite)
 }
 
@@ -909,7 +909,7 @@ func TestResetAcceptsAnUnreadableNode(t *testing.T) {
 	f.storage.beforeUpload = func() { delete(f.storage.failWith, receivedPath(testUser)) }
 
 	deps := f.deps(nil)
-	res, err := Run(context.Background(), resetCfg(), deps)
+	res, err := deps.Run(context.Background(), resetCfg())
 	wantCode(t, err, 0)
 
 	if !res.Unreadable || res.Accepted != 2 {
@@ -937,13 +937,13 @@ func TestResetAcceptsANodeThatDoesNotDecode(t *testing.T) {
 			f.storage.put(receivedPath(testUser), []byte(content), f.now.Add(-48*time.Hour), false)
 
 			// missing mode cannot read the node, and tells to use reset.
-			_, err := Run(context.Background(), missingCfg(), f.deps(nil))
+			_, err := f.deps(nil).Run(context.Background(), missingCfg())
 			wantCode(t, err, ExitPlan)
 			if !strings.Contains(err.Error(), "use --mode reset") {
 				t.Errorf("missing mode error = %v", err)
 			}
 
-			res, err := Run(context.Background(), resetCfg(), f.deps(nil))
+			res, err := f.deps(nil).Run(context.Background(), resetCfg())
 			wantCode(t, err, 0)
 			if !res.Unreadable || res.Accepted != 2 {
 				t.Errorf("result = %+v", res)
@@ -964,7 +964,7 @@ func TestDryRunReportsAnUnreadableNode(t *testing.T) {
 
 	cfg := resetCfg()
 	cfg.DryRun = true
-	res, err := Run(context.Background(), cfg, f.deps(nil))
+	res, err := f.deps(nil).Run(context.Background(), cfg)
 	wantCode(t, err, 0)
 
 	if !res.Unreadable || res.Planned != 1 || res.Accepted != 0 {
@@ -981,7 +981,7 @@ func TestResetFailureTellsToRunResetAgain(t *testing.T) {
 	f.stuck(f.now.Add(-48 * time.Hour))
 	f.storage.uploadKeepsMarker = true // the upload works, but the node stays processing
 
-	_, err := Run(context.Background(), resetCfg(), f.deps(nil))
+	_, err := f.deps(nil).Run(context.Background(), resetCfg())
 	wantCode(t, err, ExitReset)
 	if !strings.Contains(err.Error(), "--mode reset") {
 		t.Errorf("message = %q, want the hint --mode reset", err)
@@ -991,13 +991,13 @@ func TestResetFailureTellsToRunResetAgain(t *testing.T) {
 	}
 
 	// The node is still processing, so missing mode refuses it.
-	_, err = Run(context.Background(), missingCfg(), f.deps(nil))
+	_, err = f.deps(nil).Run(context.Background(), missingCfg())
 	wantCode(t, err, ExitGuard)
 
 	// The node changed just now, so the second reset needs a lower minimum age.
 	cfg := resetCfg()
 	cfg.MinAge = 0
-	_, err = Run(context.Background(), cfg, f.deps(nil))
+	_, err = f.deps(nil).Run(context.Background(), cfg)
 	wantCode(t, err, 0)
 	if !reflect.DeepEqual(f.gw.accepted, []string{"s1"}) {
 		t.Errorf("accepted = %v, want [s1]", f.gw.accepted)
@@ -1038,7 +1038,7 @@ func TestStorageErrorDoesNotTellToReset(t *testing.T) {
 			f.storage.put(receivedPath(testUser), []byte(`{"Spaces":{}}`), f.now.Add(-48*time.Hour), false)
 			f.storage.failWith[receivedPath(testUser)] = errInitiate(receivedPath(testUser))
 
-			res, err := Run(context.Background(), cfg(), f.deps(nil))
+			res, err := f.deps(nil).Run(context.Background(), cfg())
 			wantCode(t, err, ExitPlan)
 			if !strings.Contains(err.Error(), "Run again later") || strings.Contains(err.Error(), "use --mode reset") {
 				t.Errorf("message = %q, want the hint to run again later", err)
@@ -1056,7 +1056,7 @@ func TestMissingModeTellsToResetABrokenFile(t *testing.T) {
 	f.storage.put(receivedPath(testUser), []byte(`{"Spaces":{}}`), f.now.Add(-48*time.Hour), false)
 	f.storage.failWith[receivedPath(testUser)] = errMissingBlob(receivedPath(testUser))
 
-	_, err := Run(context.Background(), missingCfg(), f.deps(nil))
+	_, err := f.deps(nil).Run(context.Background(), missingCfg())
 	wantCode(t, err, ExitPlan)
 	if !strings.Contains(err.Error(), "use --mode reset") {
 		t.Errorf("message = %q, want the hint to use reset", err)

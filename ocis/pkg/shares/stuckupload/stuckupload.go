@@ -1,4 +1,8 @@
-package command
+// Package stuckupload repairs the nodes of the jsoncs3 share manager space
+// whose upload stopped before the blob was written. It works on the
+// decomposedfs of the storage-system service. That service has only the
+// ocis driver, so the blobs are always on the local disk of the service.
+package stuckupload
 
 import (
 	"bytes"
@@ -12,15 +16,12 @@ import (
 	"strings"
 	"time"
 
-	ssconfig "github.com/owncloud/ocis/v2/services/storage-system/pkg/config"
-	"github.com/owncloud/reva/v2/pkg/storage/cache"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/lookup"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/metadata"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/metadata/prefixes"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/node"
 	"github.com/rogpeppe/go-internal/lockedfile"
 	"github.com/shamaton/msgpack/v2"
-	"github.com/urfave/cli/v2"
 )
 
 // outcomes of the restore of one stuck upload
@@ -37,25 +38,40 @@ const (
 	outcomeError            = "error"
 )
 
-// exitStillStuck is the exit code of move-stuck-upload-blobs when at least
+// ExitStillStuck is the exit code of move-stuck-upload-blobs when at least
 // one node is still stuck after the run. A script can then select the next
 // step, for example ocis shares rebuild-received.
-const exitStillStuck = 2
+const ExitStillStuck = 2
 
-// stuckUploadExit returns the error that sets the exit code of
-// move-stuck-upload-blobs for the outcome counts:
+const (
+	// metadataSpace is the space ID of the jsoncs3 share manager space.
+	metadataSpace = "jsoncs3-share-manager-metadata"
+	// mpkExtension is the extension of the node metadata files.
+	mpkExtension = ".mpk"
+)
+
+// SpacePath returns the path of the share manager space below the root of
+// the metadata decomposedfs.
+func SpacePath(metadataRoot string) string {
+	return filepath.Join(metadataRoot, "spaces", lookup.Pathify(metadataSpace, 1, 2))
+}
+
+// Exit returns the exit code and the message of move-stuck-upload-blobs for
+// the outcome counts:
 //   - 1 when the command failed for a node,
-//   - exitStillStuck when the command cannot repair a node: the upload file
+//   - ExitStillStuck when the command cannot repair a node: the upload file
 //     is missing or does not match the node, or the node is too young,
-//   - nil when each node is repaired, would be repaired in a dry run, or was
-//     changed by another upload.
-func stuckUploadExit(counts map[string]int) error {
+//   - 0 when each node is repaired, would be repaired in a dry run, or was
+//     changed by another upload. The message is then empty.
+//
+// The message has one line for each cause.
+func Exit(counts map[string]int) (int, string) {
 	stuck := counts[outcomeUploadNotFound] + counts[outcomeSizeMismatch] + counts[outcomeChecksumMismatch] + counts[outcomeTooYoung]
 	if n := counts[outcomeError]; n > 0 {
-		return cli.Exit(fmt.Sprintf("%d nodes failed, %d nodes are still stuck", n, stuck), 1)
+		return 1, fmt.Sprintf("%d nodes failed, %d nodes are still stuck", n, stuck)
 	}
 	if stuck == 0 {
-		return nil
+		return 0, ""
 	}
 	lines := []string{fmt.Sprintf("%d nodes are still stuck:", stuck)}
 	if n := counts[outcomeUploadNotFound]; n > 0 {
@@ -67,11 +83,11 @@ func stuckUploadExit(counts map[string]int) error {
 	if n := counts[outcomeTooYoung]; n > 0 {
 		lines = append(lines, fmt.Sprintf("  - %d nodes are younger than --min-age. Run the command again later.", n))
 	}
-	return cli.Exit(strings.Join(lines, "\n"), exitStillStuck)
+	return ExitStillStuck, strings.Join(lines, "\n")
 }
 
-// stuckUploadOptions configures restoreStuckUploadBlobs.
-type stuckUploadOptions struct {
+// Options configures Restore.
+type Options struct {
 	// MetadataRoot is the root of the metadata decomposedfs, for example
 	// /var/lib/ocis/storage/metadata. It must be the root of Backend.
 	MetadataRoot string
@@ -86,16 +102,16 @@ type stuckUploadOptions struct {
 	Backend metadata.Backend
 }
 
-// stuckUploadResult is the result for one node with a missing blob, or with
+// Result is the result for one node with a missing blob, or with
 // a stale processing marker.
-type stuckUploadResult struct {
+type Result struct {
 	BlobID   string `json:"blobId"`
 	NodePath string `json:"nodePath"`
 	Outcome  string `json:"outcome"`
 	Detail   string `json:"detail,omitempty"`
 }
 
-// restoreStuckUploadBlobs finds the nodes in the share manager space whose blob
+// Restore finds the nodes in the share manager space whose blob
 // is missing. For each node, it moves the upload file uploads/<blob id> to the
 // blob path and removes the processing marker of the node.
 //
@@ -105,11 +121,11 @@ type stuckUploadResult struct {
 // It also finds the nodes whose blob exists, but that still have the marker
 // processing:<blob id>. An earlier run gives this state when it moved the
 // blob, but could not remove the marker. For each node, it removes the marker.
-func restoreStuckUploadBlobs(ctx context.Context, o stuckUploadOptions) ([]stuckUploadResult, error) {
-	spaceRoot := filepath.Join(o.MetadataRoot, "spaces", lookup.Pathify(jsoncs3MetadataSpace, 1, 2))
+func Restore(ctx context.Context, o Options) ([]Result, error) {
+	spaceRoot := SpacePath(o.MetadataRoot)
 	uploadsRoot := filepath.Join(o.MetadataRoot, "uploads")
 
-	results := []stuckUploadResult{}
+	results := []Result{}
 	err := filepath.WalkDir(filepath.Join(spaceRoot, "nodes"), func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -120,7 +136,7 @@ func restoreStuckUploadBlobs(ctx context.Context, o stuckUploadOptions) ([]stuck
 		nodePath := strings.TrimSuffix(p, mpkExtension)
 		attrs, err := readNodeAttributes(nodePath)
 		if err != nil {
-			results = append(results, stuckUploadResult{NodePath: nodePath, Outcome: outcomeError, Detail: err.Error()})
+			results = append(results, Result{NodePath: nodePath, Outcome: outcomeError, Detail: err.Error()})
 			return nil
 		}
 		if string(attrs[prefixes.NameAttr]) != o.Filename {
@@ -137,22 +153,22 @@ func restoreStuckUploadBlobs(ctx context.Context, o stuckUploadOptions) ([]stuck
 			}
 			return nil
 		}
-		results = append(results, restoreStuckUploadBlob(ctx, o, nodePath, blobPath, filepath.Join(uploadsRoot, blobID), blobID))
+		results = append(results, restoreBlob(ctx, o, nodePath, blobPath, filepath.Join(uploadsRoot, blobID), blobID))
 		return nil
 	})
 	return results, err
 }
 
-func restoreStuckUploadBlob(ctx context.Context, o stuckUploadOptions, nodePath, blobPath, binPath, blobID string) stuckUploadResult {
-	result := func(outcome, detail string) stuckUploadResult {
-		return stuckUploadResult{BlobID: blobID, NodePath: nodePath, Outcome: outcome, Detail: detail}
+func restoreBlob(ctx context.Context, o Options, nodePath, blobPath, binPath, blobID string) Result {
+	result := func(outcome, detail string) Result {
+		return Result{BlobID: blobID, NodePath: nodePath, Outcome: outcome, Detail: detail}
 	}
 
 	attrs, err := readNodeAttributes(nodePath)
 	if err != nil {
 		return result(outcomeError, err.Error())
 	}
-	if outcome, detail := checkStuckUpload(ctx, o, attrs, blobID, binPath); outcome != "" {
+	if outcome, detail := checkContent(ctx, o, attrs, blobID, binPath); outcome != "" {
 		return result(outcome, detail)
 	}
 	if o.DryRun {
@@ -177,7 +193,7 @@ func restoreStuckUploadBlob(ctx context.Context, o stuckUploadOptions, nodePath,
 	if _, err := os.Stat(blobPath); err == nil {
 		return result(outcomeOtherUpload, "the blob exists now")
 	}
-	if outcome, detail := checkStuckUpload(ctx, o, attrs, blobID, binPath); outcome != "" {
+	if outcome, detail := checkContent(ctx, o, attrs, blobID, binPath); outcome != "" {
 		return result(outcome, detail)
 	}
 
@@ -205,9 +221,9 @@ func restoreStuckUploadBlob(ctx context.Context, o stuckUploadOptions, nodePath,
 // The marker must be processing:<blob id>, the node must be older than
 // MinAge, and the blob must match the size and the checksums of the node.
 // The function does not change the blob and the upload file.
-func clearStaleMarker(ctx context.Context, o stuckUploadOptions, nodePath, blobPath, binPath, blobID string) stuckUploadResult {
-	result := func(outcome, detail string) stuckUploadResult {
-		return stuckUploadResult{BlobID: blobID, NodePath: nodePath, Outcome: outcome, Detail: detail}
+func clearStaleMarker(ctx context.Context, o Options, nodePath, blobPath, binPath, blobID string) Result {
+	result := func(outcome, detail string) Result {
+		return Result{BlobID: blobID, NodePath: nodePath, Outcome: outcome, Detail: detail}
 	}
 	check := func(attrs map[string][]byte) (string, string) {
 		if string(attrs[prefixes.BlobIDAttr]) != blobID {
@@ -219,7 +235,7 @@ func clearStaleMarker(ctx context.Context, o stuckUploadOptions, nodePath, blobP
 		if _, err := os.Stat(blobPath); err != nil {
 			return outcomeOtherUpload, "the blob does not exist now"
 		}
-		return checkStuckUpload(ctx, o, attrs, blobID, blobPath)
+		return checkContent(ctx, o, attrs, blobID, blobPath)
 	}
 
 	attrs, err := readNodeAttributes(nodePath)
@@ -264,10 +280,10 @@ func clearStaleMarker(ctx context.Context, o stuckUploadOptions, nodePath, blobP
 	return result(outcomeMarkerCleared, "")
 }
 
-// checkStuckUpload returns an outcome when the file at contentPath does not
+// checkContent returns an outcome when the file at contentPath does not
 // match the node. contentPath is the upload file, or the blob for a stale
 // marker.
-func checkStuckUpload(ctx context.Context, o stuckUploadOptions, attrs map[string][]byte, blobID, contentPath string) (string, string) {
+func checkContent(ctx context.Context, o Options, attrs map[string][]byte, blobID, contentPath string) (string, string) {
 	if status := string(attrs[prefixes.StatusPrefix]); status != "" && status != node.ProcessingStatus+blobID {
 		return outcomeOtherUpload, "node status is " + status
 	}
@@ -321,41 +337,4 @@ func readNodeAttributes(nodePath string) (map[string][]byte, error) {
 		return nil, fmt.Errorf("decode %s: %w", nodePath+mpkExtension, err)
 	}
 	return attrs, nil
-}
-
-// checkStorageSystemConfig checks that metadataRoot is the root of the
-// storage-system service. The cache key of a node is its path relative to the
-// root, so a backend with another root writes cache entries that the service
-// never reads. The warning is not empty when the service cache is local to
-// each pod. A dry run and a real run do the same check.
-func checkStorageSystemConfig(cfg *ssconfig.Config, metadataRoot string) (string, error) {
-	root := filepath.Clean(metadataRoot)
-	if serviceRoot := filepath.Clean(cfg.Drivers.OCIS.Root); serviceRoot != root {
-		return "", fmt.Errorf("the metadata root %s is not the storage-system root %s (STORAGE_SYSTEM_OCIS_ROOT)", root, serviceRoot)
-	}
-	if c := cfg.FileMetadataCache; c.Store == "memory" {
-		return fmt.Sprintf("the storage-system cache store is 'memory'. Each storagesystem pod keeps its own cache. "+
-			"The pods can serve the old node metadata for up to %s. Restart the storagesystem pods to apply the change at once.", c.TTL), nil
-	}
-	return "", nil
-}
-
-// storageSystemBackend returns a metadata backend with the root and the cache
-// settings of the storage-system service. Call checkStorageSystemConfig first.
-func storageSystemBackend(cfg *ssconfig.Config, metadataRoot string) metadata.Backend {
-	c := cfg.FileMetadataCache
-	return metadata.NewMessagePackBackend(filepath.Clean(metadataRoot), cache.Config{
-		Store:              c.Store,
-		Nodes:              c.Nodes,
-		Database:           c.Database,
-		TTL:                c.TTL,
-		DisablePersistence: c.DisablePersistence,
-		AuthUsername:       c.AuthUsername,
-		AuthPassword:       c.AuthPassword,
-		CredsFile:          c.CredsFile,
-		Creds:              c.Creds,
-		EnableTLS:          c.EnableTLS,
-		TLSInsecure:        c.TLSInsecure,
-		TLSRootCACert:      c.TLSRootCACertificate,
-	})
 }
