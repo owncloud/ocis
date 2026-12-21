@@ -10,7 +10,6 @@ import (
 
 	userpb "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
-	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/metadata"
 	"github.com/owncloud/reva/v2/pkg/utils"
@@ -137,12 +136,12 @@ func rebuildReceived(c *cli.Context, cfg *config.Config) error {
 		Verbose:           c.Bool("verbose"),
 	}
 
-	deps, err := rebuildReceivedDeps(c.Context, cfg, c.String(serviceAccountIDFlag), c.String(serviceAccountSecretFlag))
+	deps, serviceCtx, err := rebuildReceivedDeps(c.Context, cfg, c.String(serviceAccountIDFlag), c.String(serviceAccountSecretFlag))
 	if err != nil {
 		return cli.Exit(err.Error(), rebuild.ExitPlan)
 	}
 
-	res, err := rebuild.Run(deps.ctx, rcfg, deps.Deps)
+	res, err := rebuild.Run(serviceCtx, rcfg, deps)
 	if line, jerr := json.Marshal(res); jerr == nil {
 		fmt.Println(string(line))
 	}
@@ -156,29 +155,18 @@ func rebuildReceived(c *cli.Context, cfg *config.Config) error {
 	return nil
 }
 
-type rebuildDeps struct {
-	rebuild.Deps
-	ctx context.Context
-}
-
 // rebuildReceivedDeps connects to the metadata storage of the share manager,
-// the gateway and the settings service.
-func rebuildReceivedDeps(ctx context.Context, cfg *config.Config, serviceAccountID, serviceAccountSecret string) (*rebuildDeps, error) {
+// the gateway and the settings service. It also returns a context with the
+// service account.
+func rebuildReceivedDeps(ctx context.Context, cfg *config.Config, serviceAccountID, serviceAccountSecret string) (rebuild.Deps, context.Context, error) {
 	// Initialize the registry to make the service lookup work.
 	_ = mregistry.GetRegistry()
 
-	conf := struct {
-		ProviderAddr      string `mapstructure:"provider_addr"`
-		ServiceUserID     string `mapstructure:"service_user_id"`
-		ServiceUserIdp    string `mapstructure:"service_user_idp"`
-		MachineAuthAPIKey string `mapstructure:"machine_auth_apikey"`
-	}{}
-	if err := mapstructure.Decode(revaShareConfig(cfg.Sharing)[jsoncs3Driver], &conf); err != nil {
-		return nil, fmt.Errorf("decode the jsoncs3 configuration: %w", err)
-	}
-	storage, err := metadata.NewCS3Storage(conf.ProviderAddr, conf.ProviderAddr, conf.ServiceUserID, conf.ServiceUserIdp, conf.MachineAuthAPIKey)
+	// The jsoncs3 share manager always keeps its files in the CS3 metadata storage.
+	conf := cfg.Sharing.UserSharingDrivers.JSONCS3
+	storage, err := metadata.NewCS3Storage(conf.ProviderAddr, conf.ProviderAddr, conf.SystemUserID, conf.SystemUserIDP, conf.SystemUserAPIKey)
 	if err != nil {
-		return nil, fmt.Errorf("create the metadata storage: %w", err)
+		return rebuild.Deps{}, nil, fmt.Errorf("create the metadata storage: %w", err)
 	}
 	// Do not call storage.Init. Init creates the space when the provider
 	// does not have it, also in a dry run. A wrong provider address then
@@ -186,25 +174,25 @@ func rebuildReceivedDeps(ctx context.Context, cfg *config.Config, serviceAccount
 	// space has the space ID as space ID and as opaque ID.
 	cs3, ok := storage.(*metadata.CS3)
 	if !ok {
-		return nil, fmt.Errorf("the metadata storage is %T, not *metadata.CS3", storage)
+		return rebuild.Deps{}, nil, fmt.Errorf("the metadata storage is %T, not *metadata.CS3", storage)
 	}
 	cs3.SpaceRoot = &provider.ResourceId{SpaceId: jsoncs3MetadataSpace, OpaqueId: jsoncs3MetadataSpace}
 	if _, err := storage.Stat(ctx, "/"); err != nil {
-		return nil, fmt.Errorf("open the metadata space %s at %s: %w. Check SHARING_USER_JSONCS3_PROVIDER_ADDR", jsoncs3MetadataSpace, conf.ProviderAddr, err)
+		return rebuild.Deps{}, nil, fmt.Errorf("open the metadata space %s at %s: %w. Check SHARING_USER_JSONCS3_PROVIDER_ADDR", jsoncs3MetadataSpace, conf.ProviderAddr, err)
 	}
 
 	revaOpts := append(cfg.Sharing.Reva.GetRevaOptions(), pool.WithRegistry(mregistry.GetRegistry()))
 	gatewaySelector, err := pool.GatewaySelector(cfg.Sharing.Reva.Address, revaOpts...)
 	if err != nil {
-		return nil, fmt.Errorf("create the gateway selector: %w", err)
+		return rebuild.Deps{}, nil, fmt.Errorf("create the gateway selector: %w", err)
 	}
 	gwc, err := gatewaySelector.Next()
 	if err != nil {
-		return nil, fmt.Errorf("get a gateway client: %w", err)
+		return rebuild.Deps{}, nil, fmt.Errorf("get a gateway client: %w", err)
 	}
 	serviceCtx, err := utils.GetServiceUserContextWithContext(ctx, gwc, serviceAccountID, serviceAccountSecret)
 	if err != nil {
-		return nil, fmt.Errorf("authenticate the service account: %w", err)
+		return rebuild.Deps{}, nil, fmt.Errorf("authenticate the service account: %w", err)
 	}
 
 	tlsCfg := cfg.Commons.GRPCClientTLS
@@ -213,20 +201,17 @@ func rebuildReceivedDeps(ctx context.Context, cfg *config.Config, serviceAccount
 	}
 	grpcClient, err := grpc.NewClient(grpc.GetClientOptions(tlsCfg)...)
 	if err != nil {
-		return nil, fmt.Errorf("create the grpc client: %w", err)
+		return rebuild.Deps{}, nil, fmt.Errorf("create the grpc client: %w", err)
 	}
 	valueService := settingssvc.NewValueService("com.owncloud.api.settings", grpcClient)
 
-	return &rebuildDeps{
-		ctx: serviceCtx,
-		Deps: rebuild.Deps{
-			Storage: storage,
-			Gateway: gwc,
-			UserSetting: func(ctx context.Context, uid *userpb.UserId) (bool, bool, error) {
-				return autoaccept.UserSetting(ctx, valueService, uid)
-			},
-			Out: os.Stderr,
-			Now: time.Now,
+	return rebuild.Deps{
+		Storage: storage,
+		Gateway: gwc,
+		UserSetting: func(ctx context.Context, uid *userpb.UserId) (bool, bool, error) {
+			return autoaccept.UserSetting(ctx, valueService, uid)
 		},
-	}, nil
+		Out: os.Stderr,
+		Now: time.Now,
+	}, serviceCtx, nil
 }

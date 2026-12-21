@@ -103,7 +103,6 @@ func (f *stuckFixture) run(t *testing.T, dryRun bool) []stuckUploadResult {
 		MinAge:       time.Hour,
 		DryRun:       dryRun,
 		Backend:      f.backend,
-		Now:          time.Now,
 	})
 	require.NoError(t, err)
 	return res
@@ -266,33 +265,33 @@ func TestRestoreStuckUploadBlobsIgnoresHealthyNode(t *testing.T) {
 	require.Empty(t, res)
 }
 
-func TestStorageSystemBackendRejectsOtherRoot(t *testing.T) {
+func TestCheckStorageSystemConfigRejectsOtherRoot(t *testing.T) {
 	cfg := ssdefaults.DefaultConfig()
 	cfg.Drivers.OCIS.Root = "/var/lib/ocis/storage/metadata"
 
-	_, _, err := storageSystemBackend(cfg, "/tmp/other/storage/metadata")
+	_, err := checkStorageSystemConfig(cfg, "/tmp/other/storage/metadata")
 
 	require.Error(t, err)
 }
 
-func TestStorageSystemBackendWarnsForMemoryStore(t *testing.T) {
+func TestCheckStorageSystemConfigWarnsForMemoryStore(t *testing.T) {
 	cfg := ssdefaults.DefaultConfig()
 	cfg.Drivers.OCIS.Root = "/var/lib/ocis/storage/metadata/"
 	cfg.FileMetadataCache.Store = "memory"
 
-	backend, warning, err := storageSystemBackend(cfg, "/var/lib/ocis/storage/metadata")
+	warning, err := checkStorageSystemConfig(cfg, "/var/lib/ocis/storage/metadata")
 
 	require.NoError(t, err)
-	require.NotNil(t, backend)
 	require.NotEmpty(t, warning)
+	require.NotNil(t, storageSystemBackend(cfg, "/var/lib/ocis/storage/metadata"))
 }
 
-func TestStorageSystemBackendSharedStoreHasNoWarning(t *testing.T) {
+func TestCheckStorageSystemConfigSharedStoreHasNoWarning(t *testing.T) {
 	cfg := ssdefaults.DefaultConfig()
 	cfg.Drivers.OCIS.Root = "/var/lib/ocis/storage/metadata"
 	cfg.FileMetadataCache.Store = "noop"
 
-	_, warning, err := storageSystemBackend(cfg, "/var/lib/ocis/storage/metadata")
+	warning, err := checkStorageSystemConfig(cfg, "/var/lib/ocis/storage/metadata")
 
 	require.NoError(t, err)
 	require.Empty(t, warning)
@@ -316,7 +315,6 @@ func (f *stuckFixture) runWith(t *testing.T, backend metadata.Backend, dryRun bo
 		MinAge:       time.Hour,
 		DryRun:       dryRun,
 		Backend:      backend,
-		Now:          time.Now,
 	})
 	require.NoError(t, err)
 	return res
@@ -444,7 +442,8 @@ func TestStuckUploadExit(t *testing.T) {
 		{"no upload file", map[string]int{outcomeRestored: 1, outcomeUploadNotFound: 2}, exitStillStuck, "use ocis shares rebuild-received"},
 		{"size mismatch", map[string]int{outcomeSizeMismatch: 1}, exitStillStuck, "does not match"},
 		{"checksum mismatch", map[string]int{outcomeChecksumMismatch: 1}, exitStillStuck, "does not match"},
-		{"too young", map[string]int{outcomeTooYoung: 1}, exitStillStuck, "run the command again later"},
+		{"too young", map[string]int{outcomeTooYoung: 1}, exitStillStuck, "Run the command again later"},
+		{"one line for each cause", map[string]int{outcomeUploadNotFound: 1, outcomeTooYoung: 1}, exitStillStuck, "2 nodes are still stuck:\n  - 1 nodes have no upload file. For received.json, use ocis shares rebuild-received.\n  - 1 nodes are younger than --min-age. Run the command again later."},
 		{"error wins", map[string]int{outcomeError: 1, outcomeUploadNotFound: 1}, 1, "1 nodes failed, 1 nodes are still stuck"},
 	}
 	for _, c := range cases {

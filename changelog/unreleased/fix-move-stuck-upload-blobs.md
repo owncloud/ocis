@@ -20,6 +20,7 @@ behavior.
 The command now exits with the code 2 when at least one node is still stuck
 after the run, for example when the upload file does not exist. Before, it
 exited with the code 0, so a script could not detect a node that it did not
-repair.
+repair. A dry run now also checks the configuration of the storage-system
+service. A wrong root then stops the dry run, as it stops the real run.
 
 https://github.com/owncloud/ocis/pull/13745

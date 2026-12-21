@@ -1503,7 +1503,8 @@ Run the command in a storagesystem pod. Without --dry-run=false, the command cha
 
 Exit codes: 0 no node is still stuck, 1 the command failed for a node, 2 at least one node
 is still stuck (upload-not-found, size-mismatch, checksum-mismatch or too-young). A dry run
-uses the same codes, so exit code 2 in a dry run tells that the real run cannot repair all nodes.`,
+uses the same codes, so exit code 2 in a dry run tells that the real run cannot repair all nodes.
+A dry run also checks the configuration of the storage-system service, as the real run does.`,
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
 				Name:  "dry-run",
@@ -1537,10 +1538,8 @@ uses the same codes, so exit code 2 in a dry run tells that the real run cannot 
 			if err := parser.ParseConfig(cfg, true); err != nil {
 				return configlog.ReturnError(err)
 			}
-			if c.Bool("dry-run") {
-				return nil
-			}
-			// A write needs the root and the cache settings of the storage-system service.
+			// A write needs the root and the cache settings of the storage-system
+			// service. A dry run reads them too, so that it fails when the real run fails.
 			cfg.StorageSystem.Commons = cfg.Commons
 			return configlog.ReturnError(storagesystemparser.ParseConfig(cfg.StorageSystem))
 		},
@@ -1551,22 +1550,21 @@ uses the same codes, so exit code 2 in a dry run tells that the real run cannot 
 			}
 
 			rootMetadata := filepath.Join(c.String("basepath"), "storage", "metadata")
+			warning, err := checkStorageSystemConfig(cfg.StorageSystem, rootMetadata)
+			if err != nil {
+				return configlog.ReturnError(err)
+			}
+			if warning != "" {
+				fmt.Printf("Warning: %s\n\n", warning)
+			}
 			opts := stuckUploadOptions{
 				MetadataRoot: rootMetadata,
 				Filename:     c.String("filename"),
 				MinAge:       c.Duration("min-age"),
 				DryRun:       dryRun,
-				Now:          time.Now,
 			}
 			if !dryRun {
-				backend, warning, err := storageSystemBackend(cfg.StorageSystem, rootMetadata)
-				if err != nil {
-					return configlog.ReturnError(err)
-				}
-				if warning != "" {
-					fmt.Printf("Warning: %s\n\n", warning)
-				}
-				opts.Backend = backend
+				opts.Backend = storageSystemBackend(cfg.StorageSystem, rootMetadata)
 			}
 
 			fmt.Printf("Scanning for missing blobs in: %s\n\n", filepath.Join(rootMetadata, "spaces", lookup.Pathify(jsoncs3MetadataSpace, 1, 2)))

@@ -57,17 +57,17 @@ func stuckUploadExit(counts map[string]int) error {
 	if stuck == 0 {
 		return nil
 	}
-	msg := fmt.Sprintf("%d nodes are still stuck", stuck)
+	lines := []string{fmt.Sprintf("%d nodes are still stuck:", stuck)}
 	if n := counts[outcomeUploadNotFound]; n > 0 {
-		msg += fmt.Sprintf(". %d nodes have no upload file: for received.json, use ocis shares rebuild-received", n)
+		lines = append(lines, fmt.Sprintf("  - %d nodes have no upload file. For received.json, use ocis shares rebuild-received.", n))
 	}
 	if n := counts[outcomeSizeMismatch] + counts[outcomeChecksumMismatch]; n > 0 {
-		msg += fmt.Sprintf(". %d nodes have an upload file that does not match the node", n)
+		lines = append(lines, fmt.Sprintf("  - %d nodes have an upload file that does not match the node.", n))
 	}
 	if n := counts[outcomeTooYoung]; n > 0 {
-		msg += fmt.Sprintf(". %d nodes are younger than --min-age: run the command again later", n)
+		lines = append(lines, fmt.Sprintf("  - %d nodes are younger than --min-age. Run the command again later.", n))
 	}
-	return cli.Exit(msg, exitStillStuck)
+	return cli.Exit(strings.Join(lines, "\n"), exitStillStuck)
 }
 
 // stuckUploadOptions configures restoreStuckUploadBlobs.
@@ -84,8 +84,6 @@ type stuckUploadOptions struct {
 	// Backend writes the node metadata. It must use the cache settings of
 	// the storage-system service, so that the service sees the change.
 	Backend metadata.Backend
-	// Now returns the current time.
-	Now func() time.Time
 }
 
 // stuckUploadResult is the result for one node with a missing blob, or with
@@ -278,7 +276,7 @@ func checkStuckUpload(ctx context.Context, o stuckUploadOptions, attrs map[strin
 	if err != nil {
 		return outcomeError, "parse the node mtime: " + err.Error()
 	}
-	if age := o.Now().Sub(mtime); age < o.MinAge {
+	if age := time.Since(mtime); age < o.MinAge {
 		return outcomeTooYoung, fmt.Sprintf("the node changed %s ago", age.Round(time.Second))
 	}
 
@@ -325,18 +323,28 @@ func readNodeAttributes(nodePath string) (map[string][]byte, error) {
 	return attrs, nil
 }
 
-// storageSystemBackend returns a metadata backend with the root and the cache
-// settings of the storage-system service. The cache key of a node is its path
-// relative to the root, so the root must be the root of the service.
-// The warning is not empty when the service cache is local to each pod.
-func storageSystemBackend(cfg *ssconfig.Config, metadataRoot string) (metadata.Backend, string, error) {
+// checkStorageSystemConfig checks that metadataRoot is the root of the
+// storage-system service. The cache key of a node is its path relative to the
+// root, so a backend with another root writes cache entries that the service
+// never reads. The warning is not empty when the service cache is local to
+// each pod. A dry run and a real run do the same check.
+func checkStorageSystemConfig(cfg *ssconfig.Config, metadataRoot string) (string, error) {
 	root := filepath.Clean(metadataRoot)
 	if serviceRoot := filepath.Clean(cfg.Drivers.OCIS.Root); serviceRoot != root {
-		return nil, "", fmt.Errorf("the metadata root %s is not the storage-system root %s (STORAGE_SYSTEM_OCIS_ROOT)", root, serviceRoot)
+		return "", fmt.Errorf("the metadata root %s is not the storage-system root %s (STORAGE_SYSTEM_OCIS_ROOT)", root, serviceRoot)
 	}
+	if c := cfg.FileMetadataCache; c.Store == "memory" {
+		return fmt.Sprintf("the storage-system cache store is 'memory'. Each storagesystem pod keeps its own cache. "+
+			"The pods can serve the old node metadata for up to %s. Restart the storagesystem pods to apply the change at once.", c.TTL), nil
+	}
+	return "", nil
+}
 
+// storageSystemBackend returns a metadata backend with the root and the cache
+// settings of the storage-system service. Call checkStorageSystemConfig first.
+func storageSystemBackend(cfg *ssconfig.Config, metadataRoot string) metadata.Backend {
 	c := cfg.FileMetadataCache
-	backend := metadata.NewMessagePackBackend(root, cache.Config{
+	return metadata.NewMessagePackBackend(filepath.Clean(metadataRoot), cache.Config{
 		Store:              c.Store,
 		Nodes:              c.Nodes,
 		Database:           c.Database,
@@ -350,11 +358,4 @@ func storageSystemBackend(cfg *ssconfig.Config, metadataRoot string) (metadata.B
 		TLSInsecure:        c.TLSInsecure,
 		TLSRootCACert:      c.TLSRootCACertificate,
 	})
-
-	warning := ""
-	if c.Store == "memory" {
-		warning = fmt.Sprintf("the storage-system cache store is 'memory'. Each storagesystem pod keeps its own cache. "+
-			"The pods can serve the old node metadata for up to %s. Restart the storagesystem pods to apply the change at once.", c.TTL)
-	}
-	return backend, warning, nil
 }
