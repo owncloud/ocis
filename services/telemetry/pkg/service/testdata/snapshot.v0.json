@@ -1,0 +1,8 @@
+{
+  "schema_version": 0,
+  "instance_id": "abcdef12",
+  "ts": "2026-12-15T10:00:00Z",
+  "ocis_version": "9.0.0+abc1234",
+  "edition": "Community",
+  "events": {"events.FileUploaded": 2, "events.SpaceCreated": 1}
+}
