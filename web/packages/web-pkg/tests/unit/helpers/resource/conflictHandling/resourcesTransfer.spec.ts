@@ -1,5 +1,6 @@
 import {
   ResolveConflict,
+  ResolveStrategy,
   ResourceTransfer,
   TransferType,
   resolveFileNameDuplicate,
@@ -674,6 +675,52 @@ describe('resourcesTransfer', () => {
 
     expect(namingClash).toBeTruthy()
     expect(noNamingClash).toBeFalsy()
+  })
+  describe('replacing a folder with the same name in another space', () => {
+    const getReplaceTransferData = (draggedId: string) => {
+      const dragged = mock<Resource>({
+        id: draggedId,
+        name: 'Foo',
+        path: '/Sub/Foo',
+        type: 'folder',
+        isFolder: true
+      })
+      const existing = mock<Resource>({
+        id: 'storage$project!foo',
+        name: 'Foo',
+        path: '/Foo',
+        type: 'folder',
+        isFolder: true
+      })
+      const targetRoot = mock<Resource>({ id: 'storage$project!project', path: '/' })
+      clientServiceMock.webdav.listFiles.mockResolvedValue({
+        resource: targetRoot,
+        children: [existing]
+      })
+      const resourcesTransfer = new ResourceTransfer(
+        buildSpace({ id: 'storage$share' } as Drive, {}),
+        [dragged],
+        buildSpace({ id: 'storage$project' } as Drive, {}),
+        targetRoot,
+        computed(() => mock<Resource>({ id: 'storage$project!sub', path: '/Sub' })),
+        clientServiceMock,
+        vi.fn(),
+        vi.fn()
+      )
+      vi.spyOn(resourcesTransfer, 'resolveAllConflicts').mockResolvedValue([
+        { resource: dragged, strategy: ResolveStrategy.REPLACE }
+      ])
+      vi.spyOn(resourcesTransfer, 'showResultMessage').mockImplementation(() => undefined)
+      return resourcesTransfer.getTransferData(TransferType.COPY)
+    }
+
+    it('blocks it when the source is stored in the target space, e.g. in a share of it', async () => {
+      expect(await getReplaceTransferData('storage$project!foo2')).toEqual([])
+    })
+    it('allows it when the source is stored elsewhere', async () => {
+      const transferData = await getReplaceTransferData('storage$other!foo2')
+      expect(transferData.map(({ overwrite }) => overwrite)).toEqual([true])
+    })
   })
 })
 
