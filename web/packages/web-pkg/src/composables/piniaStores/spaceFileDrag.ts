@@ -10,6 +10,8 @@ export type SpaceFileDrag = {
   sourceSpace: SpaceResource
   sourceFolder: Resource
   files: Resource[]
+  /** false when the files can only be copied, e.g. into another space */
+  canMove: boolean
 }
 
 export const useSpaceFileDragStore = defineStore('spaceFileDrag', () => {
@@ -32,19 +34,22 @@ export const useSpaceFileDragStore = defineStore('spaceFileDrag', () => {
       !sourceFolder ||
       !event.dataTransfer ||
       files.some(
-        (file) =>
-          (file.type !== 'file' && file.type !== 'folder') ||
-          file.locked ||
-          !file.canDownload?.() ||
-          !canBeMoved(file, sourceFolder.path)
+        (file) => (file.type !== 'file' && file.type !== 'folder') || !file.canDownload?.()
       )
     ) {
       return
     }
 
+    // a drop on another space is always a copy, which only needs read access
+    const canMove = files.every((file) => !file.locked && canBeMoved(file, sourceFolder.path))
     event.dataTransfer.setData(fileDragType, '')
     event.dataTransfer.effectAllowed = 'copyMove'
-    active.value = { sourceSpace, sourceFolder, files: files.map((file) => ({ ...file })) }
+    active.value = {
+      sourceSpace,
+      sourceFolder,
+      files: files.map((file) => ({ ...file })),
+      canMove
+    }
   }
 
   const accepts = (event: DragEvent) =>

@@ -37,7 +37,13 @@
           />
           <small
             v-if="!canDrop(space)"
-            v-text="isCurrentRoot(space) ? $gettext('Current location') : $gettext('Read only')"
+            v-text="
+              isCurrentRoot(space)
+                ? $gettext('Current location')
+                : isMoveBlocked(space)
+                  ? $gettext('Cannot be moved')
+                  : $gettext('Read only')
+            "
           />
           <oc-icon v-else-if="hoveredId === space.id" name="arrow-right" variation="inherit" />
         </li>
@@ -136,8 +142,12 @@ const isCurrentRoot = (space: SpaceResource) =>
   space.id === fileDrag.active?.sourceSpace.id &&
   ['', '/'].includes(fileDrag.active.sourceFolder.path)
 
+// a drop on the source space is a move, other spaces get a copy
+const isMoveBlocked = (space: SpaceResource) =>
+  space.id === fileDrag.active?.sourceSpace.id && !fileDrag.active.canMove
+
 const canDrop = (space: SpaceResource) =>
-  !isCurrentRoot(space) && space.canUpload({ user: userStore.user })
+  !isCurrentRoot(space) && !isMoveBlocked(space) && space.canUpload({ user: userStore.user })
 
 const hover = (space: SpaceResource, event: DragEvent) => {
   const allowed = fileDrag.accepts(event) && canDrop(space)

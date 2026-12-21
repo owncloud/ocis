@@ -37,8 +37,36 @@ describe('space file drag', () => {
     expect(drag.active).toBeUndefined()
   })
 
-  it('rejects the whole drag when a selected file is locked', () => {
-    useResourcesStore().resources[0].locked = true
+  it('allows moving when every file can be moved', () => {
+    const drag = useSpaceFileDragStore()
+    drag.start(
+      mock<SpaceResource>(),
+      file('c'),
+      mock<DragEvent>({ dataTransfer: mock<DataTransfer>() })
+    )
+    expect(drag.active.canMove).toBe(true)
+  })
+
+  it.each([
+    { reason: 'is locked', change: (resource: Resource) => (resource.locked = true) },
+    {
+      reason: 'cannot be deleted',
+      change: (resource: Resource) => (resource.canBeDeleted = () => false)
+    }
+  ])('only allows copying when a selected file $reason', ({ change }) => {
+    change(useResourcesStore().resources[0])
+    const drag = useSpaceFileDragStore()
+    drag.start(
+      mock<SpaceResource>(),
+      file('c'),
+      mock<DragEvent>({ dataTransfer: mock<DataTransfer>() })
+    )
+    expect(drag.active.files.map(({ id }) => id)).toEqual(['a', 'b', 'c'])
+    expect(drag.active.canMove).toBe(false)
+  })
+
+  it('rejects the whole drag when a selected file cannot be downloaded', () => {
+    useResourcesStore().resources[0].canDownload = () => false
     const drag = useSpaceFileDragStore()
     const event = mock<DragEvent>({ dataTransfer: mock<DataTransfer>() })
     drag.start(mock<SpaceResource>(), file('c'), event)

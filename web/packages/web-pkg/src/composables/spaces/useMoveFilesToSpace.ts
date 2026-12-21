@@ -22,7 +22,7 @@ export const useMoveFilesToSpace = () => {
   const moving = ref(false)
 
   const move = async (
-    { sourceSpace, sourceFolder, files }: SpaceFileDrag,
+    { sourceSpace, sourceFolder, files, canMove }: SpaceFileDrag,
     target: SpaceResource
   ) => {
     if (moving.value) {
@@ -38,7 +38,7 @@ export const useMoveFilesToSpace = () => {
       }
 
       const sameSpace = sourceSpace.id === target.id
-      if (sameSpace && sourceFolder.id === root.id) {
+      if (sameSpace && (!canMove || sourceFolder.id === root.id)) {
         return
       }
 
