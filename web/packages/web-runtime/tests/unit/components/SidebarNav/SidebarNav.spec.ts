@@ -46,14 +46,20 @@ describe('OcSidebarNav', () => {
       const drag = useResourceDragStore()
       const [personal, , trash] = wrapper.findAll('sidebar-nav-item-stub')
       const types: string[] = []
+      const data: Record<string, string> = {}
       const dataTransfer = {
         types,
-        setData: (type: string) => types.push(type),
+        setData: (type: string, value: string) => {
+          types.push(type)
+          data[type] = value
+        },
+        getData: (type: string) => data[type] ?? '',
         dropEffect: 'none'
       }
       const resources: Resource[] = ['file', 'folder'].map((type) =>
         mock<Resource>({ id: type, type, locked: false, canBeDeleted: () => true })
       )
+      useResourcesStore().resources = [...resources]
       drag.start(
         { dataTransfer } as unknown as DragEvent,
         mock<SpaceResource>({ driveType: 'personal' }),
@@ -140,6 +146,45 @@ describe('OcSidebarNav', () => {
       drag.clear()
       await trash.trigger('drop', { dataTransfer })
       expect(deleteFiles).not.toHaveBeenCalled()
+    })
+
+    it('ignores and clears a drag when the drop comes from another window', () => {
+      const { drag, trash, dataTransfer, resources } = setupDrag()
+      // Clearing must not depend on the stale selection still being deletable.
+      resources[0].locked = true
+      const drop = new Event('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(drop, 'dataTransfer', {
+        value: { ...dataTransfer, getData: () => 'other-window' }
+      })
+      trash.element.dispatchEvent(drop)
+      expect(drop.defaultPrevented).toBe(true)
+      expect(deleteFiles).not.toHaveBeenCalled()
+      expect(drag.active).toBeUndefined()
+    })
+
+    it('rejects a drag while its items are not in the current folder', async () => {
+      const { drag, trash, dataTransfer, status, resources } = setupDrag()
+      const store = useResourcesStore()
+      // The folder reloads and briefly lists nothing.
+      store.resources = []
+      await trash.trigger('dragover', { dataTransfer })
+      expect(dataTransfer.dropEffect).toBe('none')
+      expect(trash.classes()).not.toContain('trash-drag-active')
+      expect(status.text()).toBe('')
+      // The reload lists the same items as new objects with current data.
+      const reloaded = resources.map((r) =>
+        mock<Resource>({ id: r.id, type: r.type, locked: false, canBeDeleted: () => true })
+      )
+      reloaded[0].locked = true
+      store.resources = reloaded
+      await trash.trigger('dragover', { dataTransfer })
+      expect(dataTransfer.dropEffect).toBe('none')
+      reloaded[0].locked = false
+      await trash.trigger('dragover', { dataTransfer })
+      expect(dataTransfer.dropEffect).toBe('move')
+      await trash.trigger('drop', { dataTransfer })
+      expect(deleteFiles).toHaveBeenCalledExactlyOnceWith(reloaded)
+      expect(drag.active).toBeUndefined()
     })
   })
   it('expands the navbar in open state', () => {

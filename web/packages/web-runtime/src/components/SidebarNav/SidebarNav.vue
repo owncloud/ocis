@@ -111,13 +111,26 @@ export default defineComponent({
     const { actions } = useFileActionsDelete()
     const trashHovered = ref(false)
 
+    // Use the listed items, so a reload during the drag provides current data.
+    // Items that aren't listed, e.g. while the folder reloads, reject the drop.
+    const getDropSelection = () => {
+      const { space, resources } = resourceDrag.active
+      const loaded = new Map(resourcesStore.resources.map((r) => [r.id, r]))
+      const current = resources.map(({ id }) => loaded.get(id))
+      if (current.some((r) => !r)) {
+        return
+      }
+      return { space, resources: current }
+    }
+
     const getDeleteAction = (link: NavItem, event: DragEvent) => {
       if (!link.acceptsTrashDrops || !resourceDrag.accepts(event)) {
         return
       }
-      const { resources } = resourceDrag.active
+      const selection = getDropSelection()
       if (
-        resources.some(
+        !selection ||
+        selection.resources.some(
           (r) =>
             r.locked ||
             resourcesStore.deleteQueue.includes(r.id) ||
@@ -126,7 +139,8 @@ export default defineComponent({
       ) {
         return
       }
-      return actions.value.find((a) => a.name === 'delete' && a.isVisible(resourceDrag.active))
+      const action = actions.value.find((a) => a.name === 'delete' && a.isVisible(selection))
+      return action && { action, selection }
     }
 
     const onDragOver = (link: NavItem, event: DragEvent) => {
@@ -145,15 +159,23 @@ export default defineComponent({
 
     const onDrop = (link: NavItem, event: DragEvent) => {
       trashHovered.value = false
-      const action = getDeleteAction(link, event)
-      if (!action) {
+      if (!link.acceptsTrashDrops || !resourceDrag.accepts(event)) {
         return
       }
+      // Keep the browser from opening the dragged data.
       event.preventDefault()
+      if (!resourceDrag.owns(event)) {
+        // A drag from another window, so the stored one is stale.
+        resourceDrag.clear()
+        return
+      }
+      const drop = getDeleteAction(link, event)
+      if (!drop) {
+        return
+      }
       event.stopPropagation()
-      const selection = resourceDrag.active
       resourceDrag.clear()
-      void action.handler(selection)
+      void drop.action.handler(drop.selection)
     }
 
     watch(
