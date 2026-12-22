@@ -8,23 +8,8 @@
 
     <title><%= data.title %></title>
     <link rel="manifest" href="manifest.json" crossorigin="use-credentials" />
-    <% if (data.buildConfig.cdn) { %>
-    <script vite-ignore src="//cdnjs.cloudflare.com/ajax/libs/require.js/2.3.7/require.min.js"></script>
-    <script>
-      if (typeof requirejs === 'undefined') {
-        document.write('<script src="js/require.js?<%= data.distTimestamp %>">\x3C/script>')
-      }
-    </script>
-    <% } else { %>
     <script vite-ignore src="js/require.js?<%= data.distTimestamp %>"></script>
-    <% } %>
     <script type="module" src="./packages/web-runtime/src/index.ts"></script>
-    <script type="module">
-      // Fix Buffer usage in production (!)
-      // If single file downloads work in production after removing this, it can probably be removed permanently
-      import { Buffer } from "buffer";
-      window.Buffer = Buffer;
-    </script>
     <link rel="stylesheet" href="./packages/design-system/src/styles/stylesWrapper.scss" />
     <style>
       html,

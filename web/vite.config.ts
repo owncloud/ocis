@@ -31,7 +31,6 @@ const dist = process.env.DIST_DIR || 'dist'
 
 const buildConfig = {
   requirejs: {},
-  cdn: process.env.CDN === 'true',
   documentation_url: process.env.DOCUMENTATION_URL,
   ...(process.env.REQUIRE_TIMEOUT && {
     requirejs: { waitSeconds: parseInt(process.env.REQUIRE_TIMEOUT) }
