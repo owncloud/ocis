@@ -156,7 +156,6 @@ http:
         - 'blob:'
       scriptSrc:
         - "'self'"
-        - "'unsafe-inline'"
       styleSrc:
         - "'self'"
         - "'unsafe-inline'"
