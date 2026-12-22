@@ -393,6 +393,42 @@ describe('OcSidebarNav', () => {
       expect(moveToSpace).not.toHaveBeenCalled()
     })
 
+    it('keeps the space list open and rejects drops while the folder reloads', async () => {
+      const { wrapper, dataTransfer, resources, resourcesStore, openPanel, drag } = setupDrag()
+      expect(await openPanel()).toBe(true)
+      resourcesStore.clearResourceList()
+      await nextTick()
+      const target = wrapper.get('[data-space-id="target"]')
+      expect(target.text()).not.toContain('Read only')
+      const over = { dataTransfer: { ...dataTransfer, dropEffect: 'copy' } }
+      await target.trigger('dragover', over)
+      expect(over.dataTransfer.dropEffect).toBe('none')
+      resourcesStore.resources = [...resources]
+      await nextTick()
+      expect(wrapper.find('.oc-space-drop-targets').exists()).toBe(true)
+      await wrapper.get('[data-space-id="target"]').trigger('drop', { dataTransfer })
+      expect(moveToSpace).toHaveBeenCalledOnce()
+      expect(drag.active).toBeUndefined()
+    })
+
+    it('does not offer a copy that was not allowed when the drag started', async () => {
+      const { resources, resourcesStore, openPanel, drag, dataTransfer } = setupDrag()
+      const noDownload = mock<Resource>({
+        id: resources[0].id,
+        name: resources[0].name,
+        type: 'file',
+        locked: false,
+        canDownload: () => false
+      })
+      drag.start({ dataTransfer } as unknown as DragEvent, mock<SpaceResource>({ id: 'source' }), [
+        noDownload,
+        resources[1]
+      ])
+      // the listing now allows the download, the browser still only allows a move
+      resourcesStore.resources = [...resources]
+      expect(await openPanel()).toBe(false)
+    })
+
     it('keeps the browser from opening a drop on the Spaces link', () => {
       const { spaces, dataTransfer } = setupDrag()
       const drop = new Event('drop', { bubbles: true, cancelable: true })

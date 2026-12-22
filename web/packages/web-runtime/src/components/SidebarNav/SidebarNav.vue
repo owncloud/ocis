@@ -151,15 +151,22 @@ export default defineComponent({
         return undefined
       }
       const { resources } = selection
+      const current = getDragPermissions(resources, resourceDrag.active.folder)
+      // The browser keeps the drop effects allowed at the start, so permissions can only narrow.
       return {
         ...resourceDrag.active,
         resources,
-        ...getDragPermissions(resources, resourceDrag.active.folder)
+        canCopy: resourceDrag.active.canCopy && current.canCopy,
+        canMove: resourceDrag.active.canMove && current.canMove
       }
     })
 
-    watch(spaceDropSession, (session) => {
-      if (!session) {
+    // While the folder reloads the items are briefly missing, the list stays open and rejects drops.
+    const isDeletingDraggedItem = computed(() =>
+      resourceDrag.active?.resources.some(({ id }) => resourcesStore.deleteQueue.includes(id))
+    )
+    watch(isDeletingDraggedItem, (deleting) => {
+      if (deleting) {
         spaceTargetAnchor.value = null
       }
     })

@@ -30,13 +30,13 @@
           </div>
           <span v-text="space.name" />
           <oc-icon
-            v-if="!canDrop(space) && !isCurrentRoot(space)"
+            v-if="session && !canDrop(space) && !isCurrentRoot(space)"
             name="lock"
             size="small"
             variation="inherit"
           />
           <small
-            v-if="!canDrop(space)"
+            v-if="session && !canDrop(space)"
             v-text="
               isCurrentRoot(space)
                 ? $gettext('Current location')
@@ -65,8 +65,11 @@ import {
   useUserStore
 } from '@ownclouders/web-pkg'
 
-// the drag with its current items, see SidebarNav
-const { anchor, session } = defineProps<{ anchor: HTMLElement; session: ResourceDrag }>()
+// the drag with its current items, see SidebarNav, unset while they aren't listed
+const { anchor, session = undefined } = defineProps<{
+  anchor: HTMLElement
+  session?: ResourceDrag
+}>()
 const emit = defineEmits<{
   close: []
   move: [target: SpaceResource]
