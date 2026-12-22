@@ -7,7 +7,7 @@ import type { ClientService } from '../../../services'
 import { getXRequestIdsLog, useMessages } from '../../../composables'
 import { Ref, unref } from 'vue'
 import type { Language } from 'vue3-gettext'
-import { HttpError } from '@ownclouders/web-client'
+import { HttpError, extractStorageId } from '@ownclouders/web-client'
 
 /** At most this many lines of what wasn't copied are shown in the details, the rest is counted. */
 const NOT_COPIED_LOG_LIMIT = 100
@@ -282,7 +282,11 @@ export class ResourceTransfer extends ConflictDialog {
           continue
         }
         if (resolveStrategy === ResolveStrategy.REPLACE) {
-          if (this.isOverwritingParentFolder(resource, this.targetFolder, targetFolderResources)) {
+          if (
+            // compare storages, not spaces: a share can point into the target space
+            extractStorageId(resource.id) === extractStorageId(this.targetFolder.id) &&
+            this.isOverwritingParentFolder(resource, this.targetFolder, targetFolderResources)
+          ) {
             const error = new Error()
             this.showResultMessage([{ error, resourceName: name }], [], transferType)
             continue
@@ -331,7 +335,8 @@ export class ResourceTransfer extends ConflictDialog {
       return false
     }
 
-    if (targetFolder.path === unref(this.currentFolder)?.path) {
+    // compare ids, the root of a share and the root of a space both have the path "/"
+    if (targetFolder.id === unref(this.currentFolder)?.id) {
       return false
     }
 

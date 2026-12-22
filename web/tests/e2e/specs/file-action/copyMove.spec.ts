@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test'
 import { test } from '../../environment/test'
 import * as api from '../../steps/api/api'
 import * as ui from '../../steps/ui/index'
@@ -523,3 +524,164 @@ test.describe('file action - copy/move', { tag: '@predefined-users' }, () => {
     await ui.userLogsOut({ stepUser: 'Alice' })
   })
 })
+
+test(
+  'copies selected files to a project space using the sidebar after confirmation',
+  { tag: '@predefined-users' },
+  async ({ world }) => {
+    await api.usersHaveBeenCreated({ stepUser: 'Admin', users: ['Alice'] })
+    await api.userHasAssignedRolesToUsers({
+      stepUser: 'Admin',
+      users: [{ id: 'Alice', role: 'Space Admin' }]
+    })
+    await ui.userLogsIn({ stepUser: 'Alice' })
+
+    await api.userHasCreatedProjectSpaces({
+      stepUser: 'Alice',
+      spaces: [
+        ...Array.from({ length: 7 }, (_, index) => ({
+          name: 'Project ' + index,
+          id: 'project-' + index
+        })),
+        { name: 'Sidebar destination', id: 'sidebar-destination' },
+        { name: 'Sidebar other space', id: 'sidebar-other' }
+      ]
+    })
+    const filenames = ['sidebar-first.txt', 'sidebar-second.txt']
+    const folder = 'Sidebar folder'
+    const items = [folder, ...filenames]
+    await api.userHasCreatedFolders({
+      stepUser: 'Alice',
+      folderNames: [folder, folder + '/Nested', folder + '/Empty']
+    })
+    await api.userHasCreatedFiles({
+      stepUser: 'Alice',
+      files: [...filenames, folder + '/Nested/content.txt'].map((pathToFile) => ({
+        pathToFile,
+        content: pathToFile
+      }))
+    })
+
+    const { page } = world.actorsEnvironment.getActor({ key: 'Alice' })
+    await page.reload()
+    const file = (name: string) => page.locator(`[data-test-resource-name="${name}"]`)
+    const row = (name: string) => page.locator('.files-table tr').filter({ has: file(name) })
+    // Dragging the unselected folder adds it to the two selected files.
+    for (const name of filenames) {
+      await row(name).getByRole('checkbox').check()
+    }
+
+    const spaces = page
+      .locator('#web-nav-sidebar')
+      .getByRole('link', { name: 'Spaces', exact: true })
+    const list = page.getByRole('region', { name: 'Copy or move to a space' })
+    const listRequests: string[] = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.endsWith('/me/drives')) {
+        listRequests.push(request.url())
+      }
+    })
+
+    await row(folder).hover({ position: { x: 4, y: 10 } })
+    await page.mouse.down()
+    try {
+      await spaces.hover()
+      const destination = list.getByText('Sidebar destination', { exact: true })
+      await expect(list.getByText('Copy or move 3 items to')).toBeVisible()
+      const bounds = await list.locator('ul').boundingBox()
+      await page.mouse.move(bounds.x + 30, bounds.y + bounds.height - 4, { steps: 8 })
+      await expect(destination).toBeInViewport()
+      await page.mouse.move(bounds.x + 30, bounds.y + bounds.height / 2)
+      await expect(destination).toBeVisible()
+      await expect(list.getByText('Sidebar other space', { exact: true })).toBeVisible()
+      await destination.hover()
+      expect(listRequests).toEqual([])
+    } finally {
+      await page.mouse.up()
+    }
+
+    await page.getByRole('button', { name: 'Copy here', exact: true }).click()
+    const openSpace = page.getByText('Open space', { exact: true })
+    await expect(openSpace).toBeVisible()
+    for (const name of items) {
+      await expect(file(name)).toBeVisible()
+    }
+    await openSpace.click()
+    await expect(page.getByRole('heading', { name: 'Sidebar destination', level: 2 })).toBeVisible()
+    for (const name of items) {
+      await expect(file(name)).toBeVisible()
+    }
+    await file(folder).click()
+    await expect(file('Empty')).toBeVisible()
+    await file('Nested').click()
+    await expect(file('content.txt')).toBeVisible()
+    await ui.userNavigatesToSpace({ stepUser: 'Alice', space: 'sidebar-other' })
+    for (const name of items) {
+      await expect(file(name)).toHaveCount(0)
+    }
+  }
+)
+
+test(
+  'moves a file to its space root using the sidebar after dismissing a conflict',
+  { tag: '@predefined-users' },
+  async ({ world }) => {
+    const stepUser = 'Alice'
+    const spaceName = 'Sidebar project'
+    const filename = 'conflict.txt'
+    await api.usersHaveBeenCreated({ stepUser: 'Admin', users: [stepUser] })
+    await api.userHasAssignedRolesToUsers({
+      stepUser: 'Admin',
+      users: [{ id: stepUser, role: 'Space Admin' }]
+    })
+    await ui.userLogsIn({ stepUser })
+    await api.userHasCreatedProjectSpaces({
+      stepUser,
+      spaces: [{ name: spaceName, id: 'sidebar-project' }]
+    })
+    await api.userHasCreatedFoldersInSpace({ stepUser, spaceName, folders: ['Source'] })
+    await api.userHasCreatedFilesInsideSpace({
+      stepUser,
+      files: [
+        { name: filename, space: spaceName, content: 'original' },
+        { name: 'Source/' + filename, space: spaceName, content: 'incoming' }
+      ]
+    })
+    await ui.userNavigatesToSpace({ stepUser, space: 'sidebar-project' })
+
+    const { page } = world.actorsEnvironment.getActor({ key: stepUser })
+    const file = (name: string) => page.locator(`[data-test-resource-name="${name}"]`)
+    await file('Source').click()
+    const conflict = page.getByRole('dialog', { name: 'File already exists' })
+    const dropAtRoot = async () => {
+      const row = page.locator('.files-table tr').filter({ has: file(filename) })
+      await row.hover({ position: { x: 4, y: 10 } })
+      await page.mouse.down()
+      try {
+        await page
+          .locator('#web-nav-sidebar')
+          .getByRole('link', { name: 'Spaces', exact: true })
+          .hover()
+        const panel = page.getByRole('region', { name: 'Copy or move to a space' })
+        await panel.getByText(spaceName, { exact: true }).hover()
+      } finally {
+        await page.mouse.up()
+      }
+      await expect(conflict).toBeVisible()
+    }
+
+    await dropAtRoot()
+    await page.keyboard.press('Escape')
+    await expect(conflict).toBeHidden()
+    await expect(file(filename)).toBeVisible()
+
+    await dropAtRoot()
+    await conflict.getByRole('button', { name: 'Keep both' }).click()
+    await expect(file(filename)).toHaveCount(0)
+    await page.getByText('Open space', { exact: true }).click()
+    await expect(file(filename)).toBeVisible()
+    await expect(file('conflict (1).txt')).toBeVisible()
+    await file('Source').click()
+    await expect(file(filename)).toHaveCount(0)
+  }
+)

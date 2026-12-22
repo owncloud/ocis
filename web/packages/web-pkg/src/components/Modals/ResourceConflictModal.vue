@@ -113,4 +113,7 @@ const onCancel = () => {
     doForAllConflicts: unref(checkboxValue)
   })
 }
+
+// lets the modal wrapper treat Escape like "Skip"
+defineExpose({ onCancel })
 </script>

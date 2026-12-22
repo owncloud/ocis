@@ -41,12 +41,23 @@
           :name="link.name"
           :collapsed="closed"
           :handler="link.handler"
-          :class="{ 'trash-drag-active': link.acceptsTrashDrops && trashHovered }"
-          @dragover="onDragOver(link, $event)"
+          :class="{
+            'space-drag-active': link.acceptsSpaceFileDrops && spaceTargetAnchor,
+            'trash-drag-active': link.acceptsTrashDrops && trashHovered
+          }"
+          @dragenter="openSpaceTargets(link, $event)"
+          @dragover="onNavDragOver(link, $event)"
           @dragleave="onDragLeave"
           @drop="onDrop(link, $event)"
         />
       </oc-list>
+      <space-drop-targets
+        v-if="spaceTargetAnchor"
+        :anchor="spaceTargetAnchor"
+        :session="spaceDropSession"
+        @close="spaceTargetAnchor = null"
+        @move="moveToSpace"
+      />
       <span
         class="oc-invisible-sr"
         role="status"
@@ -76,22 +87,28 @@ import {
   unref,
   watch
 } from 'vue'
+import type { SpaceResource } from '@ownclouders/web-client'
 import { v4 as uuidV4 } from 'uuid'
 import SidebarNavItem from './SidebarNavItem.vue'
+import SpaceDropTargets from './SpaceDropTargets.vue'
 import { NavItem } from '../../helpers/navItems'
 import {
   useCapabilityStore,
   getBackendVersion,
+  useMoveFilesToSpace,
   useFileActionsDelete,
+  getDragPermissions,
   useResourceDragStore,
-  useResourcesStore
+  useResourcesStore,
+  type ResourceDrag
 } from '@ownclouders/web-pkg'
 
 type NavItemRef = InstanceType<typeof SidebarNavItem>
 
 export default defineComponent({
   components: {
-    SidebarNavItem
+    SidebarNavItem,
+    SpaceDropTargets
   },
   props: {
     navItems: {
@@ -107,9 +124,10 @@ export default defineComponent({
     const highlighterAttrs = ref<Record<string, unknown>>({})
     const capabilityStore = useCapabilityStore()
     const resourceDrag = useResourceDragStore()
+    const { move, moving } = useMoveFilesToSpace()
+    const spaceTargetAnchor = ref<HTMLElement>(null)
+
     const resourcesStore = useResourcesStore()
-    const { actions } = useFileActionsDelete()
-    const trashHovered = ref(false)
 
     // Use the listed items, so a reload during the drag provides current data.
     // Items that aren't listed, e.g. while the folder reloads, reject the drop.
@@ -122,6 +140,52 @@ export default defineComponent({
       }
       return { space, resources: current }
     }
+
+    // The drag with its current items and what they allow, unless one of them is gone or being deleted.
+    const spaceDropSession = computed<ResourceDrag>(() => {
+      const selection = resourceDrag.active && getDropSelection()
+      if (
+        !selection ||
+        selection.resources.some(({ id }) => resourcesStore.deleteQueue.includes(id))
+      ) {
+        return undefined
+      }
+      const { resources } = selection
+      const current = getDragPermissions(resources, resourceDrag.active.folder)
+      // Permissions only narrow during a drag, the browser keeps the drop effects allowed at the start.
+      return {
+        ...resourceDrag.active,
+        resources,
+        canCopy: resourceDrag.active.canCopy && current.canCopy,
+        canMove: resourceDrag.active.canMove && current.canMove
+      }
+    })
+
+    const openSpaceTargets = (link: NavItem, event: DragEvent) => {
+      if (
+        moving.value ||
+        !link.acceptsSpaceFileDrops ||
+        !resourceDrag.accepts(event) ||
+        !spaceDropSession.value?.canCopy
+      ) {
+        return
+      }
+      // Accept the drag to open the space list, the link itself takes no drop.
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'none'
+      spaceTargetAnchor.value = event.currentTarget as HTMLElement
+    }
+
+    const moveToSpace = (target: SpaceResource) => {
+      const session = spaceDropSession.value
+      resourceDrag.clear()
+      if (session) {
+        void move(session, target)
+      }
+    }
+
+    const { actions } = useFileActionsDelete()
+    const trashHovered = ref(false)
 
     const getDeleteAction = (link: NavItem, event: DragEvent) => {
       if (!link.acceptsTrashDrops || !resourceDrag.accepts(event)) {
@@ -151,6 +215,11 @@ export default defineComponent({
       }
     }
 
+    const onNavDragOver = (link: NavItem, event: DragEvent) => {
+      onDragOver(link, event)
+      openSpaceTargets(link, event)
+    }
+
     const onDragLeave = (event: DragEvent) => {
       if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node)) {
         trashHovered.value = false
@@ -159,6 +228,10 @@ export default defineComponent({
 
     const onDrop = (link: NavItem, event: DragEvent) => {
       trashHovered.value = false
+      if (link.acceptsSpaceFileDrops && resourceDrag.accepts(event)) {
+        // The link shows no drop, this keeps browsers that drop anyway from opening the data.
+        event.preventDefault()
+      }
       if (!link.acceptsTrashDrops || !resourceDrag.accepts(event)) {
         return
       }
@@ -208,7 +281,7 @@ export default defineComponent({
     })
 
     onBeforeUnmount(() => {
-      resizeObserver.disconnect()
+      resizeObserver?.disconnect()
     })
 
     const updateHighlighterPosition = () => {
@@ -237,11 +310,16 @@ export default defineComponent({
       trashHovered,
       resourceDrag,
       onDragOver,
+      onNavDragOver,
       onDragLeave,
       onDrop,
       highlighterAttrs,
       navItemRefs,
-      backendVersion
+      backendVersion,
+      spaceTargetAnchor,
+      spaceDropSession,
+      openSpaceTargets,
+      moveToSpace
     }
   },
   computed: {
@@ -295,6 +373,16 @@ export default defineComponent({
   overflow: hidden;
   transition: all 0.35s cubic-bezier(0.34, 0.11, 0, 1.12);
   z-index: 4;
+
+  .space-drag-active .oc-sidebar-nav-item-link {
+    outline: 2px solid var(--oc-color-swatch-primary-default);
+    outline-offset: -2px;
+
+    // outside the item, the outline doesn't stand out on the active background
+    &.active {
+      outline-offset: 2px;
+    }
+  }
 
   .trash-drag-active .oc-sidebar-nav-item-link {
     outline: 2px solid var(--oc-color-swatch-danger-default);

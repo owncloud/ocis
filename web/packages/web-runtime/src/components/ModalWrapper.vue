@@ -73,13 +73,15 @@ const onModalConfirm = async (value?: unknown) => {
 }
 
 const onModalCancel = () => {
+  // the cancel handler may remove the modal itself, the active modal is the next one after that
+  const id = unref(modal)?.id
   if (unref(modal)?.onCancel) {
     unref(modal).onCancel()
   } else if (unref(customComponentRef)?.onCancel) {
     unref(customComponentRef).onCancel()
   }
 
-  removeModal(unref(modal)?.id)
+  removeModal(id)
 }
 
 const onModalInput = (value: string) => {

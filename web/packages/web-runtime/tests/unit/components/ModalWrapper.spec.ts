@@ -105,6 +105,18 @@ describe('ModalWrapper', () => {
 
       expect(wrapper.vm.customComponentRef.onCancel).toHaveBeenCalled()
     })
+    it('removes only the cancelled modal when its "onCancel" already removed it', async () => {
+      const { wrapper } = getShallowWrapper({ stubActions: false })
+      const modalStore = useModals()
+      const lower = modalStore.dispatchModal({ title: 'lower' })
+      const upper = modalStore.dispatchModal({ title: 'upper' })
+      await wrapper.vm.$nextTick()
+      wrapper.vm.customComponentRef = { onCancel: () => modalStore.removeModal(upper.id) }
+
+      wrapper.vm.onModalCancel()
+
+      expect(modalStore.modals.map(({ id }) => id)).toEqual([lower.id])
+    })
   })
   describe('method "onModalInput"', () => {
     it('calls the modal "onInput" if given', () => {
@@ -134,13 +146,16 @@ describe('ModalWrapper', () => {
   })
 })
 
-function getShallowWrapper({ modals = [] }: { modals?: Modal[] } = {}) {
+function getShallowWrapper({
+  modals = [],
+  stubActions = true
+}: { modals?: Modal[]; stubActions?: boolean } = {}) {
   const mocks = defaultComponentMocks()
 
   return {
     wrapper: shallowMount(ModalWrapper, {
       global: {
-        plugins: [...defaultPlugins({ piniaOptions: { modalsState: { modals } } })],
+        plugins: [...defaultPlugins({ piniaOptions: { stubActions, modalsState: { modals } } })],
         renderStubDefaultSlot: true,
         mocks,
         provide: mocks,

@@ -938,7 +938,7 @@ async function setDragItem(item: Resource, event: DragEvent) {
   unref(ghostElement).$el.style.top = '-99999px'
   event.dataTransfer.setDragImage(unref(ghostElement).$el, 0, 0)
   event.dataTransfer.dropEffect = 'move'
-  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.effectAllowed = resourceDrag.active?.canCopy ? 'copyMove' : 'move'
 }
 function dropRowStyling(selector: HTMLElement, leaving: boolean, event: DragEvent) {
   const hasFilePayload = (event.dataTransfer?.types || []).some((e) => e === 'Files')

@@ -73,6 +73,25 @@ describe('ResourceConflictModal', () => {
         doForAllConflicts: false
       })
     })
+    it('is exposed so dismissing the modal skips the conflict', () => {
+      const callbackFn = vi.fn()
+      const { wrapper } = getWrapper({ props: { callbackFn } })
+      wrapper.vm.$.exposed.onCancel()
+      expect(callbackFn).toHaveBeenCalledWith({
+        strategy: ResolveStrategy.SKIP,
+        doForAllConflicts: false
+      })
+    })
+    it('keeps "apply to all" when the modal is dismissed', () => {
+      const callbackFn = vi.fn()
+      const { wrapper } = getWrapper({ props: { callbackFn, conflictCount: 2 } })
+      ;(wrapper.vm as any).checkboxValue = true
+      wrapper.vm.$.exposed.onCancel()
+      expect(callbackFn).toHaveBeenCalledWith({
+        strategy: ResolveStrategy.SKIP,
+        doForAllConflicts: true
+      })
+    })
   })
 })
 

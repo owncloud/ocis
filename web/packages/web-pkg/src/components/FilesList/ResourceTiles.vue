@@ -491,7 +491,7 @@ const setDragItem = async (item: Resource, event: DragEvent) => {
   unref(ghostElementRef).$el.style.top = '-99999px'
   event.dataTransfer.setDragImage(unref(ghostElementRef).$el, 0, 0)
   event.dataTransfer.dropEffect = 'move'
-  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.effectAllowed = resourceDrag.active?.canCopy ? 'copyMove' : 'move'
 }
 const dragStart = async (resource: Resource, event: DragEvent) => {
   if (!dragDrop) {
