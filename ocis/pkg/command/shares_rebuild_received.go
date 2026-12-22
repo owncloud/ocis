@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	userpb "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
@@ -22,8 +23,11 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/service/grpc"
 	"github.com/owncloud/ocis/v2/ocis-pkg/shared"
 	"github.com/owncloud/ocis/v2/ocis/pkg/shares/rebuild"
+	"github.com/owncloud/ocis/v2/ocis/pkg/shares/stuckupload"
 	settingssvc "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/settings/v0"
 	sharingparser "github.com/owncloud/ocis/v2/services/sharing/pkg/config/parser"
+	ssconfig "github.com/owncloud/ocis/v2/services/storage-system/pkg/config"
+	storagesystemparser "github.com/owncloud/ocis/v2/services/storage-system/pkg/config/parser"
 )
 
 func rebuildReceivedCmd(cfg *config.Config) *cli.Command {
@@ -48,6 +52,12 @@ Modes:
            the run with exit code 3, because the file can be healthy. The
            command overwrites the file with an empty document, then writes all
            user shares.
+           For a processing node, the command must check on the disk that the
+           blob and the upload file are missing. Run it in a storagesystem pod
+           with --basepath. First run ocis shares move-stuck-upload-blobs: it
+           repairs a node whose blob or upload file exists, and keeps the
+           content. When the blob or the upload file exists, this command
+           stops with exit code 2.
   missing  received.json is healthy. The command writes only the user shares that
            are not in the file. Use it to continue a stopped run.
 
@@ -95,6 +105,11 @@ code 4, remove the cause, then run the command again with --mode missing. After 
 				Usage:   "print a line for each space share file before the read. The last line then names a file whose read hangs",
 			},
 			&cli.StringFlag{
+				Name:    "basepath",
+				Aliases: []string{"p"},
+				Usage:   "the oCIS base data path (e.g. /var/lib/ocis) of the storagesystem pod. The command reads <basepath>/storage/metadata. In reset mode, a processing node needs it",
+			},
+			&cli.StringFlag{
 				Name:     serviceAccountIDFlag,
 				Usage:    "ID of the service account. The frontend uses the same account for the auto-accept",
 				EnvVars:  []string{"OCIS_SERVICE_ACCOUNT_ID"},
@@ -112,7 +127,15 @@ code 4, remove the cause, then run the command again with --mode missing. After 
 				return configlog.ReturnError(err)
 			}
 			cfg.Sharing.Commons = cfg.Commons
-			return configlog.ReturnError(sharingparser.ParseConfig(cfg.Sharing))
+			if err := sharingparser.ParseConfig(cfg.Sharing); err != nil {
+				return configlog.ReturnError(err)
+			}
+			if c.String("basepath") == "" {
+				return nil
+			}
+			// The disk check needs the root of the storage-system service.
+			cfg.StorageSystem.Commons = cfg.Commons
+			return configlog.ReturnError(storagesystemparser.ParseConfig(cfg.StorageSystem))
 		},
 		Action: func(c *cli.Context) error {
 			return rebuildReceived(c, cfg)
@@ -135,10 +158,19 @@ func rebuildReceived(c *cli.Context, cfg *config.Config) error {
 		Verbose:           c.Bool("verbose"),
 	}
 
+	// Without --basepath, the command cannot reset a processing node.
+	var readDiskNode rebuild.DiskNodeFunc
+	if basepath := c.String("basepath"); basepath != "" {
+		var err error
+		if readDiskNode, err = diskNodeReader(cfg.StorageSystem, basepath); err != nil {
+			return cli.Exit(err.Error(), rebuild.ExitPlan)
+		}
+	}
 	rebuilder, serviceCtx, err := newRebuilder(c.Context, cfg, c.String(serviceAccountIDFlag), c.String(serviceAccountSecretFlag))
 	if err != nil {
 		return cli.Exit(err.Error(), rebuild.ExitPlan)
 	}
+	rebuilder.ReadDiskNode = readDiskNode
 
 	res, err := rebuilder.Run(serviceCtx, rcfg)
 	if line, jerr := json.Marshal(res); jerr == nil {
@@ -152,6 +184,20 @@ func rebuildReceived(c *cli.Context, cfg *config.Config) error {
 		return cli.Exit(err.Error(), rebuild.ExitWrite)
 	}
 	return nil
+}
+
+// diskNodeReader returns the function that reads a node of the share manager
+// space from the disk below basepath. The metadata root must be the root of
+// the storage-system service.
+func diskNodeReader(ssCfg *ssconfig.Config, basepath string) (rebuild.DiskNodeFunc, error) {
+	root := filepath.Join(basepath, "storage", "metadata")
+	// The read does not use the cache, so the cache warning does not apply.
+	if _, err := stuckupload.CheckConfig(ssCfg, root); err != nil {
+		return nil, err
+	}
+	return func(_ context.Context, nodeID string) (stuckupload.Node, error) {
+		return stuckupload.ReadNode(root, nodeID)
+	}, nil
 }
 
 // newRebuilder connects to the metadata storage of the share manager, the

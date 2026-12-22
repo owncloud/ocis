@@ -17,6 +17,8 @@ import (
 	"github.com/owncloud/reva/v2/pkg/errtypes"
 	"github.com/owncloud/reva/v2/pkg/share/manager/jsoncs3/receivedsharecache"
 	"github.com/owncloud/reva/v2/pkg/utils"
+
+	"github.com/owncloud/ocis/v2/ocis/pkg/shares/stuckupload"
 )
 
 func resetCfg() Config {
@@ -1060,5 +1062,168 @@ func TestMissingModeTellsToResetABrokenFile(t *testing.T) {
 	wantCode(t, err, ExitPlan)
 	if !strings.Contains(err.Error(), "use --mode reset") {
 		t.Errorf("message = %q, want the hint to use reset", err)
+	}
+}
+
+// wantUnchanged checks that the run did not reset received.json and wrote
+// no share.
+func wantUnchanged(t *testing.T, f *fixture, before *fakeFile) {
+	t.Helper()
+	after := f.storage.get(receivedPath(testUser))
+	if after.etag != before.etag || !after.processing {
+		t.Errorf("received.json changed: before %+v after %+v", before, after)
+	}
+	if len(f.gw.accepted) != 0 {
+		t.Errorf("the run wrote shares %v", f.gw.accepted)
+	}
+}
+
+func TestResetChecksTheDiskWithTheNodeID(t *testing.T) {
+	f := newFixture(t)
+	f.addUserShare("s1", testUser, "r1", "Maths", f.now.Add(-30*24*time.Hour))
+	f.stuck(f.now.Add(-48 * time.Hour))
+
+	_, err := f.deps(nil).Run(context.Background(), resetCfg())
+	wantCode(t, err, 0)
+
+	// Step 1 reads the disk, and the reset reads it again.
+	want := []string{nodeID(receivedPath(testUser)), nodeID(receivedPath(testUser))}
+	if !reflect.DeepEqual(f.diskReads, want) {
+		t.Errorf("disk reads = %v, want %v", f.diskReads, want)
+	}
+}
+
+func TestResetOfAProcessingNodeGuards(t *testing.T) {
+	stuckNode := func(n stuckupload.Node) func(string) (stuckupload.Node, error) {
+		return func(string) (stuckupload.Node, error) { return n, nil }
+	}
+	tests := []struct {
+		name string
+		disk func(string) (stuckupload.Node, error)
+		code int
+		want string // part of the error
+	}{
+		{
+			name: "the blob exists",
+			disk: stuckNode(stuckupload.Node{Name: "received.json", BlobID: "b1", Status: "processing:b1", BlobExists: true}),
+			code: ExitGuard,
+			want: "move-stuck-upload-blobs",
+		},
+		{
+			name: "the upload file exists",
+			disk: stuckNode(stuckupload.Node{Name: "received.json", BlobID: "b1", Status: "processing:b1", UploadExists: true}),
+			code: ExitGuard,
+			want: "move-stuck-upload-blobs",
+		},
+		{
+			name: "the node on the disk is not processing",
+			disk: stuckNode(stuckupload.Node{Name: "received.json", BlobID: "b1"}),
+			code: ExitGuard,
+			want: "not processing on the disk",
+		},
+		{
+			name: "the node on the disk has the marker of another blob",
+			disk: stuckNode(stuckupload.Node{Name: "received.json", BlobID: "b1", Status: "processing:b2"}),
+			code: ExitGuard,
+			want: "not processing on the disk",
+		},
+		{
+			name: "the node on the disk is another file",
+			disk: stuckNode(stuckupload.Node{Name: "created.json", BlobID: "b1", Status: "processing:b1"}),
+			code: ExitGuard,
+			want: "created.json",
+		},
+		{
+			name: "the disk read fails",
+			disk: func(string) (stuckupload.Node, error) { return stuckupload.Node{}, errors.New("permission denied") },
+			code: ExitPlan,
+			want: "permission denied",
+		},
+	}
+	for _, tt := range tests {
+		for _, dryRun := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, dry run %v", tt.name, dryRun), func(t *testing.T) {
+				f := newFixture(t)
+				f.addUserShare("s1", testUser, "r1", "Maths", f.now.Add(-30*24*time.Hour))
+				f.stuck(f.now.Add(-48 * time.Hour))
+				f.disk = tt.disk
+				before := f.storage.get(receivedPath(testUser))
+
+				cfg := resetCfg()
+				cfg.DryRun = dryRun
+				_, err := f.deps(nil).Run(context.Background(), cfg)
+				wantCode(t, err, tt.code)
+				if !strings.Contains(err.Error(), tt.want) {
+					t.Errorf("error %q does not contain %q", err, tt.want)
+				}
+				wantUnchanged(t, f, before)
+			})
+		}
+	}
+}
+
+func TestResetOfAProcessingNodeNeedsTheDisk(t *testing.T) {
+	f := newFixture(t)
+	f.addUserShare("s1", testUser, "r1", "Maths", f.now.Add(-30*24*time.Hour))
+	f.stuck(f.now.Add(-48 * time.Hour))
+	before := f.storage.get(receivedPath(testUser))
+
+	deps := f.deps(nil)
+	deps.ReadDiskNode = nil
+	_, err := deps.Run(context.Background(), resetCfg())
+	wantCode(t, err, ExitGuard)
+	if !strings.Contains(err.Error(), "--basepath") {
+		t.Errorf("error %q does not name --basepath", err)
+	}
+	wantUnchanged(t, f, before)
+}
+
+func TestResetChecksTheDiskAgainBeforeTheReset(t *testing.T) {
+	f := newFixture(t)
+	f.addUserShare("s1", testUser, "r1", "Maths", f.now.Add(-30*24*time.Hour))
+	f.stuck(f.now.Add(-48 * time.Hour))
+	before := f.storage.get(receivedPath(testUser))
+	// move-stuck-upload-blobs restores the blob after step 1. The etag
+	// does not change, so the conditional upload cannot see it.
+	f.disk = func(string) (stuckupload.Node, error) {
+		n, _ := missingOnDisk("")
+		n.BlobExists = len(f.diskReads) > 1
+		return n, nil
+	}
+
+	_, err := f.deps(nil).Run(context.Background(), resetCfg())
+	wantCode(t, err, ExitGuard)
+	wantUnchanged(t, f, before)
+}
+
+func TestResetOfAnUnreadableNodeNeedsNoDisk(t *testing.T) {
+	f := newFixture(t)
+	f.addUserShare("s1", testUser, "r1", "Maths", f.now.Add(-30*24*time.Hour))
+	// The download of a node that is not processing tells that the blob is
+	// missing. The disk check is for a processing node only.
+	f.storage.put(receivedPath(testUser), []byte(`{"Spaces":{"old":{}}}`), f.now.Add(-48*time.Hour), false)
+	f.storage.failWith[receivedPath(testUser)] = errMissingBlob(receivedPath(testUser))
+	f.storage.beforeUpload = func() { delete(f.storage.failWith, receivedPath(testUser)) }
+
+	deps := f.deps(nil)
+	deps.ReadDiskNode = nil
+	res, err := deps.Run(context.Background(), resetCfg())
+	wantCode(t, err, 0)
+	if res.Accepted != 1 {
+		t.Errorf("result = %+v", res)
+	}
+}
+
+func TestMissingModeNeedsNoDisk(t *testing.T) {
+	f := newFixture(t)
+	f.addUserShare("s1", testUser, "r1", "Maths", f.now.Add(-30*24*time.Hour))
+	f.received(&receivedsharecache.Spaces{Spaces: map[string]*receivedsharecache.Space{}})
+
+	deps := f.deps(nil)
+	deps.ReadDiskNode = nil
+	res, err := deps.Run(context.Background(), missingCfg())
+	wantCode(t, err, 0)
+	if res.Accepted != 1 {
+		t.Errorf("result = %+v", res)
 	}
 }

@@ -325,6 +325,56 @@ func checkContent(ctx context.Context, o Options, attrs map[string][]byte, blobI
 	return "", ""
 }
 
+// Node is the state of a node of the share manager space on the disk.
+type Node struct {
+	// Name is the name of the node, for example received.json.
+	Name string
+	// BlobID is the blob ID of the node.
+	BlobID string
+	// Status is the value of the nodestatus attribute, for example
+	// processing:<blob id>. It is empty when the node has no status.
+	Status string
+	// BlobExists tells if the blob of the node exists.
+	BlobExists bool
+	// UploadExists tells if the upload file uploads/<blob id> exists.
+	UploadExists bool
+}
+
+// ReadNode reads the node with the ID nodeID in the share manager space
+// from the disk. It does not read the cache, and it changes nothing.
+func ReadNode(metadataRoot, nodeID string) (Node, error) {
+	if !safeID(nodeID) {
+		return Node{}, fmt.Errorf("the node ID %q is not valid", nodeID)
+	}
+	spaceRoot := SpacePath(metadataRoot)
+	attrs, err := readNodeAttributes(filepath.Join(spaceRoot, "nodes", lookup.Pathify(nodeID, 4, 2)))
+	if err != nil {
+		return Node{}, err
+	}
+	n := Node{
+		Name:   string(attrs[prefixes.NameAttr]),
+		BlobID: string(attrs[prefixes.BlobIDAttr]),
+		Status: string(attrs[prefixes.StatusPrefix]),
+	}
+	if !safeID(n.BlobID) {
+		return n, nil
+	}
+	n.BlobExists = exists(filepath.Join(spaceRoot, "blobs", lookup.Pathify(n.BlobID, 4, 2)))
+	n.UploadExists = exists(filepath.Join(metadataRoot, "uploads", n.BlobID))
+	return n, nil
+}
+
+// safeID tells if id can be a part of a path. A node ID and a blob ID are
+// UUIDs.
+func safeID(id string) bool {
+	return id != "" && !strings.ContainsAny(id, `/\`) && !strings.Contains(id, "..")
+}
+
+func exists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
 // readNodeAttributes reads the attributes of a node from its metadata file on disk.
 // It does not read the cache, because the cache can be stale.
 func readNodeAttributes(nodePath string) (map[string][]byte, error) {

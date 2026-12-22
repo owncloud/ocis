@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"strings"
 	"time"
 
@@ -23,9 +24,13 @@ import (
 	userpb "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
 	rpc "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
 	collaboration "github.com/cs3org/go-cs3apis/cs3/sharing/collaboration/v1beta1"
+	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	"github.com/owncloud/reva/v2/pkg/errtypes"
+	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/node"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/metadata"
 	"github.com/owncloud/reva/v2/pkg/utils"
+
+	"github.com/owncloud/ocis/v2/ocis/pkg/shares/stuckupload"
 )
 
 // UserSettingFunc reads the setting `auto-accept-shares` of the user. Set
@@ -44,7 +49,14 @@ type Rebuilder struct {
 	Out io.Writer
 	// Now returns the current time.
 	Now func() time.Time
+	// ReadDiskNode reads a node of the share manager space from the disk of
+	// the storage-system service. ModeReset needs it for a processing node.
+	ReadDiskNode DiskNodeFunc
 }
+
+// DiskNodeFunc reads the node with the node ID from the disk. See
+// stuckupload.ReadNode.
+type DiskNodeFunc func(ctx context.Context, nodeID string) (stuckupload.Node, error)
 
 // New returns a Rebuilder that writes the plan and the progress to stderr.
 func New(storage metadata.Storage, gw gateway.GatewayAPIClient, userSetting UserSettingFunc) *Rebuilder {
@@ -71,7 +83,7 @@ func (r *Rebuilder) Run(ctx context.Context, cfg Config) (*Result, error) {
 	file := receivedPath(cfg.UserID)
 
 	// Steps 1 and 2: check the node.
-	existing, err := r.checkNode(ctx, cfg, file, res)
+	existing, diskNodeID, err := r.checkNode(ctx, cfg, file, res)
 	if err != nil {
 		return res, err
 	}
@@ -94,7 +106,7 @@ func (r *Rebuilder) Run(ctx context.Context, cfg Config) (*Result, error) {
 
 	// Step 6: reset.
 	if cfg.Mode == ModeReset {
-		if err := r.resetNode(ctx, file, res); err != nil {
+		if err := r.resetNode(ctx, file, diskNodeID, res); err != nil {
 			return res, err
 		}
 	}
@@ -120,15 +132,60 @@ func (r *Rebuilder) Run(ctx context.Context, cfg Config) (*Result, error) {
 
 // checkNode reads the state of the node (step 1), and checks it for the
 // mode. In ModeReset, it also checks the age of the node (step 2). In
-// ModeMissing, it returns the IDs of the shares in received.json.
-func (r *Rebuilder) checkNode(ctx context.Context, cfg Config, file string, res *Result) (map[string]bool, error) {
+// ModeMissing, it returns the IDs of the shares in received.json. For a
+// processing node in ModeReset, it returns the node ID that the reset must
+// check on the disk again.
+func (r *Rebuilder) checkNode(ctx context.Context, cfg Config, file string, res *Result) (existing map[string]bool, diskNodeID string, err error) {
+	existing, info, err := r.checkNodeState(ctx, cfg, file, res)
+	if err != nil || cfg.Mode != ModeReset || !isProcessing(info) {
+		return existing, "", err
+	}
+	diskNodeID = info.GetId().GetOpaqueId()
+	if err := r.checkDisk(ctx, file, diskNodeID); err != nil {
+		return nil, "", err
+	}
+	return existing, diskNodeID, nil
+}
+
+// checkDisk checks on the disk of the storage-system service that the
+// processing node has no blob and no upload file. Through CS3, the download
+// of a processing node fails also when its blob exists. A reset then loses
+// the content, but move-stuck-upload-blobs keeps it.
+func (r *Rebuilder) checkDisk(ctx context.Context, file, nodeID string) error {
+	if r.ReadDiskNode == nil {
+		return fail(ExitGuard, "%s is processing. Only the disk tells if its blob is missing. Run the command in a storagesystem pod with --basepath", file)
+	}
+	if nodeID == "" {
+		return fail(ExitPlan, "%s has no node ID", file)
+	}
+	n, err := r.ReadDiskNode(ctx, nodeID)
+	if err != nil {
+		return fail(ExitPlan, "read the node %s of %s on the disk: %w", nodeID, file, err)
+	}
+	switch {
+	case n.Name != path.Base(file):
+		return fail(ExitGuard, "the node %s on the disk is %q, not %s. Check --basepath", nodeID, n.Name, path.Base(file))
+	case n.BlobID == "" || n.Status != node.ProcessingStatus+n.BlobID:
+		return fail(ExitGuard, "%s is not processing on the disk (status %q). The cache of the storage-system service can be old. Run the command again later", file, n.Status)
+	case n.BlobExists:
+		return fail(ExitGuard, "the blob %s of %s exists. Run ocis shares move-stuck-upload-blobs. It removes the processing marker and keeps the content", n.BlobID, file)
+	case n.UploadExists:
+		return fail(ExitGuard, "the upload file of %s exists (uploads/%s). Run ocis shares move-stuck-upload-blobs. It restores the blob from the upload file", file, n.BlobID)
+	}
+	fmt.Fprintf(r.Out, "the blob %s and its upload file are missing on the disk\n", n.BlobID)
+	return nil
+}
+
+// checkNodeState reads the state of the node through CS3, and checks it for
+// the mode. It also returns the result of the Stat.
+func (r *Rebuilder) checkNodeState(ctx context.Context, cfg Config, file string, res *Result) (map[string]bool, *provider.ResourceInfo, error) {
 	info, err := r.Storage.Stat(ctx, file)
 	exists := true
 	switch {
 	case isNotFound(err):
 		exists = false
 	case err != nil:
-		return nil, fail(ExitPlan, "stat %s: %w", file, err)
+		return nil, nil, fail(ExitPlan, "stat %s: %w", file, err)
 	}
 	res.EtagBefore = info.GetEtag()
 	processing := exists && isProcessing(info)
@@ -137,7 +194,7 @@ func (r *Rebuilder) checkNode(ctx context.Context, cfg Config, file string, res 
 	switch cfg.Mode {
 	case ModeReset:
 		if !exists {
-			return nil, fail(ExitGuard, "%s does not exist, so there is nothing to reset", file)
+			return nil, nil, fail(ExitGuard, "%s does not exist, so there is nothing to reset", file)
 		}
 		if !processing {
 			// A node with a missing blob is not processing, but its
@@ -148,38 +205,38 @@ func (r *Rebuilder) checkNode(ctx context.Context, cfg Config, file string, res 
 			// run stops. Step 6 reads the node again.
 			_, broken, err := readReceived(ctx, r.Storage, file)
 			if err == nil {
-				return nil, fail(ExitGuard, "%s is not processing, and it can be read. Use --mode missing for a healthy node", file)
+				return nil, nil, fail(ExitGuard, "%s is not processing, and it can be read. Use --mode missing for a healthy node", file)
 			}
 			if !broken {
-				return nil, notBroken(file, err)
+				return nil, nil, notBroken(file, err)
 			}
 			res.Unreadable = true
 			fmt.Fprintf(r.Out, "%s is not processing, but the file is broken: %v\n", file, err)
 		}
 		if res.EtagBefore == "" {
-			return nil, fail(ExitGuard, "%s has no etag, so the reset cannot be conditional", file)
+			return nil, nil, fail(ExitGuard, "%s has no etag, so the reset cannot be conditional", file)
 		}
 		// Step 2: check the age.
 		mtime := utils.TSToTime(info.GetMtime())
 		if age := r.Now().Sub(mtime); age < cfg.MinAge {
-			return nil, fail(ExitGuard, "%s changed %s ago, less than the minimum age %s. An upload can still run", file, age.Round(time.Second), cfg.MinAge)
+			return nil, nil, fail(ExitGuard, "%s changed %s ago, less than the minimum age %s. An upload can still run", file, age.Round(time.Second), cfg.MinAge)
 		}
 	case ModeMissing:
 		if processing {
-			return nil, fail(ExitGuard, "%s is processing. Use --mode reset for a stuck node", file)
+			return nil, nil, fail(ExitGuard, "%s is processing. Use --mode reset for a stuck node", file)
 		}
 		if exists {
 			var broken bool
 			existing, broken, err = readShareIDs(ctx, r.Storage, file)
 			switch {
 			case err != nil && broken:
-				return nil, fail(ExitPlan, "read %s: %w. The file is broken, so use --mode reset", file, err)
+				return nil, nil, fail(ExitPlan, "read %s: %w. The file is broken, so use --mode reset", file, err)
 			case err != nil:
-				return nil, fail(ExitPlan, "read %s: %w. The storage can have a short failure. Nothing changed. Run again later", file, err)
+				return nil, nil, fail(ExitPlan, "read %s: %w. The storage can have a short failure. Nothing changed. Run again later", file, err)
 			}
 		}
 	}
-	return existing, nil
+	return existing, info, nil
 }
 
 // autoAccept gets the auto-accept setting of the user. The frontend uses
@@ -224,7 +281,15 @@ func (r *Rebuilder) plan(ctx context.Context, cfg Config, uid *userpb.UserId, aa
 }
 
 // resetNode overwrites received.json with an empty document (step 6).
-func (r *Rebuilder) resetNode(ctx context.Context, file string, res *Result) error {
+func (r *Rebuilder) resetNode(ctx context.Context, file, diskNodeID string, res *Result) error {
+	if diskNodeID != "" {
+		// The disk check protects a blob that move-stuck-upload-blobs
+		// restored after step 1. The etag of a node does not include the
+		// processing marker, so the conditional upload does not stop.
+		if err := r.checkDisk(ctx, file, diskNodeID); err != nil {
+			return err
+		}
+	}
 	if res.Unreadable {
 		// The second read protects a healthy node from a short
 		// storage failure in step 1. The file must still be broken.

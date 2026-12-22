@@ -7,6 +7,14 @@ Also use it when the file is not processing, but the file is broken: the blob
 is missing, or the file is empty or is not valid JSON. Another read error, for
 example a timeout, stops the command, because the file can be healthy.
 
+Run `ocis shares move-stuck-upload-blobs` first. It repairs a stuck node whose
+blob or upload file exists, and it keeps the content. Through CS3, the download
+of a processing node fails also when its blob exists. Thus, for a processing
+node in `reset` mode, the command checks on the disk that the blob and the
+upload file are missing. It checks again just before the reset. Run the command
+in a storagesystem pod with `--basepath`. When the blob or the upload file
+exists, the command stops with exit code 2 and changes nothing.
+
 In `reset` mode, the command overwrites the stuck file with an empty document.
 The upload has the etag of the stuck node as a condition. For a node that is not
 processing, the command reads the node again before the reset. If this read

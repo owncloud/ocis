@@ -115,11 +115,6 @@ func (f *stuckFixture) status(t *testing.T) string {
 	return string(v)
 }
 
-func exists(p string) bool {
-	_, err := os.Stat(p)
-	return err == nil
-}
-
 func TestRestoreRestoresBlobAndClearsMarker(t *testing.T) {
 	f := newStuckFixture(t, fixtureOpts{
 		mtime:   time.Now().Add(-48 * time.Hour),
@@ -423,4 +418,78 @@ func TestExit(t *testing.T) {
 			require.True(t, strings.Contains(msg, c.text), "message %q does not contain %q", msg, c.text)
 		})
 	}
+}
+
+func TestReadNodeReportsMissingBlobAndUpload(t *testing.T) {
+	f := newStuckFixture(t, fixtureOpts{
+		mtime:  time.Now().Add(-48 * time.Hour),
+		status: "processing:" + testBlobID,
+	})
+
+	n, err := ReadNode(f.root, testNodeID)
+	require.NoError(t, err)
+	require.Equal(t, Node{
+		Name:   "received.json",
+		BlobID: testBlobID,
+		Status: "processing:" + testBlobID,
+	}, n)
+}
+
+func TestReadNodeReportsTheBlob(t *testing.T) {
+	f := newStuckFixture(t, fixtureOpts{
+		mtime:  time.Now().Add(-48 * time.Hour),
+		status: "processing:" + testBlobID,
+	})
+	f.writeBlob(t, testContent)
+
+	n, err := ReadNode(f.root, testNodeID)
+	require.NoError(t, err)
+	require.True(t, n.BlobExists)
+	require.False(t, n.UploadExists)
+}
+
+func TestReadNodeReportsTheUploadFile(t *testing.T) {
+	f := newStuckFixture(t, fixtureOpts{
+		mtime:   time.Now().Add(-48 * time.Hour),
+		status:  "processing:" + testBlobID,
+		binData: testContent,
+	})
+
+	n, err := ReadNode(f.root, testNodeID)
+	require.NoError(t, err)
+	require.False(t, n.BlobExists)
+	require.True(t, n.UploadExists)
+}
+
+func TestReadNodeChangesNothing(t *testing.T) {
+	f := newStuckFixture(t, fixtureOpts{
+		mtime:   time.Now().Add(-48 * time.Hour),
+		status:  "processing:" + testBlobID,
+		binData: testContent,
+	})
+	before, err := os.ReadFile(f.nodePath + mpkExtension)
+	require.NoError(t, err)
+
+	_, err = ReadNode(f.root, testNodeID)
+	require.NoError(t, err)
+
+	after, err := os.ReadFile(f.nodePath + mpkExtension)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	require.True(t, exists(f.binPath))
+	require.False(t, exists(f.blobPath))
+}
+
+func TestReadNodeFailsForAnUnknownNode(t *testing.T) {
+	f := newStuckFixture(t, fixtureOpts{mtime: time.Now().Add(-48 * time.Hour)})
+
+	_, err := ReadNode(f.root, "11111111-2222-3333-4444-555555555555")
+	require.Error(t, err)
+}
+
+func TestReadNodeRefusesAnUnsafeNodeID(t *testing.T) {
+	f := newStuckFixture(t, fixtureOpts{mtime: time.Now().Add(-48 * time.Hour)})
+
+	_, err := ReadNode(f.root, "../../../../etc/passwd")
+	require.Error(t, err)
 }

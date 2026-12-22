@@ -26,6 +26,8 @@ import (
 	"github.com/owncloud/reva/v2/pkg/storage/utils/metadata"
 	"github.com/owncloud/reva/v2/pkg/utils"
 	"google.golang.org/grpc"
+
+	"github.com/owncloud/ocis/v2/ocis/pkg/shares/stuckupload"
 )
 
 // errStorage is a storage error, for example HTTP 500 or a timeout of the
@@ -82,6 +84,11 @@ func newFakeStorage(now time.Time) *fakeStorage {
 	return &fakeStorage{files: map[string]*fakeFile{}, now: now, failRead: map[string]bool{}, failWith: map[string]error{}, readErrs: map[string][]error{}}
 }
 
+// nodeID returns the node ID of the file at p.
+func nodeID(p string) string {
+	return "node:" + clean(p)
+}
+
 func clean(p string) string {
 	return strings.TrimPrefix(path.Clean("/"+p), "/")
 }
@@ -117,6 +124,7 @@ func (s *fakeStorage) Stat(_ context.Context, p string) (*provider.ResourceInfo,
 		return nil, errtypes.NotFound(p)
 	}
 	ri := &provider.ResourceInfo{
+		Id:    &provider.ResourceId{SpaceId: "jsoncs3-share-manager-metadata", OpaqueId: nodeID(p)},
 		Etag:  f.etag,
 		Mtime: utils.TimeToTS(f.mtime),
 		Size:  uint64(len(f.content)),
@@ -372,6 +380,17 @@ type fixture struct {
 	storage *fakeStorage
 	gw      *fakeGateway
 	spaces  map[string]*providercache.Shares // key: storages/<storage>/<space>.json
+	// disk returns the state on the disk for a node ID. The default is a
+	// stuck node whose blob and upload file are missing.
+	disk func(nodeID string) (stuckupload.Node, error)
+	// diskReads holds the node IDs of the disk reads, in order.
+	diskReads []string
+}
+
+// missingOnDisk is a stuck received.json on the disk without a blob and
+// without an upload file.
+func missingOnDisk(string) (stuckupload.Node, error) {
+	return stuckupload.Node{Name: "received.json", BlobID: "b1", Status: "processing:b1"}, nil
 }
 
 const (
@@ -389,7 +408,7 @@ func newFixture(t *testing.T) *fixture {
 	gw := newFakeGateway(t, s)
 	gw.users[testUser] = []string{testGroup}
 	gw.users[otherUser] = []string{testGroup}
-	return &fixture{t: t, now: now, storage: s, gw: gw, spaces: map[string]*providercache.Shares{}}
+	return &fixture{t: t, now: now, storage: s, gw: gw, spaces: map[string]*providercache.Shares{}, disk: missingOnDisk}
 }
 
 // addUserShare adds a user share to resource resID with the name, created at ctime.
@@ -470,6 +489,10 @@ func (f *fixture) deps(setting UserSettingFunc) *Rebuilder {
 		UserSetting: setting,
 		Out:         &strings.Builder{},
 		Now:         func() time.Time { return f.now },
+		ReadDiskNode: func(_ context.Context, id string) (stuckupload.Node, error) {
+			f.diskReads = append(f.diskReads, id)
+			return f.disk(id)
+		},
 	}
 }
 
