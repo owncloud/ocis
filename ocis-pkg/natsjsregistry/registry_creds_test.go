@@ -150,3 +150,46 @@ func TestCredentialsOptionContent(t *testing.T) {
 		require.NoError(t, err)
 	}
 }
+
+func TestGetAuth(t *testing.T) {
+	t.Run("no variables", func(t *testing.T) {
+		user, pass := getAuth()
+		require.Empty(t, user)
+		require.Empty(t, pass)
+	})
+
+	t.Run("registry variables", func(t *testing.T) {
+		t.Setenv(_registryUsernameEnv, "user")
+		t.Setenv(_registryPasswordEnv, "pass")
+		user, pass := getAuth()
+		require.Equal(t, "user", user)
+		require.Equal(t, "pass", pass)
+	})
+
+	t.Run("shared variables when the registry has no credentials", func(t *testing.T) {
+		t.Setenv("OCIS_NATS_AUTH_USERNAME", "shared")
+		t.Setenv("OCIS_NATS_AUTH_PASSWORD", "secret")
+		user, pass := getAuth()
+		require.Equal(t, "shared", user)
+		require.Equal(t, "secret", pass)
+	})
+
+	t.Run("registry variables take precedence over shared variables", func(t *testing.T) {
+		t.Setenv("OCIS_NATS_AUTH_USERNAME", "shared")
+		t.Setenv("OCIS_NATS_AUTH_PASSWORD", "secret")
+		t.Setenv(_registryUsernameEnv, "user")
+		t.Setenv(_registryPasswordEnv, "pass")
+		user, pass := getAuth()
+		require.Equal(t, "user", user)
+		require.Equal(t, "pass", pass)
+	})
+
+	t.Run("a creds file takes precedence over shared variables", func(t *testing.T) {
+		t.Setenv("OCIS_NATS_AUTH_USERNAME", "shared")
+		t.Setenv("OCIS_NATS_AUTH_PASSWORD", "secret")
+		t.Setenv(_natsCredsFileEnv, "/global.creds")
+		user, pass := getAuth()
+		require.Empty(t, user)
+		require.Empty(t, pass)
+	})
+}

@@ -62,7 +62,46 @@ func resolveCredsScope(s reflect.Value) {
 			creds.SetString("")
 			file.SetString("")
 		}
+
+		useSharedAuth(s, prefix, creds, file)
 	}
+}
+
+// The embedded nats service requires one username and one password from all its
+// clients. These variables give the same credentials to all NATS clients.
+const (
+	SharedAuthUsernameEnv = "OCIS_NATS_AUTH_USERNAME"
+	SharedAuthPasswordEnv = "OCIS_NATS_AUTH_PASSWORD" //nolint:gosec // G101: the name of an environment variable, not a credential
+)
+
+// useSharedAuth sets the username and the password with the given prefix to the
+// values of OCIS_NATS_AUTH_USERNAME and OCIS_NATS_AUTH_PASSWORD. It does this only
+// when the creds content, the creds file, the username and the password are all
+// empty, and when both variables have a value. So all other NATS credentials win
+// over the shared credentials, also the credentials from a config file.
+func useSharedAuth(s reflect.Value, prefix string, creds, file reflect.Value) {
+	if creds.String() != "" || file.String() != "" {
+		return
+	}
+	userField, ok := stringField(s.Type(), prefix+authUsernameSuffix)
+	if !ok {
+		return
+	}
+	passField, ok := stringField(s.Type(), prefix+authPasswordSuffix)
+	if !ok {
+		return
+	}
+	user := s.FieldByIndex(userField.Index)
+	pass := s.FieldByIndex(passField.Index)
+	if user.String() != "" || pass.String() != "" {
+		return
+	}
+	sharedUser, sharedPass := os.Getenv(SharedAuthUsernameEnv), os.Getenv(SharedAuthPasswordEnv)
+	if sharedUser == "" || sharedPass == "" {
+		return
+	}
+	user.SetString(sharedUser)
+	pass.SetString(sharedPass)
 }
 
 // authScope returns the scope of the username and the password with the given prefix.

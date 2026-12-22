@@ -128,6 +128,12 @@ def filter_tls_noise(proc):
 
 
 def main() -> int:
+    # The nats service listens on 0.0.0.0, so it requires authentication.
+    # All ocis processes of the test get the credentials from the environment.
+    os.environ.update({
+        "OCIS_NATS_AUTH_USERNAME": "ocis",
+        "OCIS_NATS_AUTH_PASSWORD": "some-nats-password",
+    })
     e2e_args = os.environ.get("E2E_ARGS", "").strip()
     if not e2e_args:
         print("E2E_ARGS is required, e.g. E2E_ARGS='--run-part 1' python3 run-e2e.py",

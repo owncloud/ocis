@@ -40,6 +40,10 @@ services:
       MICRO_REGISTRY_ADDRESS: 127.0.0.1:9233
       NATS_NATS_HOST: 0.0.0.0
       NATS_NATS_PORT: 9233
+      # other containers can reach the NATS server, so set NATS_AUTH_USERNAME and
+      # NATS_AUTH_PASSWORD. Without them, oCIS starts only with INSECURE=true.
+      OCIS_NATS_AUTH_USERNAME: "${NATS_AUTH_USERNAME:-}"
+      OCIS_NATS_AUTH_PASSWORD: "${NATS_AUTH_PASSWORD:-}"
       PROXY_CSP_CONFIG_FILE_LOCATION: /etc/ocis/csp.yaml
       # these three vars are needed to the csp config file to include the web office apps and the importer
       ONLYOFFICE_DOMAIN: ${ONLYOFFICE_DOMAIN:-onlyoffice.owncloud.test}

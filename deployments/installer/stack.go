@@ -96,6 +96,10 @@ func (st *Stack) netName(key string) string { return st.Project + "_" + key }
 
 const ocisImage = "${OCIS_DOCKER_IMAGE}:${OCIS_DOCKER_TAG}"
 
+// natsAuthUsername is the NATS username of all oCIS containers. The password
+// is the generated secret NATS_AUTH_PASSWORD in .env.
+const natsAuthUsername = "ocis"
+
 var ocisVolumes = []string{"${DATA_DIR}/ocis-config:/etc/ocis", "${DATA_DIR}/ocis-data:/var/lib/ocis"}
 
 // BuildStack derives all services, routes and volumes from the settings.
@@ -124,6 +128,9 @@ func BuildStack(s *Settings, project string) *Stack {
 			KV{"MICRO_REGISTRY_ADDRESS", "127.0.0.1:9233"},
 			KV{"NATS_NATS_HOST", "0.0.0.0"},
 			KV{"NATS_NATS_PORT", "9233"},
+			// the extra containers can reach NATS, so NATS requires authentication
+			KV{"OCIS_NATS_AUTH_USERNAME", natsAuthUsername},
+			KV{"OCIS_NATS_AUTH_PASSWORD", "${NATS_AUTH_PASSWORD}"},
 		)
 	}
 	if s.Office == OfficeCollabora {
@@ -359,6 +366,8 @@ func BuildStack(s *Settings, project string) *Stack {
 				{"OCIS_EVENTS_ENDPOINT", "ocis:9233"},
 				{"OCIS_CACHE_STORE_NODES", "ocis:9233"},
 				{"MICRO_REGISTRY_ADDRESS", "ocis:9233"},
+				{"OCIS_NATS_AUTH_USERNAME", natsAuthUsername},
+				{"OCIS_NATS_AUTH_PASSWORD", "${NATS_AUTH_PASSWORD}"},
 				{"STORAGE_USERS_ENABLE_VAULT_MODE", "true"},
 				{"STORAGE_USERS_SERVICE_NAME", "storage-users-vault"},
 				{"STORAGE_USERS_GRPC_ADDR", "storage-users-vault:9285"},
@@ -466,6 +475,8 @@ func collaborationService(s *Settings, name, appName, product, appAddr, icon, in
 			{"COLLABORATION_HTTP_ADDR", "0.0.0.0:9300"},
 			{"MICRO_REGISTRY", "nats-js-kv"},
 			{"MICRO_REGISTRY_ADDRESS", "ocis:9233"},
+			{"OCIS_NATS_AUTH_USERNAME", natsAuthUsername},
+			{"OCIS_NATS_AUTH_PASSWORD", "${NATS_AUTH_PASSWORD}"},
 			{"COLLABORATION_WOPI_SRC", "http://" + name + ":9300"},
 			{"COLLABORATION_APP_NAME", appName},
 			{"COLLABORATION_APP_PRODUCT", product},

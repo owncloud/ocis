@@ -1,11 +1,24 @@
-Security: Enforce authentication on the bundled NATS event bus
+Security: Require authentication for the embedded NATS server
 
-The embedded NATS server was started without any authentication, so any client
-able to reach the port could subscribe to and publish forged internal events
-(postprocessing/antivirus verdicts, upload finalize/revert, notifications).
-The server now enforces the existing event-bus credentials
-(OCIS_EVENTS_AUTH_USERNAME / OCIS_EVENTS_AUTH_PASSWORD), warns when bound to a
-non-loopback address without authentication, and the example deployments no
-longer expose the broker without credentials.
+The embedded nats service did not check the credentials of its clients. We
+added a username and a password for the nats service. Set
+`OCIS_NATS_AUTH_USERNAME` and `OCIS_NATS_AUTH_PASSWORD` to enable
+authentication. All NATS clients of oCIS also read these two variables. The
+events, the caches, the persistent stores, and the service registry use them
+when they have no other NATS credentials.
 
+The nats service now refuses to start in these cases:
+
+- Only one of the two variables has a value.
+- The nats service listens on an address that is not a loopback address, and
+  it has no credentials. Set `OCIS_INSECURE=true` to start without
+  authentication. Use this only for tests.
+
+This is a breaking change for deployments that set `NATS_NATS_HOST` to an
+address like `0.0.0.0`, for example the Helm chart and the Docker Compose
+examples. Set the two variables for the nats service and for each process or
+container that connects to it. The example deployments and the installer now
+set these variables. The installer generates the password.
+
+https://github.com/owncloud/ocis/pull/13820
 https://github.com/owncloud/ocis/pull/12317

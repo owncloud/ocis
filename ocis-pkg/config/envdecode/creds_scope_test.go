@@ -205,3 +205,106 @@ func TestResolveCredsScopePrefixedPointerStruct(t *testing.T) {
 		t.Errorf("events creds %q, want %q", cfg.Events.Creds, "global")
 	}
 }
+
+type sharedAuthEvents struct {
+	AuthUsername string `env:"TEST_EVENTS_AUTH_USERNAME;TEST_SVC_EVENTS_AUTH_USERNAME"`
+	AuthPassword string `env:"TEST_EVENTS_AUTH_PASSWORD;TEST_SVC_EVENTS_AUTH_PASSWORD"`
+	CredsFile    string `env:"TEST_NATS_CREDS_FILE;TEST_SVC_EVENTS_CREDS_FILE"`
+	Creds        string `env:"TEST_NATS_CREDS;TEST_SVC_EVENTS_CREDS"`
+}
+
+func TestUseSharedAuth(t *testing.T) {
+	tests := []struct {
+		name     string
+		env      map[string]string
+		preset   sharedAuthEvents // values from a config file
+		wantUser string
+		wantPass string
+		wantFile string
+	}{
+		{
+			name: "no variables",
+		},
+		{
+			name:     "shared credentials fill empty credentials",
+			env:      map[string]string{SharedAuthUsernameEnv: "shared", SharedAuthPasswordEnv: "secret"},
+			wantUser: "shared",
+			wantPass: "secret",
+		},
+		{
+			name: "shared username alone is not used",
+			env:  map[string]string{SharedAuthUsernameEnv: "shared"},
+		},
+		{
+			name: "shared password alone is not used",
+			env:  map[string]string{SharedAuthPasswordEnv: "secret"},
+		},
+		{
+			name: "global events credentials win over shared credentials",
+			env: map[string]string{
+				SharedAuthUsernameEnv: "shared", SharedAuthPasswordEnv: "secret",
+				"TEST_EVENTS_AUTH_USERNAME": "events", "TEST_EVENTS_AUTH_PASSWORD": "events-secret",
+			},
+			wantUser: "events",
+			wantPass: "events-secret",
+		},
+		{
+			name: "service credentials win over shared credentials",
+			env: map[string]string{
+				SharedAuthUsernameEnv: "shared", SharedAuthPasswordEnv: "secret",
+				"TEST_SVC_EVENTS_AUTH_USERNAME": "svc", "TEST_SVC_EVENTS_AUTH_PASSWORD": "svc-secret",
+			},
+			wantUser: "svc",
+			wantPass: "svc-secret",
+		},
+		{
+			name: "a username without a password is kept and not completed",
+			env: map[string]string{
+				SharedAuthUsernameEnv: "shared", SharedAuthPasswordEnv: "secret",
+				"TEST_SVC_EVENTS_AUTH_USERNAME": "svc",
+			},
+			wantUser: "svc",
+		},
+		{
+			name: "a creds file wins over shared credentials",
+			env: map[string]string{
+				SharedAuthUsernameEnv: "shared", SharedAuthPasswordEnv: "secret",
+				"TEST_NATS_CREDS_FILE": "/global.creds",
+			},
+			wantFile: "/global.creds",
+		},
+		{
+			name:     "credentials from a config file win over shared credentials",
+			env:      map[string]string{SharedAuthUsernameEnv: "shared", SharedAuthPasswordEnv: "secret"},
+			preset:   sharedAuthEvents{AuthUsername: "yaml", AuthPassword: "yaml-secret"},
+			wantUser: "yaml",
+			wantPass: "yaml-secret",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+			cfg := tt.preset
+			_ = Decode(&cfg) // the only possible error is "no env var is set"
+			if cfg.AuthUsername != tt.wantUser || cfg.AuthPassword != tt.wantPass || cfg.CredsFile != tt.wantFile {
+				t.Errorf("got user %q pass %q file %q, want user %q pass %q file %q",
+					cfg.AuthUsername, cfg.AuthPassword, cfg.CredsFile, tt.wantUser, tt.wantPass, tt.wantFile)
+			}
+		})
+	}
+}
+
+// TestUseSharedAuthRealStruct pins useSharedAuth against a real production struct.
+func TestUseSharedAuthRealStruct(t *testing.T) {
+	t.Setenv(SharedAuthUsernameEnv, "shared")
+	t.Setenv(SharedAuthPasswordEnv, "secret")
+
+	var c shared.Cache
+	_ = Decode(&c)
+	if c.AuthUsername != "shared" || c.AuthPassword != "secret" {
+		t.Errorf("got user %q pass %q, want user %q pass %q", c.AuthUsername, c.AuthPassword, "shared", "secret")
+	}
+}
