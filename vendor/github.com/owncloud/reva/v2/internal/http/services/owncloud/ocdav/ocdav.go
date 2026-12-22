@@ -34,6 +34,7 @@ import (
 	"github.com/mitchellh/mapstructure"
 	"github.com/owncloud/reva/v2/internal/http/services/owncloud/ocdav/config"
 	"github.com/owncloud/reva/v2/internal/http/services/owncloud/ocdav/net"
+	"github.com/owncloud/reva/v2/internal/http/services/owncloud/ocdav/propfind"
 	"github.com/owncloud/reva/v2/pkg/appctx"
 	ctxpkg "github.com/owncloud/reva/v2/pkg/ctx"
 	"github.com/owncloud/reva/v2/pkg/errtypes"
@@ -214,6 +215,10 @@ func (s *svc) Handler() http.Handler {
 			base = path.Join(base, "webdav")
 			ctx := context.WithValue(ctx, net.CtxKeyBaseURI, base)
 			r = r.WithContext(ctx)
+			// answer the desktop client connection check before anything else, it must not touch any storage
+			if r.Method == MethodPropfind && !s.c.ResolveLegacyRootProperties && propfind.HandleLegacyRootProbe(w, r) {
+				return
+			}
 			s.webDavHandler.Handler(s).ServeHTTP(w, r)
 			return
 		case "dav":

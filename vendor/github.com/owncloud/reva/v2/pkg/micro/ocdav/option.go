@@ -72,6 +72,7 @@ type Options struct {
 	AllowedMethods                      []string
 	AllowDepthInfinity                  bool
 	DisablePropfindPublicLinkResolution bool
+	ResolveLegacyRootProperties         bool
 
 	RegisterTTL      time.Duration
 	RegisterInterval time.Duration
@@ -119,6 +120,13 @@ func AllowDepthInfinity(val bool) Option {
 func DisablePropfindPublicLinkResolution(val bool) Option {
 	return func(o *Options) {
 		o.DisablePropfindPublicLinkResolution = val
+	}
+}
+
+// ResolveLegacyRootProperties provides a function to set the ResolveLegacyRootProperties option.
+func ResolveLegacyRootProperties(val bool) Option {
+	return func(o *Options) {
+		o.ResolveLegacyRootProperties = val
 	}
 }
 

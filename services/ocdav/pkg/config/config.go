@@ -40,6 +40,8 @@ type Config struct {
 	AllowPropfindDepthInfinity bool `yaml:"allow_propfind_depth_infinity" env:"OCDAV_ALLOW_PROPFIND_DEPTH_INFINITY" desc:"Allow the use of depth infinity in PROPFINDS. When enabled, a propfind will traverse through all subfolders. If many subfolders are expected, depth infinity can cause heavy server load and/or delayed response times." introductionVersion:"pre5.0"`
 
 	DisablePropfindPublicLinkResolution bool `yaml:"disable_propfind_public_link_resolution" env:"OCDAV_DISABLE_PROPFIND_PUBLIC_LINK_RESOLUTION" desc:"Disable the resolution of public link shares when answering PROPFIND requests. When disabled, the oc:share-type property will not be populated with public link share information, which can reduce load on services for large collections." introductionVersion:"9.0.0"`
+
+	ResolveLegacyRootProperties bool `yaml:"resolve_legacy_root_properties" env:"OCDAV_RESOLVE_LEGACY_ROOT_PROPERTIES" desc:"Compute the properties of the legacy WebDAV root for the connection check of the desktop client. The desktop client regularly sends a PROPFIND with Depth 0 and 'Prefer: return=minimal' for only getlastmodified to /remote.php/webdav/ to check its login. By default, this request is answered without accessing storage, with a 200 OK status and no properties. Enable this to compute the root properties instead, which needs a lookup of all spaces and received shares of the user and can cause heavy load with many desktop clients." introductionVersion:"9.0.1"`
 }
 
 type Log struct {

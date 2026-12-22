@@ -190,7 +190,7 @@ func Scrub(str, repl string) string {
 // WordSplit splits a string into words. Returns a slice of words.
 // If there is no word in a string, return nil.
 //
-// A word consists of Unicode letters, excluding certain CJK ideograph ranges.
+// A word consists of Unicode letters, excluding Han ideographs.
 // It may also contain ASCII apostrophes and hyphens, but cannot start with them.
 // The classification does not use the system locale.
 func WordSplit(str string) []string {
