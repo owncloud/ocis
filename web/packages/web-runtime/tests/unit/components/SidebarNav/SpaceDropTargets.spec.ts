@@ -29,16 +29,7 @@ describe('SpaceDropTargets', () => {
   async function getWrapper({ folderPath = '/sub', canMove = true } = {}) {
     vi.useFakeTimers()
     const source = testSpace('Source')
-    const wrapper = mount(SpaceDropTargets, {
-      props: { anchor: document.createElement('div') },
-      global: {
-        plugins: [...defaultPlugins({ piniaOptions: { stubActions: false } })],
-        stubs: { Teleport: true }
-      }
-    })
-    useSpacesStore().spaces = [source, testSpace('Other'), testSpace('Read only', false)]
-    const drag = useResourceDragStore()
-    drag.active = {
+    const session = {
       space: source,
       folder: mock<Resource>({ path: folderPath }),
       resources: [mock<Resource>()],
@@ -46,6 +37,16 @@ describe('SpaceDropTargets', () => {
       canCopy: true,
       canMove
     }
+    const wrapper = mount(SpaceDropTargets, {
+      props: { anchor: document.createElement('div'), session },
+      global: {
+        plugins: [...defaultPlugins({ piniaOptions: { stubActions: false } })],
+        stubs: { Teleport: true }
+      }
+    })
+    useSpacesStore().spaces = [source, testSpace('Other'), testSpace('Read only', false)]
+    const drag = useResourceDragStore()
+    drag.active = session
     await vi.advanceTimersByTimeAsync(250)
     const item = (id: string) => wrapper.get(`[data-space-id="${id}"]`)
     return { wrapper, drag, item }

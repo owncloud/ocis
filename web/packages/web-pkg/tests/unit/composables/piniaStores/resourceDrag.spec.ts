@@ -98,4 +98,15 @@ describe('resource drag', () => {
     drag.clear()
     expect(dragOver(['application/x-owncloud-resources'])).toBe('copy')
   })
+  it('removes its listeners on clear', () => {
+    const drag = useResourceDragStore()
+    drag.start(dragEvent(), mock<SpaceResource>(), [file('a')])
+    drag.clear()
+    drag.active = mock()
+    const event = new Event('dragover')
+    const dataTransfer = { types: ['application/x-owncloud-resources'], dropEffect: 'copy' }
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+    document.dispatchEvent(event)
+    expect(dataTransfer.dropEffect).toBe('copy')
+  })
 })

@@ -19,6 +19,15 @@ export type ResourceDrag = {
   canMove: boolean
 }
 
+/** What the resources allow, `folder` is the folder they are listed in. */
+export const getDragPermissions = (resources: Resource[], folder: Resource) => {
+  const canCopy =
+    !!folder &&
+    resources.every((r) => (r.type === 'file' || r.type === 'folder') && r.canDownload?.())
+  const canMove = canCopy && resources.every((r) => !r.locked && canBeMoved(r, folder.path))
+  return { canCopy, canMove }
+}
+
 export const useResourceDragStore = defineStore('resourceDrag', () => {
   const active = shallowRef<ResourceDrag>()
   const resourcesStore = useResourcesStore()
@@ -44,10 +53,7 @@ export const useResourceDragStore = defineStore('resourceDrag', () => {
     }
 
     const folder = resourcesStore.currentFolder
-    const canCopy =
-      !!folder &&
-      resources.every((r) => (r.type === 'file' || r.type === 'folder') && r.canDownload?.())
-    const canMove = canCopy && resources.every((r) => !r.locked && canBeMoved(r, folder.path))
+    const { canCopy, canMove } = getDragPermissions(resources, folder)
 
     const token = uuidV4()
     event.dataTransfer.setData(dragType, token)

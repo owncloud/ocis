@@ -39,6 +39,10 @@ const slots = {
 }
 
 describe('OcSidebarNav', () => {
+  afterEach(() => {
+    useResourceDragStore().clear()
+  })
+
   it('displays a bottom slot if given', () => {
     const { wrapper } = getWrapper()
     expect(wrapper.findAll('.footer').length).toBe(1)
@@ -353,6 +357,40 @@ describe('OcSidebarNav', () => {
       await wrapper.get('[data-space-id="target"]').trigger('drop', { dataTransfer })
       expect(moveToSpace).not.toHaveBeenCalled()
       expect(await openPanel()).toBe(false)
+    })
+
+    it('does not open the space list while an item is being deleted', async () => {
+      const { resourcesStore, openPanel } = setupDrag()
+      resourcesStore.addResourcesIntoDeleteQueue(['b'])
+      expect(await openPanel()).toBe(false)
+    })
+
+    it('closes the space list when an item becomes unavailable during the drag', async () => {
+      const { wrapper, resourcesStore, openPanel } = setupDrag()
+      expect(await openPanel()).toBe(true)
+      resourcesStore.addResourcesIntoDeleteQueue(['b'])
+      await nextTick()
+      expect(wrapper.find('.oc-space-drop-targets').exists()).toBe(false)
+    })
+
+    it('does not move an item into its own space that got locked during the drag', async () => {
+      const { wrapper, dataTransfer, resources, resourcesStore, openPanel, drag, file } =
+        setupDrag()
+      Object.assign(drag.active.space, {
+        type: 'space',
+        driveType: 'project',
+        name: 'source',
+        disabled: false,
+        canUpload: () => true
+      })
+      useSpacesStore().spaces = [...useSpacesStore().spaces, drag.active.space]
+      const locked = file(resources[0].id)
+      locked.locked = true
+      resourcesStore.resources = [locked, resources[1]]
+      expect(await openPanel()).toBe(true)
+      expect(wrapper.get('[data-space-id="source"]').text()).toContain('Cannot be moved')
+      await wrapper.get('[data-space-id="source"]').trigger('drop', { dataTransfer })
+      expect(moveToSpace).not.toHaveBeenCalled()
     })
 
     it('keeps the browser from opening a drop on the Spaces link', () => {

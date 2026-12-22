@@ -59,12 +59,14 @@ import { useEventListener } from '@vueuse/core'
 import { isProjectSpaceResource, type SpaceResource } from '@ownclouders/web-client'
 import {
   ResourceIcon,
+  type ResourceDrag,
   useResourceDragStore,
   useSpacesStore,
   useUserStore
 } from '@ownclouders/web-pkg'
 
-const { anchor } = defineProps<{ anchor: HTMLElement }>()
+// the drag with its current items, see SidebarNav
+const { anchor, session } = defineProps<{ anchor: HTMLElement; session: ResourceDrag }>()
 const emit = defineEmits<{
   close: []
   move: [target: SpaceResource]
@@ -75,7 +77,7 @@ const userStore = useUserStore()
 const resourceDrag = useResourceDragStore()
 const { $ngettext } = useGettext()
 const heading = computed(() => {
-  const count = resourceDrag.active?.resources.length ?? 0
+  const count = session?.resources.length ?? 0
   return $ngettext('Copy or move %{count} item to', 'Copy or move %{count} items to', count, {
     count: String(count)
   })
@@ -139,14 +141,13 @@ onMounted(() => {
 useEventListener(window, 'resize', updatePosition)
 
 const isCurrentRoot = (space: SpaceResource) =>
-  space.id === resourceDrag.active?.space.id && ['', '/'].includes(resourceDrag.active.folder.path)
+  space.id === session?.space.id && ['', '/'].includes(session.folder.path)
 
 // a drop on the source space is a move, other spaces get a copy
-const isMoveBlocked = (space: SpaceResource) =>
-  space.id === resourceDrag.active?.space.id && !resourceDrag.active.canMove
+const isMoveBlocked = (space: SpaceResource) => space.id === session?.space.id && !session.canMove
 
 const canDrop = (space: SpaceResource) =>
-  !!resourceDrag.active?.canCopy &&
+  !!session?.canCopy &&
   !isCurrentRoot(space) &&
   !isMoveBlocked(space) &&
   space.canUpload({ user: userStore.user })
@@ -159,7 +160,7 @@ const hover = (space: SpaceResource, event: DragEvent) => {
   }
   event.dataTransfer.dropEffect = !allowed
     ? 'none'
-    : space.id === resourceDrag.active.space.id
+    : space.id === session.space.id
       ? 'move'
       : 'copy'
 }

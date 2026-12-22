@@ -54,6 +54,7 @@
       <space-drop-targets
         v-if="spaceTargetAnchor"
         :anchor="spaceTargetAnchor"
+        :session="spaceDropSession"
         @close="spaceTargetAnchor = null"
         @move="moveToSpace"
       />
@@ -96,8 +97,10 @@ import {
   getBackendVersion,
   useMoveFilesToSpace,
   useFileActionsDelete,
+  getDragPermissions,
   useResourceDragStore,
-  useResourcesStore
+  useResourcesStore,
+  type ResourceDrag
 } from '@ownclouders/web-pkg'
 
 type NavItemRef = InstanceType<typeof SidebarNavItem>
@@ -138,25 +141,35 @@ export default defineComponent({
       return { space, resources: current }
     }
 
-    // The drag with its current items, unless one of them is gone or being deleted.
-    const getSpaceDropSession = () => {
+    // The drag with its current items and what they allow, unless one of them is gone or being deleted.
+    const spaceDropSession = computed<ResourceDrag>(() => {
       const selection = resourceDrag.active && getDropSelection()
       if (
         !selection ||
         selection.resources.some(({ id }) => resourcesStore.deleteQueue.includes(id))
       ) {
-        return
+        return undefined
       }
-      return { ...resourceDrag.active, resources: selection.resources }
-    }
+      const { resources } = selection
+      return {
+        ...resourceDrag.active,
+        resources,
+        ...getDragPermissions(resources, resourceDrag.active.folder)
+      }
+    })
+
+    watch(spaceDropSession, (session) => {
+      if (!session) {
+        spaceTargetAnchor.value = null
+      }
+    })
 
     const openSpaceTargets = (link: NavItem, event: DragEvent) => {
       if (
         moving.value ||
         !link.acceptsSpaceFileDrops ||
-        !resourceDrag.active?.canCopy ||
         !resourceDrag.accepts(event) ||
-        !getSpaceDropSession()
+        !spaceDropSession.value?.canCopy
       ) {
         return
       }
@@ -165,7 +178,7 @@ export default defineComponent({
     }
 
     const moveToSpace = (target: SpaceResource) => {
-      const session = getSpaceDropSession()
+      const session = spaceDropSession.value
       resourceDrag.clear()
       if (session) {
         void move(session, target)
@@ -305,6 +318,7 @@ export default defineComponent({
       navItemRefs,
       backendVersion,
       spaceTargetAnchor,
+      spaceDropSession,
       openSpaceTargets,
       moveToSpace
     }
