@@ -9,4 +9,4 @@ We removed the `CDN` build option; `require.js` is always loaded from the
 bundled file. The `Buffer` global is still available and is now set up by the
 bundled runtime.
 
-https://github.com/owncloud/ocis/pull/TODO-add-this-tickets-pr-number
+https://github.com/owncloud/ocis/pull/13824
