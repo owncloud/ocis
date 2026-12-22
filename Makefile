@@ -292,6 +292,9 @@ changelog-lint:
 	  if [ $${#title} -gt 80 ]; then \
 	    echo "$$f: title too long ($${#title}/80)"; FAILED=1; \
 	  fi; \
+	  case "$$(printf '%s' "$$title" | sed -E 's/[[:space:]]+$$//')" in \
+	    *[.!?]) echo "$$f: title must not end with '.', '!' or '?'"; FAILED=1 ;; \
+	  esac; \
 	done < <(find changelog -mindepth 2 -name "*.md" -print0); \
 	exit $$FAILED
 
