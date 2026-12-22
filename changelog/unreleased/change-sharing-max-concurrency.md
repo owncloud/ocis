@@ -10,4 +10,4 @@ The default is now 10. The share manager reads up to 10 documents at the same
 time. The total number of storage calls does not change. Set a lower value if
 the system storage cannot handle the parallel requests.
 
-https://github.com/owncloud/ocis/pull/13817
+https://github.com/owncloud/ocis/pull/13818
