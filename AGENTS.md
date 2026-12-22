@@ -91,8 +91,7 @@ becomes a one-line entry in the release notes (generated with git-cliff, see
 
 In addition to the template:
 
-- Check the title rules from the template yourself: `make changelog-lint` only checks the length,
-  and a trailing `.`, `!` or `?` fails only later, when the release is built.
+- Run `make changelog-lint`. It checks the title rules from the template (CI runs it too).
 - Write the body for administrators. Mention new or changed env vars.
 - You can add the PR URL right after you open the pull request.
 - Use `Change:` for anything that changes behaviour for existing installations: a new default, a removed

@@ -12,6 +12,6 @@ https://github.com/owncloud/ocis/issues/1234
 
 Note: The first line starts with one of these prefixes, spelled exactly like this:
 Bugfix (for bug fixes), Enhancement (for new features), Change (for breaking
-changes), Security (for security related topics). The title after the prefix has
-at most 80 characters and must not end with ".", "!" or "?".
+changes), Security (for security related topics). The whole first line, prefix
+included, has at most 80 characters and must not end with ".", "!" or "?".
 
