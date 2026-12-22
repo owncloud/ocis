@@ -80,29 +80,21 @@ the generated release notes; the individual commits on your branch do not land o
 ### Changelog entry
 
 Every change to production code needs a file in `changelog/unreleased/`. Changes that only touch
-tests, CI or docs need none. Name the file after the change, e.g. `bugfix-graph-empty-group-name.md`.
+tests, CI or docs need none. Follow [changelog/TEMPLATE](changelog/TEMPLATE) and
+[changelog/README.md](changelog/README.md). Name the file after the change, e.g.
+`bugfix-graph-empty-group-name.md`.
 
 You need both the changelog entry and a good PR title. They feed different documents: the changelog
 entry goes into the detailed changelog for administrators (generated with calens), and the PR title
 becomes a one-line entry in the release notes (generated with git-cliff, see
 [COMMIT_CONVENTION.md](COMMIT_CONVENTION.md)).
 
-```markdown
-Bugfix: Handle empty group names in the graph service
+In addition to the template:
 
-Creating a group with an empty name returned a 500. The graph service now
-rejects it with a 400 and a descriptive error message.
-
-https://github.com/owncloud/ocis/pull/12345
-```
-
-- Line 1: `Bugfix:`, `Enhancement:` or `Change:`, then a title.
-  - At most 80 characters.
-  - **No trailing `.`, `!` or `?`.** The release tooling rejects these, and `make changelog-lint` does not catch it.
-- Line 2: blank.
-- Body: what changed and why, written for administrators. Mention new or changed env vars.
-- Last line(s): a URL to the pull request and/or the issue. You can add the PR URL right after you
-  open the pull request.
+- Check the title rules from the template yourself: `make changelog-lint` only checks the length,
+  and a trailing `.`, `!` or `?` fails only later, when the release is built.
+- Write the body for administrators. Mention new or changed env vars.
+- You can add the PR URL right after you open the pull request.
 - Use `Change:` for anything that changes behaviour for existing installations: a new default, a removed
   option, a different API response. Say what an administrator has to do.
 - `Security:` is reserved for maintainers. Do not use it, and do not change existing `Security:` entries.

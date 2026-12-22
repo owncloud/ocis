@@ -10,6 +10,8 @@ in case there aren't any issue links) is used as the primary ID.
 https://github.com/owncloud/ocis/pull/55555
 https://github.com/owncloud/ocis/issues/1234
 
-Note: Possible keywords are Bugfixes (for bug fixes), Enhancement (for new features),
-Change (for breaking changes), Security (for security related topics)
+Note: The first line starts with one of these prefixes, spelled exactly like this:
+Bugfix (for bug fixes), Enhancement (for new features), Change (for breaking
+changes), Security (for security related topics). The title after the prefix has
+at most 80 characters and must not end with ".", "!" or "?".
 
