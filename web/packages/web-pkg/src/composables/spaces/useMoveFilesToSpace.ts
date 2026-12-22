@@ -6,7 +6,7 @@ import { createLocationSpaces } from '../../router'
 import { createFileRouteOptions } from '../../helpers/router'
 import { useRouter } from '../router'
 import { useClientService } from '../clientService'
-import { useMessages, useResourcesStore, useSpacesStore, type SpaceFileDrag } from '../piniaStores'
+import { useMessages, useResourcesStore, useSpacesStore, type ResourceDrag } from '../piniaStores'
 import { usePasteWorker } from '../webWorkers'
 import { useRefreshSizesAfterTransfer } from '../actions/helpers/useRefreshSizesAfterTransfer'
 
@@ -22,7 +22,12 @@ export const useMoveFilesToSpace = () => {
   const moving = ref(false)
 
   const move = async (
-    { sourceSpace, sourceFolder, files, canMove }: SpaceFileDrag,
+    {
+      space: sourceSpace,
+      folder: sourceFolder,
+      resources: files,
+      canMove
+    }: Pick<ResourceDrag, 'space' | 'folder' | 'resources' | 'canMove'>,
     target: SpaceResource
   ) => {
     if (moving.value) {

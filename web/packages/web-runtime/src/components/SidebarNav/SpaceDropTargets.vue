@@ -59,7 +59,7 @@ import { useEventListener } from '@vueuse/core'
 import { isProjectSpaceResource, type SpaceResource } from '@ownclouders/web-client'
 import {
   ResourceIcon,
-  useSpaceFileDragStore,
+  useResourceDragStore,
   useSpacesStore,
   useUserStore
 } from '@ownclouders/web-pkg'
@@ -72,10 +72,10 @@ const emit = defineEmits<{
 
 const spacesStore = useSpacesStore()
 const userStore = useUserStore()
-const fileDrag = useSpaceFileDragStore()
+const resourceDrag = useResourceDragStore()
 const { $ngettext } = useGettext()
 const heading = computed(() => {
-  const count = fileDrag.active?.files.length ?? 0
+  const count = resourceDrag.active?.resources.length ?? 0
   return $ngettext('Copy or move %{count} item to', 'Copy or move %{count} items to', count, {
     count: String(count)
   })
@@ -139,38 +139,40 @@ onMounted(() => {
 useEventListener(window, 'resize', updatePosition)
 
 const isCurrentRoot = (space: SpaceResource) =>
-  space.id === fileDrag.active?.sourceSpace.id &&
-  ['', '/'].includes(fileDrag.active.sourceFolder.path)
+  space.id === resourceDrag.active?.space.id && ['', '/'].includes(resourceDrag.active.folder.path)
 
 // a drop on the source space is a move, other spaces get a copy
 const isMoveBlocked = (space: SpaceResource) =>
-  space.id === fileDrag.active?.sourceSpace.id && !fileDrag.active.canMove
+  space.id === resourceDrag.active?.space.id && !resourceDrag.active.canMove
 
 const canDrop = (space: SpaceResource) =>
-  !isCurrentRoot(space) && !isMoveBlocked(space) && space.canUpload({ user: userStore.user })
+  !!resourceDrag.active?.canCopy &&
+  !isCurrentRoot(space) &&
+  !isMoveBlocked(space) &&
+  space.canUpload({ user: userStore.user })
 
 const hover = (space: SpaceResource, event: DragEvent) => {
-  const allowed = fileDrag.accepts(event) && canDrop(space)
+  const allowed = resourceDrag.accepts(event) && canDrop(space)
   hoveredId.value = allowed ? space.id : undefined
   if (!event.dataTransfer) {
     return
   }
   event.dataTransfer.dropEffect = !allowed
     ? 'none'
-    : space.id === fileDrag.active.sourceSpace.id
+    : space.id === resourceDrag.active.space.id
       ? 'move'
       : 'copy'
 }
 
 const drop = (space: SpaceResource, event: DragEvent) => {
-  if (fileDrag.accepts(event) && canDrop(space)) {
+  if (resourceDrag.accepts(event) && canDrop(space)) {
     emit('move', space)
   }
   emit('close')
 }
 
 watch(
-  () => fileDrag.active,
+  () => resourceDrag.active,
   (active) => {
     if (!active) {
       emit('close')

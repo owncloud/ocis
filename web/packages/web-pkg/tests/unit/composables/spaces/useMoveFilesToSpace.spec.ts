@@ -47,7 +47,10 @@ describe('useMoveFilesToSpace', () => {
     const { done } = getWrapper({
       setup: async ({ move }, mocks) => {
         mocks.$clientService.webdav.getFileInfo.mockRejectedValue(new Error('nope'))
-        await move({ sourceSpace, sourceFolder, files: [file], canMove: true }, target)
+        await move(
+          { space: sourceSpace, folder: sourceFolder, resources: [file], canMove: true },
+          target
+        )
       }
     })
     await done
@@ -64,7 +67,10 @@ describe('useMoveFilesToSpace', () => {
         mocks.$clientService.webdav.getFileInfo.mockResolvedValue(
           mock<Resource>({ canCreate: () => false })
         )
-        await move({ sourceSpace, sourceFolder, files: [file], canMove: true }, target)
+        await move(
+          { space: sourceSpace, folder: sourceFolder, resources: [file], canMove: true },
+          target
+        )
       }
     })
     await done
@@ -81,9 +87,9 @@ describe('useMoveFilesToSpace', () => {
         mocks.$clientService.webdav.getFileInfo.mockResolvedValue(targetRoot)
         await move(
           {
-            sourceSpace: target,
-            sourceFolder: mock<Resource>({ id: targetRoot.id }),
-            files: [file],
+            space: target,
+            folder: mock<Resource>({ id: targetRoot.id }),
+            resources: [file],
             canMove: true
           },
           target
@@ -100,7 +106,10 @@ describe('useMoveFilesToSpace', () => {
     const { done } = getWrapper({
       setup: async ({ move }, mocks) => {
         mocks.$clientService.webdav.getFileInfo.mockResolvedValue(targetRoot)
-        await move({ sourceSpace: target, sourceFolder, files: [file], canMove: false }, target)
+        await move(
+          { space: target, folder: sourceFolder, resources: [file], canMove: false },
+          target
+        )
       }
     })
     await done
@@ -113,7 +122,10 @@ describe('useMoveFilesToSpace', () => {
     const { done } = getWrapper({
       setup: async ({ move }, mocks) => {
         mocks.$clientService.webdav.getFileInfo.mockResolvedValue(targetRoot)
-        await move({ sourceSpace, sourceFolder, files: [file], canMove: false }, target)
+        await move(
+          { space: sourceSpace, folder: sourceFolder, resources: [file], canMove: false },
+          target
+        )
       }
     })
     await done
@@ -126,7 +138,10 @@ describe('useMoveFilesToSpace', () => {
     const { done } = getWrapper({
       setup: async ({ move }, mocks) => {
         mocks.$clientService.webdav.getFileInfo.mockResolvedValue(targetRoot)
-        await move({ sourceSpace, sourceFolder, files: [file], canMove: true }, target)
+        await move(
+          { space: sourceSpace, folder: sourceFolder, resources: [file], canMove: true },
+          target
+        )
       }
     })
     await done
@@ -142,7 +157,10 @@ describe('useMoveFilesToSpace', () => {
     const { done } = getWrapper({
       setup: async ({ move }, mocks) => {
         mocks.$clientService.webdav.getFileInfo.mockResolvedValue(targetRoot)
-        await move({ sourceSpace, sourceFolder, files: [file], canMove: true }, target)
+        await move(
+          { space: sourceSpace, folder: sourceFolder, resources: [file], canMove: true },
+          target
+        )
       }
     })
     await done
@@ -159,7 +177,10 @@ describe('useMoveFilesToSpace', () => {
     const { done } = getWrapper({
       setup: async ({ move }, mocks) => {
         mocks.$clientService.webdav.getFileInfo.mockResolvedValue(targetRoot)
-        await move({ sourceSpace, sourceFolder, files: [file], canMove: true }, target)
+        await move(
+          { space: sourceSpace, folder: sourceFolder, resources: [file], canMove: true },
+          target
+        )
       }
     })
     await done
@@ -181,7 +202,10 @@ describe('useMoveFilesToSpace', () => {
       setup: async ({ move }, mocks) => {
         useResourcesStore().selectedIds = [file.id, other.id]
         mocks.$clientService.webdav.getFileInfo.mockResolvedValue(targetRoot)
-        await move({ sourceSpace, sourceFolder, files: [file], canMove: true }, target)
+        await move(
+          { space: sourceSpace, folder: sourceFolder, resources: [file], canMove: true },
+          target
+        )
       }
     })
     await done
@@ -205,7 +229,10 @@ describe('useMoveFilesToSpace', () => {
       currentFolder: mock<Resource>({ id: 'elsewhere' }),
       setup: async ({ move }, mocks) => {
         mocks.$clientService.webdav.getFileInfo.mockResolvedValue(targetRoot)
-        await move({ sourceSpace, sourceFolder, files: [file], canMove: true }, target)
+        await move(
+          { space: sourceSpace, folder: sourceFolder, resources: [file], canMove: true },
+          target
+        )
       }
     })
     await done
@@ -225,7 +252,10 @@ describe('useMoveFilesToSpace', () => {
       currentFolder: sourceFolder,
       setup: async ({ move }, mocks) => {
         mocks.$clientService.webdav.getFileInfo.mockResolvedValue(targetRoot)
-        await move({ sourceSpace, sourceFolder, files: [file], canMove: true }, target)
+        await move(
+          { space: sourceSpace, folder: sourceFolder, resources: [file], canMove: true },
+          target
+        )
       }
     })
     await done

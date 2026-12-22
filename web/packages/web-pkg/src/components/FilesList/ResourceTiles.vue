@@ -49,10 +49,7 @@
           @mousedown="preventShiftTextSelection"
           @click="emitTileClick(resource)"
           @dragstart="dragStart(resource, $event)"
-          @dragend="
-            spaceFileDrag.clear()
-            resourceDrag.clear()
-          "
+          @dragend="resourceDrag.clear()"
           @dragenter.prevent="setDropStyling(resource, false, $event)"
           @dragleave.prevent="setDropStyling(resource, true, $event)"
           @drop="fileDropped(resource, $event)"
@@ -160,7 +157,6 @@ import {
   useTileSize,
   useResourceDragStore,
   useResourcesStore,
-  useSpaceFileDragStore,
   useViewSizeMax,
   useEmbedMode,
   useCanBeOpenedWithSecureView,
@@ -212,7 +208,6 @@ const emit = defineEmits<Emits>()
 const { $gettext } = useGettext()
 const router = useRouter()
 const resourcesStore = useResourcesStore()
-const spaceFileDrag = useSpaceFileDragStore()
 const resourceDrag = useResourceDragStore()
 const { getDefaultAction } = useFileActions()
 const { getMatchingSpace } = useGetMatchingSpace()
@@ -496,7 +491,7 @@ const setDragItem = async (item: Resource, event: DragEvent) => {
   unref(ghostElementRef).$el.style.top = '-99999px'
   event.dataTransfer.setDragImage(unref(ghostElementRef).$el, 0, 0)
   event.dataTransfer.dropEffect = 'move'
-  event.dataTransfer.effectAllowed = spaceFileDrag.active ? 'copyMove' : 'move'
+  event.dataTransfer.effectAllowed = resourceDrag.active?.canCopy ? 'copyMove' : 'move'
 }
 const dragStart = async (resource: Resource, event: DragEvent) => {
   if (!dragDrop) {
@@ -506,7 +501,6 @@ const dragStart = async (resource: Resource, event: DragEvent) => {
     event.preventDefault()
     return
   }
-  spaceFileDrag.start(space, resource, event)
   if (!isResourceSelected(resource)) {
     toggleSelection(resource)
   }

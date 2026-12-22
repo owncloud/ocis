@@ -2,12 +2,7 @@ import { nextTick } from 'vue'
 import SidebarNav from '../../../../src/components/SidebarNav/SidebarNav.vue'
 import sidebarNavItemFixtures from '../../../__fixtures__/sidebarNavItems'
 import type { Resource, SpaceResource } from '@ownclouders/web-client'
-import {
-  useResourceDragStore,
-  useResourcesStore,
-  useSpaceFileDragStore,
-  useSpacesStore
-} from '@ownclouders/web-pkg'
+import { useResourceDragStore, useResourcesStore, useSpacesStore } from '@ownclouders/web-pkg'
 import { mock } from 'vitest-mock-extended'
 import {
   defaultComponentMocks,
@@ -51,7 +46,7 @@ describe('OcSidebarNav', () => {
       ]
     })
     const spacesStore = useSpacesStore()
-    const fileDrag = useSpaceFileDragStore()
+    const fileDrag = useResourceDragStore()
     vi.useFakeTimers()
     const testSpace = (id: string, driveType: string, disabled = false) =>
       mock<SpaceResource>({
@@ -72,15 +67,17 @@ describe('OcSidebarNav', () => {
       testSpace('Disabled', 'project', true)
     ]
     const navItem = wrapper.find('sidebar-nav-item-stub')
-    const dataTransfer = { types: ['application/x-owncloud-space-file-drag'], dropEffect: 'none' }
+    const dataTransfer = { types: ['application/x-owncloud-resources'], dropEffect: 'none' }
     try {
       await navItem.trigger('dragenter', { dataTransfer: { types: ['Files'] } })
       expect(wrapper.find('.oc-space-drop-targets').exists()).toBe(false)
 
       fileDrag.active = {
-        sourceSpace: personal,
-        sourceFolder: { path: '/' } as Resource,
-        files: [],
+        space: personal,
+        folder: { path: '/' } as Resource,
+        resources: [],
+        token: 'token',
+        canCopy: true,
         canMove: true
       }
       for (let hover = 0; hover < 2; hover++) {

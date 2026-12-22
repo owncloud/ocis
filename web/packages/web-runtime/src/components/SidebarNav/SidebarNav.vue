@@ -46,10 +46,7 @@
             'trash-drag-active': link.acceptsTrashDrops && trashHovered
           }"
           @dragenter="openSpaceTargets(link, $event)"
-          @dragover="
-            onDragOver(link, $event)
-            openSpaceTargets(link, $event)
-          "
+          @dragover="onNavDragOver(link, $event)"
           @dragleave="onDragLeave"
           @drop="onDrop(link, $event)"
         />
@@ -97,7 +94,6 @@ import { NavItem } from '../../helpers/navItems'
 import {
   useCapabilityStore,
   getBackendVersion,
-  useSpaceFileDragStore,
   useMoveFilesToSpace,
   useFileActionsDelete,
   useResourceDragStore,
@@ -124,12 +120,17 @@ export default defineComponent({
     const navItemRefs = ref<Record<string, NavItemRef>>({})
     const highlighterAttrs = ref<Record<string, unknown>>({})
     const capabilityStore = useCapabilityStore()
-    const fileDrag = useSpaceFileDragStore()
+    const resourceDrag = useResourceDragStore()
     const { move, moving } = useMoveFilesToSpace()
     const spaceTargetAnchor = ref<HTMLElement>(null)
 
     const openSpaceTargets = (link: NavItem, event: DragEvent) => {
-      if (moving.value || !link.acceptsSpaceFileDrops || !fileDrag.accepts(event)) {
+      if (
+        moving.value ||
+        !link.acceptsSpaceFileDrops ||
+        !resourceDrag.active?.canCopy ||
+        !resourceDrag.accepts(event)
+      ) {
         return
       }
       event.preventDefault()
@@ -137,13 +138,13 @@ export default defineComponent({
     }
 
     const moveToSpace = (target: SpaceResource) => {
-      const session = fileDrag.active
-      fileDrag.clear()
+      const session = resourceDrag.active
+      resourceDrag.clear()
       if (session) {
         void move(session, target)
       }
     }
-    const resourceDrag = useResourceDragStore()
+
     const resourcesStore = useResourcesStore()
     const { actions } = useFileActionsDelete()
     const trashHovered = ref(false)
@@ -186,6 +187,11 @@ export default defineComponent({
         event.preventDefault()
         event.dataTransfer.dropEffect = 'move'
       }
+    }
+
+    const onNavDragOver = (link: NavItem, event: DragEvent) => {
+      onDragOver(link, event)
+      openSpaceTargets(link, event)
     }
 
     const onDragLeave = (event: DragEvent) => {
@@ -274,6 +280,7 @@ export default defineComponent({
       trashHovered,
       resourceDrag,
       onDragOver,
+      onNavDragOver,
       onDragLeave,
       onDrop,
       highlighterAttrs,

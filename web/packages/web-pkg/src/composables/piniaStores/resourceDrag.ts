@@ -2,11 +2,26 @@ import { defineStore } from 'pinia'
 import { shallowRef } from 'vue'
 import { v4 as uuidV4 } from 'uuid'
 import type { Resource, SpaceResource } from '@ownclouders/web-client'
+import { useResourcesStore } from './resources'
+import { canBeMoved } from '../../helpers/permissions'
 
 const dragType = 'application/x-owncloud-resources'
 
+export type ResourceDrag = {
+  space: SpaceResource
+  /** the folder the drag started in */
+  folder: Resource
+  resources: Resource[]
+  token: string
+  /** true when the resources can be copied, which only needs read access */
+  canCopy: boolean
+  /** false when the resources can only be copied, e.g. into another space */
+  canMove: boolean
+}
+
 export const useResourceDragStore = defineStore('resourceDrag', () => {
-  const active = shallowRef<{ space: SpaceResource; resources: Resource[]; token: string }>()
+  const active = shallowRef<ResourceDrag>()
+  const resourcesStore = useResourcesStore()
 
   const clear = () => {
     active.value = undefined
@@ -18,9 +33,22 @@ export const useResourceDragStore = defineStore('resourceDrag', () => {
       return
     }
 
+    const folder = resourcesStore.currentFolder
+    const canCopy =
+      !!folder &&
+      resources.every((r) => (r.type === 'file' || r.type === 'folder') && r.canDownload?.())
+    const canMove = canCopy && resources.every((r) => !r.locked && canBeMoved(r, folder.path))
+
     const token = uuidV4()
     event.dataTransfer.setData(dragType, token)
-    active.value = { space, resources, token }
+    active.value = {
+      space,
+      folder,
+      resources: resources.map((r) => ({ ...r })),
+      token,
+      canCopy,
+      canMove
+    }
   }
 
   const accepts = (event: DragEvent) =>
