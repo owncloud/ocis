@@ -20,5 +20,5 @@ This is the new default. Set the new `OCDAV_RESOLVE_LEGACY_ROOT_PROPERTIES` to
 in front of oCIS, for example with a reverse proxy rule or a stub service, can
 remove that workaround.
 
-https://github.com/owncloud/ocis/pull/13823
+https://github.com/owncloud/ocis/pull/13825
 https://github.com/owncloud/reva/pull/914

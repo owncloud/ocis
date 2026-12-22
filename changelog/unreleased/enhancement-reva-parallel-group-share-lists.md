@@ -5,5 +5,5 @@ user one after the other. These reads now run at the same time, limited like
 the other reads of the share manager, so users in many groups get their
 received shares faster.
 
-https://github.com/owncloud/ocis/pull/13823
+https://github.com/owncloud/ocis/pull/13825
 https://github.com/owncloud/reva/pull/915
