@@ -6,6 +6,7 @@
 # - CALLED + stdlib fix only      → WARN (needs Go toolchain upgrade)
 # - CALLED + no fix available     → WARN (nothing to do yet)
 # - imported/required only        → WARN (code doesn't call it)
+# - govulncheck itself fails      → FAIL (the scan is incomplete)
 #
 # Usage: scripts/govulncheck-wrapper.sh [govulncheck-binary]
 #   If no binary is provided, uses 'govulncheck' from PATH.
@@ -18,8 +19,15 @@ STDERRFILE=$(mktemp)
 trap 'rm -f "$TMPFILE" "$STDERRFILE"' EXIT
 
 echo "Running govulncheck..."
-"$GOVULNCHECK" -format json ./... > "$TMPFILE" 2>"$STDERRFILE" || true
+# With -format json, govulncheck exits 0 whether or not it finds vulnerabilities,
+# so a non-zero exit means the scan itself failed (panic, package load error).
+RC=0
+"$GOVULNCHECK" -format json ./... > "$TMPFILE" 2>"$STDERRFILE" || RC=$?
 cat "$STDERRFILE" >&2
+if [ "$RC" -ne 0 ]; then
+  echo "✗ govulncheck failed with exit code $RC, the scan is incomplete" >&2
+  exit "$RC"
+fi
 
 python3 - "$TMPFILE" <<'PYEOF'
 import json
