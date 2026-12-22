@@ -378,6 +378,11 @@ export default defineComponent({
   .space-drag-active .oc-sidebar-nav-item-link {
     outline: 2px solid var(--oc-color-swatch-primary-default);
     outline-offset: -2px;
+
+    // outside the item, the outline doesn't stand out on the active background
+    &.active {
+      outline-offset: 2px;
+    }
   }
 
   .trash-drag-active .oc-sidebar-nav-item-link {
