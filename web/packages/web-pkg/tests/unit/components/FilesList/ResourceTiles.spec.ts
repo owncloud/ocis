@@ -9,6 +9,7 @@ import { useCanBeOpenedWithSecureView } from '../../../../src/composables/resour
 import { displayPositionedDropdown } from '../../../../src/helpers/contextMenuDropdown'
 import { OcSelect } from '@ownclouders/design-system/components'
 import { ResourceIndicator } from '../../../../src/helpers/statusIndicators'
+import { useResourceDragStore, useResourcesStore } from '../../../../src/composables/piniaStores'
 
 vi.mock('../../../../src/helpers/contextMenuDropdown')
 vi.mock('../../../../src/composables/viewMode', async (importOriginal) => ({
@@ -186,13 +187,45 @@ describe('ResourceTiles component', () => {
     })
   })
   describe('drag and drop', () => {
+    it('cancels the drag without reselecting a tile queued for deletion', () => {
+      const file = mock<Resource>({ id: '1', type: 'file' })
+      const { wrapper } = getWrapper({
+        props: { resources: [file], space: mock<SpaceResource>(), dragDrop: true }
+      })
+      useResourcesStore().deleteQueue = [file.id]
+      const event = new Event('dragstart', { bubbles: true, cancelable: true })
+      wrapper.get('[data-item-id="1"]').element.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(true)
+      expect(wrapper.emitted('update:selectedIds')).toBeUndefined()
+      expect(useResourceDragStore().start).not.toHaveBeenCalled()
+    })
+
+    it('includes selected tiles from other pages without duplicating the dragged tile', async () => {
+      const file = mock<Resource>({ id: '1', type: 'file' })
+      const folder = mock<Resource>({ id: '2', type: 'folder' })
+      const space = mock<SpaceResource>()
+      const selectedIds = [folder.id, file.id]
+      const { wrapper } = getWrapper({
+        props: { resources: [file], space, dragDrop: true, selectedIds }
+      })
+      const store = useResourcesStore()
+      store.resources = [folder, file]
+      store.selectedIds = selectedIds
+      await wrapper.get('[data-item-id="1"]').trigger('dragstart', {
+        dataTransfer: { setDragImage: vi.fn(), setData: vi.fn() }
+      })
+      expect(useResourceDragStore().start).toHaveBeenCalledWith(expect.anything(), space, [
+        file,
+        folder
+      ])
+    })
     it('emits the "update:selectedIds"-event on drag start', async () => {
-      const { wrapper } = getWrapper()
+      const { wrapper } = getWrapper({ props: { dragDrop: true } })
       ;(wrapper.vm as any).dragItem = mock<Resource>()
       await wrapper.vm.$nextTick()
       ;(wrapper.vm.$refs.ghostElementRef as ComponentPublicInstance<unknown>).$el = { style: {} }
       ;(wrapper.vm as any).dragStart(mock<Resource>(), {
-        dataTransfer: { setDragImage: vi.fn() }
+        dataTransfer: { setDragImage: vi.fn(), setData: vi.fn() }
       } as unknown as DragEvent)
       expect(wrapper.emitted('update:selectedIds')).toBeDefined()
     })

@@ -33,6 +33,7 @@
     @contextmenu-clicked="showContextMenu"
     @item-dropped="fileDropped"
     @item-dragged="fileDragged"
+    @dragend="resourceDrag.clear()"
     @drop-row-styling="dropRowStyling"
     @sort="sort"
     @update:model-value="$emit('update:modelValue', $event)"
@@ -304,6 +305,7 @@ import {
   useAuthStore,
   useCapabilityStore,
   useClipboardStore,
+  useResourceDragStore,
   useResourcesStore,
   useRouter,
   useCanBeOpenedWithSecureView,
@@ -461,6 +463,7 @@ const authStore = useAuthStore()
 const { userContextReady } = storeToRefs(authStore)
 
 const resourcesStore = useResourcesStore()
+const resourceDrag = useResourceDragStore()
 const { areFileExtensionsShown, latestSelectedId, deleteQueue } = storeToRefs(resourcesStore)
 
 const dragItem = ref<Resource>()
@@ -838,12 +841,8 @@ const selectedResources = computed(() => {
   return resources.filter((resource) => selectedIds.includes(resource.id))
 })
 const dragSelection = computed(() => {
-  const selection = [...unref(selectedResources)]
-  selection.splice(
-    selection.findIndex((i) => i.id === unref(dragItem).id),
-    1
-  )
-  return selection
+  // The rendered resources only cover the current page.
+  return resourcesStore.selectedResources.filter(({ id }) => id !== unref(dragItem).id)
 })
 function isResourceSelected(item: Resource) {
   return selectedIds.includes(item.id)
@@ -905,6 +904,10 @@ async function fileDragged(file: Resource, event: DragEvent) {
   if (!unref(dragDrop)) {
     return
   }
+  if (unref(deleteQueue).includes(file.id)) {
+    event.preventDefault()
+    return
+  }
 
   await setDragItem(file, event)
 
@@ -928,6 +931,7 @@ function fileDropped(selector: HTMLElement, event: DragEvent) {
 }
 async function setDragItem(item: Resource, event: DragEvent) {
   dragItem.value = item
+  resourceDrag.start(event, space, [item, ...unref(dragSelection)])
   await nextTick()
   unref(ghostElement).$el.ariaHidden = 'true'
   unref(ghostElement).$el.style.left = '-99999px'

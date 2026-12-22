@@ -11,6 +11,7 @@ import {
 import { defaultPlugins, mount, PartialComponentProps } from '../../../../src/testing'
 import {
   CapabilityStore,
+  useResourceDragStore,
   useResourcesStore,
   WebThemeType
 } from '../../../../src/composables/piniaStores'
@@ -353,6 +354,43 @@ describe('ResourceTable', () => {
     expect(wrapper.find('.oc-tbody-tr-forest .oc-table-data-cell-size').text()).toEqual('111 MB')
     expect(wrapper.find('.oc-tbody-tr-documents .oc-table-data-cell-size').text()).toEqual('--')
     expect(wrapper.find('.oc-tbody-tr-notes .oc-table-data-cell-size').text()).toEqual('?')
+  })
+
+  it('includes selected rows from other pages and clears the drag on dragend', async () => {
+    const file = mock<Resource>({ id: '1', type: 'file' })
+    const folder = mock<Resource>({ id: '2', type: 'folder' })
+    const { wrapper } = getMountedWrapper({
+      resources: [file],
+      props: { dragDrop: true, selectedIds: [folder.id] }
+    })
+    const store = useResourcesStore()
+    store.resources = [file, folder]
+    store.selectedIds = [folder.id]
+    const drag = useResourceDragStore()
+    const row = wrapper.get('[data-item-id="1"]')
+    await row.trigger('dragstart', { dataTransfer: { setDragImage: vi.fn(), setData: vi.fn() } })
+    expect(drag.start).toHaveBeenCalledWith(expect.anything(), wrapper.props('space'), [
+      file,
+      folder
+    ])
+    await row.trigger('dragend')
+    expect(drag.clear).toHaveBeenCalled()
+  })
+
+  it('cancels the drag without reselecting a row queued for deletion', async () => {
+    const file = mock<Resource>({ id: '1', type: 'file' })
+    const { wrapper } = getMountedWrapper({ resources: [file], props: { dragDrop: true } })
+    const store = useResourcesStore()
+    store.deleteQueue = [file.id]
+    const event = new Event('dragstart', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'dataTransfer', {
+      value: { setDragImage: vi.fn(), setData: vi.fn() }
+    })
+    wrapper.get('[data-item-id="1"]').element.dispatchEvent(event)
+    await wrapper.vm.$nextTick()
+    expect(event.defaultPrevented).toBe(true)
+    expect(useResourceDragStore().start).not.toHaveBeenCalled()
+    expect(store.toggleSelection).not.toHaveBeenCalled()
   })
 
   describe('resource selection', () => {

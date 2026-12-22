@@ -1,4 +1,5 @@
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
+import { flushPromises } from '@vue/test-utils'
 import { mock, mockDeep } from 'vitest-mock-extended'
 import { AbilityRule, Resource, SpaceResource } from '@ownclouders/web-client'
 import GenericSpace from '../../../../src/views/spaces/GenericSpace.vue'
@@ -18,7 +19,8 @@ import {
   AppBar,
   FolderViewExtension,
   useBreadcrumbsFromPath,
-  useExtensionRegistry
+  useExtensionRegistry,
+  useResourcesStore
 } from '@ownclouders/web-pkg'
 import { useBreadcrumbsFromPathMock } from '../../../mocks/useBreadcrumbsFromPathMock'
 import { h } from 'vue'
@@ -96,6 +98,51 @@ describe('GenericSpace view', () => {
       const { wrapper } = getMountedWrapper({ files: [mock<Resource>()] })
       expect(wrapper.find('.no-content-message').exists()).toBeFalsy()
       expect(wrapper.find('.resource-table').exists()).toBeTruthy()
+    })
+  })
+  describe('focus after delete', () => {
+    let unmount: () => void
+    const deleteLastItem = async (breadcrumbVisible: boolean) => {
+      const { wrapper } = getMountedWrapper({ files: [mock<Resource>()] })
+      unmount = () => wrapper.unmount()
+      const root = wrapper.element as HTMLElement
+      document.body.appendChild(root)
+      await flushPromises()
+      root.insertAdjacentHTML(
+        'beforeend',
+        '<nav id="files-breadcrumb"><ol><li><button aria-current="page">Folder</button></li></ol></nav>' +
+          '<div data-item-id="1"><button class="item-trigger">Actions</button></div>'
+      )
+      const breadcrumb = root.querySelector<HTMLElement>('#files-breadcrumb button')
+      if (!breadcrumbVisible) {
+        breadcrumb.getClientRects = () => [] as unknown as DOMRectList
+      }
+      root.querySelector<HTMLElement>('.item-trigger').focus()
+      useResourcesStore().deleteQueue = ['1']
+      await nextTick()
+      const focused = document.activeElement
+      return { root, breadcrumb, focused }
+    }
+    afterEach(() => {
+      unmount()
+      document.body.replaceChildren()
+    })
+
+    it('focuses the current breadcrumb when no other item remains', async () => {
+      const { breadcrumb, focused } = await deleteLastItem(true)
+      expect(focused).toBe(breadcrumb)
+    })
+    it('focuses the view when the breadcrumb is hidden', async () => {
+      const { root, focused } = await deleteLastItem(false)
+      expect(focused).toBe(root)
+      expect(root.style.boxShadow).toBe('none')
+      // Switching windows blurs the view while it keeps the focus.
+      root.dispatchEvent(new FocusEvent('blur'))
+      expect(document.activeElement).toBe(root)
+      expect(root.getAttribute('tabindex')).toBe('-1')
+      root.blur()
+      expect(root.hasAttribute('tabindex')).toBe(false)
+      expect(root.style.cssText).toBe('')
     })
   })
   describe('breadcrumbs', () => {

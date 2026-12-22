@@ -1,6 +1,24 @@
+import { nextTick } from 'vue'
 import SidebarNav from '../../../../src/components/SidebarNav/SidebarNav.vue'
 import sidebarNavItemFixtures from '../../../__fixtures__/sidebarNavItems'
-import { defaultPlugins, mount } from '@ownclouders/web-test-helpers'
+import { useResourceDragStore, useResourcesStore } from '@ownclouders/web-pkg'
+import type { Resource, SpaceResource } from '@ownclouders/web-client'
+import { mock } from 'vitest-mock-extended'
+import {
+  defaultComponentMocks,
+  defaultPlugins,
+  mount,
+  type RouteLocation
+} from '@ownclouders/web-test-helpers'
+
+const { deleteFiles } = vi.hoisted(() => ({ deleteFiles: vi.fn() }))
+
+vi.mock(
+  '../../../../../web-pkg/src/composables/actions/helpers/useFileActionsDeleteResources',
+  () => ({
+    useFileActionsDeleteResources: () => ({ filesList_delete: deleteFiles })
+  })
+)
 
 vi.mock('uuid', () => ({
   v4: () => {
@@ -20,6 +38,154 @@ describe('OcSidebarNav', () => {
   it('renders navItems into a list', () => {
     const { wrapper } = getWrapper()
     expect(wrapper.html()).toMatchSnapshot()
+  })
+  describe('dropping on Deleted files', () => {
+    function setupDrag() {
+      deleteFiles.mockClear()
+      const { wrapper } = getWrapper()
+      const drag = useResourceDragStore()
+      const [personal, , trash] = wrapper.findAll('sidebar-nav-item-stub')
+      const types: string[] = []
+      const data: Record<string, string> = {}
+      const dataTransfer = {
+        types,
+        setData: (type: string, value: string) => {
+          types.push(type)
+          data[type] = value
+        },
+        getData: (type: string) => data[type] ?? '',
+        dropEffect: 'none'
+      }
+      const resources: Resource[] = ['file', 'folder'].map((type) =>
+        mock<Resource>({ id: type, type, locked: false, canBeDeleted: () => true })
+      )
+      useResourcesStore().resources = [...resources]
+      drag.start(
+        { dataTransfer } as unknown as DragEvent,
+        mock<SpaceResource>({ driveType: 'personal' }),
+        resources
+      )
+      return {
+        wrapper,
+        drag,
+        personal,
+        trash,
+        dataTransfer,
+        resources,
+        status: wrapper.get('[role="status"]')
+      }
+    }
+
+    it('deletes the dragged file and folder once, only on drop', async () => {
+      const { drag, personal, trash, dataTransfer, resources } = setupDrag()
+      await personal.trigger('drop', { dataTransfer })
+      await trash.trigger('dragover', { dataTransfer })
+      expect(dataTransfer.dropEffect).toBe('move')
+      expect(trash.classes()).toContain('trash-drag-active')
+      expect(deleteFiles).not.toHaveBeenCalled()
+      await trash.trigger('drop', { dataTransfer })
+      await trash.trigger('drop', { dataTransfer })
+      expect(deleteFiles).toHaveBeenCalledExactlyOnceWith(resources)
+      expect(drag.active).toBeUndefined()
+      expect(trash.classes()).not.toContain('trash-drag-active')
+    })
+
+    it('announces the count for a single item', async () => {
+      const { drag, trash, dataTransfer, resources, status } = setupDrag()
+      drag.start(
+        { dataTransfer } as unknown as DragEvent,
+        mock<SpaceResource>({ driveType: 'personal' }),
+        resources.slice(0, 1)
+      )
+      await nextTick()
+      await trash.trigger('dragover', { dataTransfer })
+      expect(status.text()).toBe('Release to move 1 item to Deleted files.')
+    })
+
+    it('announces eligible drops and clears the message on leave or cancellation', async () => {
+      const { drag, trash, dataTransfer, status } = setupDrag()
+      expect(status.attributes('aria-live')).toBe('polite')
+      expect(status.text()).toBe('')
+      await trash.trigger('dragover', { dataTransfer: { types: ['Files'] } })
+      expect(status.text()).toBe('')
+      await trash.trigger('dragover', { dataTransfer })
+      expect(status.text()).toBe('Release to move 2 items to Deleted files.')
+      await trash.trigger('dragleave')
+      expect(status.text()).toBe('')
+      await trash.trigger('dragover', { dataTransfer })
+      await drag.clear()
+      expect(status.text()).toBe('')
+    })
+
+    it('rejects a batch if any item enters the delete queue before drop', async () => {
+      const { trash, dataTransfer, resources, status, wrapper } = setupDrag()
+      const store = useResourcesStore()
+      await wrapper.vm.$nextTick()
+      await trash.trigger('dragover', { dataTransfer })
+      expect(status.text()).toContain('2 items')
+      store.addResourcesIntoDeleteQueue([resources[1].id])
+      await trash.trigger('drop', { dataTransfer })
+      expect(deleteFiles).not.toHaveBeenCalled()
+      await trash.trigger('dragover', { dataTransfer })
+      expect(status.text()).toBe('')
+      expect(trash.classes()).not.toContain('trash-drag-active')
+      store.removeResourcesFromDeleteQueue([resources[1].id])
+      await trash.trigger('drop', { dataTransfer })
+      expect(deleteFiles).toHaveBeenCalledExactlyOnceWith(resources)
+    })
+
+    it('ignores external, locked, unauthorized and cancelled drops', async () => {
+      const { drag, trash, dataTransfer, resources } = setupDrag()
+      await trash.trigger('drop', { dataTransfer: { types: ['Files'] } })
+      resources[0].locked = true
+      await trash.trigger('drop', { dataTransfer })
+      resources[0].locked = false
+      resources[1].canBeDeleted = () => false
+      await trash.trigger('drop', { dataTransfer })
+      resources[1].canBeDeleted = () => true
+      drag.clear()
+      await trash.trigger('drop', { dataTransfer })
+      expect(deleteFiles).not.toHaveBeenCalled()
+    })
+
+    it('ignores and clears a drag when the drop comes from another window', () => {
+      const { drag, trash, dataTransfer, resources } = setupDrag()
+      // Clearing must not depend on the stale selection still being deletable.
+      resources[0].locked = true
+      const drop = new Event('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(drop, 'dataTransfer', {
+        value: { ...dataTransfer, getData: () => 'other-window' }
+      })
+      trash.element.dispatchEvent(drop)
+      expect(drop.defaultPrevented).toBe(true)
+      expect(deleteFiles).not.toHaveBeenCalled()
+      expect(drag.active).toBeUndefined()
+    })
+
+    it('rejects a drag while its items are not in the current folder', async () => {
+      const { drag, trash, dataTransfer, status, resources } = setupDrag()
+      const store = useResourcesStore()
+      // The folder reloads and briefly lists nothing.
+      store.resources = []
+      await trash.trigger('dragover', { dataTransfer })
+      expect(dataTransfer.dropEffect).toBe('none')
+      expect(trash.classes()).not.toContain('trash-drag-active')
+      expect(status.text()).toBe('')
+      // The reload lists the same items as new objects with current data.
+      const reloaded = resources.map((r) =>
+        mock<Resource>({ id: r.id, type: r.type, locked: false, canBeDeleted: () => true })
+      )
+      reloaded[0].locked = true
+      store.resources = reloaded
+      await trash.trigger('dragover', { dataTransfer })
+      expect(dataTransfer.dropEffect).toBe('none')
+      reloaded[0].locked = false
+      await trash.trigger('dragover', { dataTransfer })
+      expect(dataTransfer.dropEffect).toBe('move')
+      await trash.trigger('drop', { dataTransfer })
+      expect(deleteFiles).toHaveBeenCalledExactlyOnceWith(reloaded)
+      expect(drag.active).toBeUndefined()
+    })
   })
   it('expands the navbar in open state', () => {
     const { wrapper } = getWrapper({ closed: false })
@@ -47,6 +213,9 @@ describe('OcSidebarNav', () => {
 })
 
 function getWrapper({ closed = false } = {}) {
+  const mocks = defaultComponentMocks({
+    currentRoute: mock<RouteLocation>({ name: 'files-spaces-generic' })
+  })
   return {
     wrapper: mount(SidebarNav, {
       slots,
@@ -56,7 +225,9 @@ function getWrapper({ closed = false } = {}) {
       },
       global: {
         renderStubDefaultSlot: true,
-        plugins: [...defaultPlugins()],
+        provide: mocks,
+        mocks,
+        plugins: [...defaultPlugins({ piniaOptions: { stubActions: false } })],
         stubs: { SidebarNavItem: true }
       }
     })

@@ -23,6 +23,7 @@ export interface AppNavigationItem {
   route?: RouteLocationRaw
   handler?: () => void
   priority?: number
+  acceptsTrashDrops?: boolean
 }
 
 export type AppConfigObject = Record<string, any>

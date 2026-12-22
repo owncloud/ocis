@@ -41,8 +41,19 @@
           :name="link.name"
           :collapsed="closed"
           :handler="link.handler"
+          :class="{ 'trash-drag-active': link.acceptsTrashDrops && trashHovered }"
+          @dragover="onDragOver(link, $event)"
+          @dragleave="onDragLeave"
+          @drop="onDrop(link, $event)"
         />
       </oc-list>
+      <span
+        class="oc-invisible-sr"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        v-text="trashAnnouncement"
+      />
     </nav>
     <!-- @slot bottom content of the sidebar -->
     <slot name="bottom">
@@ -68,7 +79,13 @@ import {
 import { v4 as uuidV4 } from 'uuid'
 import SidebarNavItem from './SidebarNavItem.vue'
 import { NavItem } from '../../helpers/navItems'
-import { useCapabilityStore, getBackendVersion } from '@ownclouders/web-pkg'
+import {
+  useCapabilityStore,
+  getBackendVersion,
+  useFileActionsDelete,
+  useResourceDragStore,
+  useResourcesStore
+} from '@ownclouders/web-pkg'
 
 type NavItemRef = InstanceType<typeof SidebarNavItem>
 
@@ -89,6 +106,84 @@ export default defineComponent({
     const navItemRefs = ref<Record<string, NavItemRef>>({})
     const highlighterAttrs = ref<Record<string, unknown>>({})
     const capabilityStore = useCapabilityStore()
+    const resourceDrag = useResourceDragStore()
+    const resourcesStore = useResourcesStore()
+    const { actions } = useFileActionsDelete()
+    const trashHovered = ref(false)
+
+    // Use the listed items, so a reload during the drag provides current data.
+    // Items that aren't listed, e.g. while the folder reloads, reject the drop.
+    const getDropSelection = () => {
+      const { space, resources } = resourceDrag.active
+      const loaded = new Map(resourcesStore.resources.map((r) => [r.id, r]))
+      const current = resources.map(({ id }) => loaded.get(id))
+      if (current.some((r) => !r)) {
+        return
+      }
+      return { space, resources: current }
+    }
+
+    const getDeleteAction = (link: NavItem, event: DragEvent) => {
+      if (!link.acceptsTrashDrops || !resourceDrag.accepts(event)) {
+        return
+      }
+      const selection = getDropSelection()
+      if (
+        !selection ||
+        selection.resources.some(
+          (r) =>
+            r.locked ||
+            resourcesStore.deleteQueue.includes(r.id) ||
+            (r.type !== 'file' && r.type !== 'folder')
+        )
+      ) {
+        return
+      }
+      const action = actions.value.find((a) => a.name === 'delete' && a.isVisible(selection))
+      return action && { action, selection }
+    }
+
+    const onDragOver = (link: NavItem, event: DragEvent) => {
+      trashHovered.value = !!getDeleteAction(link, event)
+      if (trashHovered.value) {
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'move'
+      }
+    }
+
+    const onDragLeave = (event: DragEvent) => {
+      if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node)) {
+        trashHovered.value = false
+      }
+    }
+
+    const onDrop = (link: NavItem, event: DragEvent) => {
+      trashHovered.value = false
+      if (!link.acceptsTrashDrops || !resourceDrag.accepts(event)) {
+        return
+      }
+      // Keep the browser from opening the dragged data.
+      event.preventDefault()
+      if (!resourceDrag.owns(event)) {
+        // A drag from another window, so the stored one is stale.
+        resourceDrag.clear()
+        return
+      }
+      const drop = getDeleteAction(link, event)
+      if (!drop) {
+        return
+      }
+      event.stopPropagation()
+      resourceDrag.clear()
+      void drop.action.handler(drop.selection)
+    }
+
+    watch(
+      () => resourceDrag.active,
+      () => {
+        trashHovered.value = false
+      }
+    )
 
     const backendVersion = computed(() => getBackendVersion({ capabilityStore }))
 
@@ -138,9 +233,30 @@ export default defineComponent({
       { deep: true, immediate: true }
     )
 
-    return { highlighterAttrs, navItemRefs, backendVersion }
+    return {
+      trashHovered,
+      resourceDrag,
+      onDragOver,
+      onDragLeave,
+      onDrop,
+      highlighterAttrs,
+      navItemRefs,
+      backendVersion
+    }
   },
   computed: {
+    trashAnnouncement() {
+      const count = this.resourceDrag.active?.resources.length
+      if (!this.trashHovered || !count) {
+        return ''
+      }
+      return this.$ngettext(
+        'Release to move %{count} item to Deleted files.',
+        'Release to move %{count} items to Deleted files.',
+        count,
+        { count: count.toString() }
+      )
+    },
     toggleSidebarButtonClass() {
       return this.closed
         ? 'toggle-sidebar-button-collapsed'
@@ -179,6 +295,11 @@ export default defineComponent({
   overflow: hidden;
   transition: all 0.35s cubic-bezier(0.34, 0.11, 0, 1.12);
   z-index: 4;
+
+  .trash-drag-active .oc-sidebar-nav-item-link {
+    outline: 2px solid var(--oc-color-swatch-danger-default);
+    outline-offset: -2px;
+  }
 
   .oc-list {
     position: relative;
