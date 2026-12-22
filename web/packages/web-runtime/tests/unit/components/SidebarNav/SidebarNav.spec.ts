@@ -365,12 +365,84 @@ describe('OcSidebarNav', () => {
       expect(await openPanel()).toBe(false)
     })
 
-    it('closes the space list when an item becomes unavailable during the drag', async () => {
-      const { wrapper, resourcesStore, openPanel } = setupDrag()
+    it('keeps the space list open and rejects drops while an item is being deleted', async () => {
+      const { wrapper, dataTransfer, resourcesStore, openPanel } = setupDrag()
       expect(await openPanel()).toBe(true)
       resourcesStore.addResourcesIntoDeleteQueue(['b'])
       await nextTick()
+      const panel = wrapper.get('.oc-space-drop-targets')
+      expect(panel.text()).toContain('The dragged items are not available right now')
+      await wrapper.get('[data-space-id="target"]').trigger('drop', { dataTransfer })
+      expect(moveToSpace).not.toHaveBeenCalled()
+    })
+
+    it('closes the space list and clears the drag once the drag has ended', async () => {
+      const { wrapper, drag, openPanel } = setupDrag()
+      expect(await openPanel()).toBe(true)
+      // a button is still held, so the drag goes on
+      window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1 }))
+      await nextTick()
+      expect(wrapper.find('.oc-space-drop-targets').exists()).toBe(true)
+      // no dragend arrives when the source row was removed, mouse events only fire after the drag
+      window.dispatchEvent(new MouseEvent('mousemove'))
+      await nextTick()
       expect(wrapper.find('.oc-space-drop-targets').exists()).toBe(false)
+      expect(drag.active).toBeUndefined()
+    })
+
+    it('shows no drop where nothing can be dropped', async () => {
+      const { wrapper, spaces, dataTransfer, openPanel } = setupDrag()
+      expect(await openPanel()).toBe(true)
+      const overLink = { dataTransfer: { ...dataTransfer, dropEffect: 'move' } }
+      await spaces.trigger('dragover', overLink)
+      expect(overLink.dataTransfer.dropEffect).toBe('none')
+      const overHeader = { dataTransfer: { ...dataTransfer, dropEffect: 'move' } }
+      await wrapper.get('.oc-space-drop-targets header').trigger('dragover', overHeader)
+      expect(overHeader.dataTransfer.dropEffect).toBe('none')
+      const overSpace = { dataTransfer: { ...dataTransfer, dropEffect: 'move' } }
+      await wrapper.get('[data-space-id="target"]').trigger('dragover', overSpace)
+      expect(overSpace.dataTransfer.dropEffect).toBe('copy')
+    })
+
+    it('says why drops are rejected when the items can no longer be copied', async () => {
+      const { wrapper, resources, resourcesStore, openPanel } = setupDrag()
+      expect(await openPanel()).toBe(true)
+      const noDownload = mock<Resource>({
+        id: resources[0].id,
+        name: resources[0].name,
+        type: 'file',
+        locked: false,
+        canDownload: () => false
+      })
+      resourcesStore.resources = [noDownload, resources[1]]
+      await nextTick()
+      const panel = wrapper.get('.oc-space-drop-targets')
+      expect(panel.text()).toContain('The dragged items are not available right now')
+      expect(panel.text()).not.toContain('Read only')
+    })
+
+    it('does not allow a move that was not allowed when the drag started', async () => {
+      const { wrapper, resources, resourcesStore, openPanel, drag, file, dataTransfer } =
+        setupDrag()
+      const locked = file(resources[0].id)
+      locked.locked = true
+      drag.start(
+        { dataTransfer } as unknown as DragEvent,
+        mock<SpaceResource>({
+          id: 'source',
+          type: 'space',
+          driveType: 'project',
+          name: 'source',
+          disabled: false,
+          canUpload: () => true
+        }),
+        [locked, resources[1]]
+      )
+      useSpacesStore().spaces = [...useSpacesStore().spaces, drag.active.space]
+      // the listing has the item unlocked again
+      resourcesStore.resources = [...resources]
+      expect(await openPanel()).toBe(true)
+      expect(wrapper.get('[data-space-id="source"]').text()).toContain('Cannot be moved')
     })
 
     it('does not move an item into its own space that got locked during the drag', async () => {
@@ -400,15 +472,43 @@ describe('OcSidebarNav', () => {
       await nextTick()
       const target = wrapper.get('[data-space-id="target"]')
       expect(target.text()).not.toContain('Read only')
+      expect(wrapper.get('.oc-space-drop-targets').text()).toContain('Copy or move 2 items to')
+      expect(wrapper.get('.oc-space-drop-targets').text()).toContain(
+        'The dragged items are not available right now'
+      )
       const over = { dataTransfer: { ...dataTransfer, dropEffect: 'copy' } }
       await target.trigger('dragover', over)
       expect(over.dataTransfer.dropEffect).toBe('none')
       resourcesStore.resources = [...resources]
       await nextTick()
       expect(wrapper.find('.oc-space-drop-targets').exists()).toBe(true)
+      const status = wrapper.get('.oc-space-drop-targets [role="status"]')
+      expect(status.text()).toBe('')
+      // hidden from view only, so the next message is announced
+      expect(status.isVisible()).toBe(true)
+      expect(status.classes()).toContain('oc-invisible-sr')
+      resourcesStore.clearResourceList()
+      await nextTick()
+      await wrapper.get('[data-space-id="target"]').trigger('drop', { dataTransfer })
+      expect(moveToSpace).not.toHaveBeenCalled()
+      resourcesStore.resources = [...resources]
+      expect(await openPanel()).toBe(true)
       await wrapper.get('[data-space-id="target"]').trigger('drop', { dataTransfer })
       expect(moveToSpace).toHaveBeenCalledOnce()
       expect(drag.active).toBeUndefined()
+    })
+
+    it('says why drops are rejected when an item is no longer listed', async () => {
+      const { wrapper, dataTransfer, resourcesStore, openPanel } = setupDrag()
+      expect(await openPanel()).toBe(true)
+      // e.g. another client deleted it
+      resourcesStore.resources = resourcesStore.resources.slice(0, 1)
+      await nextTick()
+      const panel = wrapper.get('.oc-space-drop-targets')
+      expect(panel.text()).toContain('The dragged items are not available right now')
+      expect(panel.text()).toContain('Copy or move 2 items to')
+      await wrapper.get('[data-space-id="target"]').trigger('drop', { dataTransfer })
+      expect(moveToSpace).not.toHaveBeenCalled()
     })
 
     it('does not offer a copy that was not allowed when the drag started', async () => {

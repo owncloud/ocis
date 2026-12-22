@@ -152,22 +152,12 @@ export default defineComponent({
       }
       const { resources } = selection
       const current = getDragPermissions(resources, resourceDrag.active.folder)
-      // The browser keeps the drop effects allowed at the start, so permissions can only narrow.
+      // Permissions only narrow during a drag, the browser keeps the drop effects allowed at the start.
       return {
         ...resourceDrag.active,
         resources,
         canCopy: resourceDrag.active.canCopy && current.canCopy,
         canMove: resourceDrag.active.canMove && current.canMove
-      }
-    })
-
-    // While the folder reloads the items are briefly missing, the list stays open and rejects drops.
-    const isDeletingDraggedItem = computed(() =>
-      resourceDrag.active?.resources.some(({ id }) => resourcesStore.deleteQueue.includes(id))
-    )
-    watch(isDeletingDraggedItem, (deleting) => {
-      if (deleting) {
-        spaceTargetAnchor.value = null
       }
     })
 
@@ -180,7 +170,9 @@ export default defineComponent({
       ) {
         return
       }
+      // Accept the drag to open the space list, the link itself takes no drop.
       event.preventDefault()
+      event.dataTransfer.dropEffect = 'none'
       spaceTargetAnchor.value = event.currentTarget as HTMLElement
     }
 
@@ -237,7 +229,7 @@ export default defineComponent({
     const onDrop = (link: NavItem, event: DragEvent) => {
       trashHovered.value = false
       if (link.acceptsSpaceFileDrops && resourceDrag.accepts(event)) {
-        // The link accepts the drag to open the space list, the drop itself goes to a space in it.
+        // The link shows no drop, this keeps browsers that drop anyway from opening the data.
         event.preventDefault()
       }
       if (!link.acceptsTrashDrops || !resourceDrag.accepts(event)) {

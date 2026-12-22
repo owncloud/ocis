@@ -1,18 +1,20 @@
 <template>
   <Teleport to="body">
+    <!-- The panel is a native drag target, see the list items below. -->
+    <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
     <section
       v-if="visible"
       ref="panel"
       class="oc-space-drop-targets"
       :style="position"
       :aria-label="$gettext('Copy or move to a space')"
-      @dragover.prevent
+      @dragover.prevent="panelDragOver"
       @drop.prevent
     >
       <header class="oc-text-small" v-text="heading" />
-      <p v-if="spacesStore.spacesLoading" role="status" v-text="$gettext('Loading spaces…')" />
-      <p v-else-if="!spaces.length" role="status" v-text="$gettext('No spaces found')" />
-      <ul v-else ref="list" class="oc-list">
+      <!-- one live region that stays in the page, so changes of its text are announced -->
+      <p :class="{ 'oc-invisible-sr': !status }" role="status" v-text="status" />
+      <ul v-if="!spacesStore.spacesLoading && spaces.length" ref="list" class="oc-list">
         <!-- List items are native drag targets. Keyboard file actions use the existing clipboard flow. -->
         <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
         <li
@@ -30,13 +32,13 @@
           </div>
           <span v-text="space.name" />
           <oc-icon
-            v-if="session && !canDrop(space) && !isCurrentRoot(space)"
+            v-if="session?.canCopy && !canDrop(space) && !isCurrentRoot(space)"
             name="lock"
             size="small"
             variation="inherit"
           />
           <small
-            v-if="session && !canDrop(space)"
+            v-if="session?.canCopy && !canDrop(space)"
             v-text="
               isCurrentRoot(space)
                 ? $gettext('Current location')
@@ -78,9 +80,10 @@ const emit = defineEmits<{
 const spacesStore = useSpacesStore()
 const userStore = useUserStore()
 const resourceDrag = useResourceDragStore()
-const { $ngettext } = useGettext()
+const { $gettext, $ngettext } = useGettext()
 const heading = computed(() => {
-  const count = session?.resources.length ?? 0
+  // the drag itself, the items may be briefly unlisted
+  const count = resourceDrag.active?.resources.length ?? 0
   return $ngettext('Copy or move %{count} item to', 'Copy or move %{count} items to', count, {
     count: String(count)
   })
@@ -127,6 +130,16 @@ const spaces = computed(() =>
     .filter((space) => !space.disabled)
     .sort((a, b) => a.name.localeCompare(b.name))
 )
+
+const status = computed(() => {
+  if (spacesStore.spacesLoading) {
+    return $gettext('Loading spaces…')
+  }
+  if (!spaces.value.length) {
+    return $gettext('No spaces found')
+  }
+  return session?.canCopy ? '' : $gettext('The dragged items are not available right now')
+})
 
 const updatePosition = () => {
   const { top, right } = anchor.getBoundingClientRect()
@@ -216,6 +229,23 @@ useEventListener(document, 'dragenter', trackPointer, true)
 useEventListener(document, 'dragover', trackPointer, true)
 useEventListener(document, 'drop', () => emit('close'))
 useEventListener(document, 'dragend', () => emit('close'))
+// No dragend arrives when the row the drag started on was removed, e.g. by a reload.
+// Mouse events don't fire during a drag, so one means it has ended.
+useEventListener(window, 'mousemove', (event: MouseEvent) => {
+  if (event.buttons) {
+    return
+  }
+  resourceDrag.clear()
+  emit('close')
+})
+
+// Spaces set their own drop effect, nothing else in the panel takes a drop.
+const panelDragOver = (event: DragEvent) => {
+  const target = event.target as Element
+  if (event.dataTransfer && !target.closest?.('[data-space-id]')) {
+    event.dataTransfer.dropEffect = 'none'
+  }
+}
 </script>
 
 <style lang="scss" scoped>

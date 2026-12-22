@@ -95,4 +95,16 @@ describe('SpaceDropTargets', () => {
     await item('Read only').trigger('drop', dragEvent())
     expect(wrapper.emitted('move')).toBeUndefined()
   })
+  it.each([
+    { name: 'while the spaces load', loading: true, spaces: 1, text: 'Loading spaces…' },
+    { name: 'without spaces', loading: false, spaces: 0, text: 'No spaces found' }
+  ])('says so $name', async ({ loading, spaces, text }) => {
+    const { wrapper } = await getWrapper()
+    const spacesStore = useSpacesStore()
+    spacesStore.spacesLoading = loading
+    spacesStore.spaces = spacesStore.spaces.slice(0, spaces)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[role="status"]').text()).toBe(text)
+    expect(wrapper.find('[data-space-id]').exists()).toBe(false)
+  })
 })
