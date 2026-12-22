@@ -165,7 +165,10 @@ const hover = (space: SpaceResource, event: DragEvent) => {
 }
 
 const drop = (space: SpaceResource, event: DragEvent) => {
-  if (resourceDrag.accepts(event) && canDrop(space)) {
+  if (!resourceDrag.owns(event)) {
+    // A drag from another window, so the stored one is stale.
+    resourceDrag.clear()
+  } else if (canDrop(space)) {
     emit('move', space)
   }
   emit('close')

@@ -124,30 +124,7 @@ export default defineComponent({
     const { move, moving } = useMoveFilesToSpace()
     const spaceTargetAnchor = ref<HTMLElement>(null)
 
-    const openSpaceTargets = (link: NavItem, event: DragEvent) => {
-      if (
-        moving.value ||
-        !link.acceptsSpaceFileDrops ||
-        !resourceDrag.active?.canCopy ||
-        !resourceDrag.accepts(event)
-      ) {
-        return
-      }
-      event.preventDefault()
-      spaceTargetAnchor.value = event.currentTarget as HTMLElement
-    }
-
-    const moveToSpace = (target: SpaceResource) => {
-      const session = resourceDrag.active
-      resourceDrag.clear()
-      if (session) {
-        void move(session, target)
-      }
-    }
-
     const resourcesStore = useResourcesStore()
-    const { actions } = useFileActionsDelete()
-    const trashHovered = ref(false)
 
     // Use the listed items, so a reload during the drag provides current data.
     // Items that aren't listed, e.g. while the folder reloads, reject the drop.
@@ -160,6 +137,43 @@ export default defineComponent({
       }
       return { space, resources: current }
     }
+
+    // The drag with its current items, unless one of them is gone or being deleted.
+    const getSpaceDropSession = () => {
+      const selection = resourceDrag.active && getDropSelection()
+      if (
+        !selection ||
+        selection.resources.some(({ id }) => resourcesStore.deleteQueue.includes(id))
+      ) {
+        return
+      }
+      return { ...resourceDrag.active, resources: selection.resources }
+    }
+
+    const openSpaceTargets = (link: NavItem, event: DragEvent) => {
+      if (
+        moving.value ||
+        !link.acceptsSpaceFileDrops ||
+        !resourceDrag.active?.canCopy ||
+        !resourceDrag.accepts(event) ||
+        !getSpaceDropSession()
+      ) {
+        return
+      }
+      event.preventDefault()
+      spaceTargetAnchor.value = event.currentTarget as HTMLElement
+    }
+
+    const moveToSpace = (target: SpaceResource) => {
+      const session = getSpaceDropSession()
+      resourceDrag.clear()
+      if (session) {
+        void move(session, target)
+      }
+    }
+
+    const { actions } = useFileActionsDelete()
+    const trashHovered = ref(false)
 
     const getDeleteAction = (link: NavItem, event: DragEvent) => {
       if (!link.acceptsTrashDrops || !resourceDrag.accepts(event)) {
@@ -202,6 +216,10 @@ export default defineComponent({
 
     const onDrop = (link: NavItem, event: DragEvent) => {
       trashHovered.value = false
+      if (link.acceptsSpaceFileDrops && resourceDrag.accepts(event)) {
+        // The link accepts the drag to open the space list, the drop itself goes to a space in it.
+        event.preventDefault()
+      }
       if (!link.acceptsTrashDrops || !resourceDrag.accepts(event)) {
         return
       }

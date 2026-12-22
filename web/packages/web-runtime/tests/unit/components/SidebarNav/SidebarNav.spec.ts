@@ -11,7 +11,15 @@ import {
   type RouteLocation
 } from '@ownclouders/web-test-helpers'
 
-const { deleteFiles } = vi.hoisted(() => ({ deleteFiles: vi.fn() }))
+const { deleteFiles, moveToSpace } = vi.hoisted(() => ({
+  deleteFiles: vi.fn(),
+  moveToSpace: vi.fn()
+}))
+
+vi.mock('../../../../../web-pkg/src/composables/spaces/useMoveFilesToSpace', async () => {
+  const { ref } = await import('vue')
+  return { useMoveFilesToSpace: () => ({ move: moveToSpace, moving: ref(false) }) }
+})
 
 vi.mock(
   '../../../../../web-pkg/src/composables/actions/helpers/useFileActionsDeleteResources',
@@ -249,6 +257,114 @@ describe('OcSidebarNav', () => {
       expect(drag.active).toBeUndefined()
     })
   })
+  describe('dropping on Spaces', () => {
+    function setupDrag() {
+      moveToSpace.mockClear()
+      vi.useFakeTimers()
+      const { wrapper } = getWrapper({
+        navItems: [
+          { name: 'Spaces', icon: 'layout-grid', active: false, acceptsSpaceFileDrops: true }
+        ]
+      })
+      const target = mock<SpaceResource>({
+        id: 'target',
+        name: 'target',
+        type: 'space',
+        driveType: 'project',
+        disabled: false,
+        thumbnail: undefined,
+        canUpload: () => true
+      })
+      useSpacesStore().spaces = [target]
+      const types: string[] = []
+      const data: Record<string, string> = {}
+      const dataTransfer = {
+        types,
+        setData: (type: string, value: string) => {
+          types.push(type)
+          data[type] = value
+        },
+        getData: (type: string) => data[type] ?? '',
+        dropEffect: 'none'
+      }
+      const file = (id: string) =>
+        mock<Resource>({
+          id,
+          name: `${id}.txt`,
+          type: 'file',
+          locked: false,
+          canDownload: () => true,
+          canBeDeleted: () => true,
+          isMounted: () => false,
+          isReceivedShare: () => false
+        })
+      const resources = ['a', 'b'].map(file)
+      const resourcesStore = useResourcesStore()
+      resourcesStore.currentFolder = mock<Resource>({ id: 'folder', path: '/sub' })
+      resourcesStore.resources = [...resources]
+      const drag = useResourceDragStore()
+      drag.start(
+        { dataTransfer } as unknown as DragEvent,
+        mock<SpaceResource>({ id: 'source' }),
+        resources
+      )
+      const spaces = wrapper.get('sidebar-nav-item-stub')
+      const openPanel = async () => {
+        await spaces.trigger('dragenter', { dataTransfer })
+        await vi.advanceTimersByTimeAsync(250)
+        return wrapper.find('.oc-space-drop-targets').exists()
+      }
+      return { wrapper, drag, dataTransfer, resources, resourcesStore, spaces, openPanel, file }
+    }
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('transfers the items as currently listed', async () => {
+      const { wrapper, drag, dataTransfer, resources, resourcesStore, openPanel, file } =
+        setupDrag()
+      const reloaded = resources.map(({ id }) => file(id))
+      resourcesStore.resources = reloaded
+      expect(await openPanel()).toBe(true)
+      await wrapper.get('[data-space-id="target"]').trigger('drop', { dataTransfer })
+      expect(moveToSpace).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ resources: reloaded }),
+        expect.objectContaining({ id: 'target' })
+      )
+      expect(drag.active).toBeUndefined()
+    })
+
+    it.each([
+      {
+        reason: 'an item is being deleted',
+        change: (store: ReturnType<typeof useResourcesStore>) =>
+          store.addResourcesIntoDeleteQueue(['b'])
+      },
+      {
+        reason: 'an item is no longer listed',
+        change: (store: ReturnType<typeof useResourcesStore>) =>
+          (store.resources = store.resources.slice(0, 1))
+      }
+    ])('rejects the drop when $reason', async ({ change }) => {
+      const { wrapper, dataTransfer, resourcesStore, openPanel } = setupDrag()
+      expect(await openPanel()).toBe(true)
+      change(resourcesStore)
+      await wrapper.get('[data-space-id="target"]').trigger('drop', { dataTransfer })
+      expect(moveToSpace).not.toHaveBeenCalled()
+      expect(await openPanel()).toBe(false)
+    })
+
+    it('keeps the browser from opening a drop on the Spaces link', () => {
+      const { spaces, dataTransfer } = setupDrag()
+      const drop = new Event('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(drop, 'dataTransfer', { value: dataTransfer })
+      spaces.element.dispatchEvent(drop)
+      expect(drop.defaultPrevented).toBe(true)
+      expect(moveToSpace).not.toHaveBeenCalled()
+    })
+  })
+
   it('expands the navbar in open state', () => {
     const { wrapper } = getWrapper({ closed: false })
     expect(wrapper.find('.oc-app-navigation-expanded').exists).toBeTruthy()
