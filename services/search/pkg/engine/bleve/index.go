@@ -3,6 +3,7 @@ package bleve
 import (
 	"errors"
 	"path/filepath"
+	"sync"
 
 	"github.com/blevesearch/bleve/v2"
 	"github.com/blevesearch/bleve/v2/mapping"
@@ -70,6 +71,7 @@ func (i *IndexGetterMemory) GetIndex(_ ...GetIndexOption) (bleve.Index, func(), 
 // The close function returned by GetIndex won't do anything. The index should
 // be kept opened until the application is shutting down.
 type IndexGetterPersistent struct {
+	mu      sync.Mutex
 	rootDir string
 	mapping mapping.IndexMapping
 	index   bleve.Index
@@ -91,6 +93,11 @@ func NewIndexGetterPersistent(rootDir string, mapping mapping.IndexMapping) *Ind
 // GetIndex returns the cached index. The options are ignored in this
 // implementation.
 func (i *IndexGetterPersistent) GetIndex(_ ...GetIndexOption) (bleve.Index, func(), error) {
+	// Serialize callers: a concurrent first call must not open an index that
+	// another caller is still creating, which fails with an empty mapping.
+	i.mu.Lock()
+	defer i.mu.Unlock()
+
 	closeFn := func() {} // no-op
 	if i.index != nil {
 		return i.index, closeFn, nil
@@ -117,6 +124,9 @@ func (i *IndexGetterPersistent) GetIndex(_ ...GetIndexOption) (bleve.Index, func
 // The close function returned by GetIndex must be called to close the index, as
 // soon as you the operations on the index are done.
 type IndexGetterPersistentScale struct {
+	// mu serializes opening and creating the index within this process, so a
+	// caller never opens an index that another caller is still creating.
+	mu      sync.Mutex
 	rootDir string
 	mapping mapping.IndexMapping
 }
@@ -144,6 +154,9 @@ func (i *IndexGetterPersistentScale) GetIndex(opts ...GetIndexOption) (bleve.Ind
 	params := map[string]any{
 		"read_only": options.ReadOnly,
 	}
+
+	i.mu.Lock()
+	defer i.mu.Unlock()
 
 	closeFn := func() {} // no-op
 	index, err := bleve.OpenUsing(destination, params)
