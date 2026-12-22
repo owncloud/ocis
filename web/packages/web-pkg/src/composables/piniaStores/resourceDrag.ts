@@ -23,8 +23,18 @@ export const useResourceDragStore = defineStore('resourceDrag', () => {
   const active = shallowRef<ResourceDrag>()
   const resourcesStore = useResourcesStore()
 
+  // Drops on folders always move, so show the move cursor even when a modifier key asks for a copy.
+  // Targets that copy, like other spaces, set their own drop effect afterwards.
+  const showMoveEffect = (event: DragEvent) => {
+    if (accepts(event)) {
+      event.dataTransfer.dropEffect = 'move'
+    }
+  }
+
   const clear = () => {
     active.value = undefined
+    document.removeEventListener('dragenter', showMoveEffect, true)
+    document.removeEventListener('dragover', showMoveEffect, true)
   }
 
   const start = (event: DragEvent, space: SpaceResource, resources: Resource[]) => {
@@ -49,6 +59,8 @@ export const useResourceDragStore = defineStore('resourceDrag', () => {
       canCopy,
       canMove
     }
+    document.addEventListener('dragenter', showMoveEffect, true)
+    document.addEventListener('dragover', showMoveEffect, true)
   }
 
   const accepts = (event: DragEvent) =>

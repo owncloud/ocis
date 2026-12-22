@@ -23,6 +23,10 @@ describe('resource drag', () => {
     useResourcesStore().currentFolder = mock<Resource>({ path: '/' })
   })
 
+  afterEach(() => {
+    useResourceDragStore().clear()
+  })
+
   it('stores the dragged resources with their space and folder', () => {
     const drag = useResourceDragStore()
     const space = mock<SpaceResource>()
@@ -78,5 +82,20 @@ describe('resource drag', () => {
     expect(drag.active.resources).toHaveLength(2)
     expect(drag.active.canCopy).toBe(false)
     expect(drag.active.canMove).toBe(false)
+  })
+  it('shows the move effect for its own drag until it is cleared', () => {
+    const drag = useResourceDragStore()
+    const dragOver = (types: string[]) => {
+      const event = new Event('dragover')
+      const dataTransfer = { types, dropEffect: 'copy' }
+      Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+      document.dispatchEvent(event)
+      return dataTransfer.dropEffect
+    }
+    drag.start(dragEvent(), mock<SpaceResource>(), [file('a')])
+    expect(dragOver(['application/x-owncloud-resources'])).toBe('move')
+    expect(dragOver(['Files'])).toBe('copy')
+    drag.clear()
+    expect(dragOver(['application/x-owncloud-resources'])).toBe('copy')
   })
 })
