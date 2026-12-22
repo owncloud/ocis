@@ -86,7 +86,7 @@ const itemCount = computed(() => {
 
     font-size: 12px;
     background: var(--oc-color-swatch-primary-default);
-    color: var(--oc-color-swatch-primary-contrast);
+    color: var(--oc-color-text-inverse);
     font-weight: 600;
     box-shadow: 0 0 0 2px var(--oc-color-background-default);
   }

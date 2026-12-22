@@ -364,10 +364,6 @@ export default defineComponent({
   .space-drag-active .oc-sidebar-nav-item-link {
     outline: 2px solid var(--oc-color-swatch-primary-default);
     outline-offset: -2px;
-
-    &:not(.active) {
-      background: var(--oc-color-swatch-primary-muted);
-    }
   }
 
   .trash-drag-active .oc-sidebar-nav-item-link {
