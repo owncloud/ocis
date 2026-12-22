@@ -186,6 +186,9 @@ func BuildStack(s *Settings, project string) *Stack {
 			KV{"SETTINGS_GRPC_ADDR", "ocis:9191"},
 		)
 	}
+	if s.Extensions {
+		env = append(env, KV{extensionsEnvKey, "true"})
+	}
 	if link := s.EditLink(); link != "" {
 		// compose would read a $ in the link as a variable
 		env = append(env, KV{"WEB_OPTION_ACCOUNT_EDIT_LINK_HREF", strings.ReplaceAll(link, "$", "$$")})
