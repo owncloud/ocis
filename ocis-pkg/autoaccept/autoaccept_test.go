@@ -65,6 +65,8 @@ func TestUserSetting(t *testing.T) {
 		{name: "false", resp: boolResponse(false), wantValue: false, wantSet: true},
 		{name: "not set", err: merrors.NotFound("com.owncloud.api.settings", "no value"), wantSet: false},
 		{name: "other error", err: errors.New("connection refused"), wantErr: true},
+		// The settings service gives 500 when its store read fails.
+		{name: "store read fails", err: merrors.InternalServerError("com.owncloud.api.settings", "connection refused"), wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

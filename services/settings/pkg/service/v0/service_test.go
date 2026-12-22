@@ -10,8 +10,10 @@ import (
 	"github.com/owncloud/ocis/v2/ocis-pkg/middleware"
 	settingsmsg "github.com/owncloud/ocis/v2/protogen/gen/ocis/messages/settings/v0"
 	v0 "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/settings/v0"
+	"github.com/owncloud/ocis/v2/services/settings/pkg/settings"
 	"github.com/owncloud/ocis/v2/services/settings/pkg/settings/mocks"
 	"github.com/owncloud/ocis/v2/services/settings/pkg/store/defaults"
+	"github.com/owncloud/reva/v2/pkg/errtypes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	merrors "go-micro.dev/v4/errors"
@@ -590,6 +592,47 @@ func TestListRoleAssignmentsFilteredByRole(t *testing.T) {
 				assert.True(t, ok)
 				assert.Equal(t, int32(test.status), merr.Code)
 			}
+		})
+	}
+}
+
+// The auto-accept of a share reads the setting auto-accept-shares. It uses
+// the instance default only for 404. Thus a failed read must not give 404.
+func TestGetValueByUniqueIdentifiersErrorCodes(t *testing.T) {
+	const accountUUID = "61445573-4dbe-4d56-88dc-88ab47aceba7"
+	tests := []struct {
+		name     string
+		storeErr error
+		code     int32
+	}{
+		{
+			name:     "the user has no value",
+			storeErr: fmt.Errorf("valueID 'x' %w", settings.ErrNotFound),
+			code:     http.StatusNotFound,
+		},
+		{
+			name:     "the values folder does not exist yet",
+			storeErr: errtypes.NotFound("/settings/values"),
+			code:     http.StatusNotFound,
+		},
+		{
+			name:     "the store read fails",
+			storeErr: errors.New("connection refused"),
+			code:     http.StatusInternalServerError,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			manager := &mocks.Manager{}
+			manager.On("ReadValueByUniqueIdentifiers", accountUUID, defaults.SettingUUIDProfileAutoAcceptShares).Return(nil, tt.storeErr)
+			svc := Service{id: "ocis-settings", manager: manager}
+
+			err := svc.GetValueByUniqueIdentifiers(ctxWithUUID, &v0.GetValueByUniqueIdentifiersRequest{
+				AccountUuid: accountUUID,
+				SettingId:   defaults.SettingUUIDProfileAutoAcceptShares,
+			}, &v0.GetValueResponse{})
+
+			assert.Equal(t, tt.code, merrors.FromError(err).GetCode())
 		})
 	}
 }

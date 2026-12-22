@@ -21,6 +21,7 @@ import (
 	"github.com/owncloud/ocis/v2/services/settings/pkg/store/defaults"
 	metastore "github.com/owncloud/ocis/v2/services/settings/pkg/store/metadata"
 	ctxpkg "github.com/owncloud/reva/v2/pkg/ctx"
+	"github.com/owncloud/reva/v2/pkg/errtypes"
 	"github.com/owncloud/reva/v2/pkg/rgrpc/status"
 	merrors "go-micro.dev/v4/errors"
 	"go-micro.dev/v4/metadata"
@@ -294,8 +295,13 @@ func (g Service) GetValueByUniqueIdentifiers(ctx context.Context, req *settingss
 		return merrors.BadRequest(g.id, "%s", validationError)
 	}
 	v, err := g.manager.ReadValueByUniqueIdentifiers(req.GetAccountUuid(), req.GetSettingId())
-	if err != nil {
+	switch {
+	case isNotFound(err):
 		return merrors.NotFound(g.id, "%s", err)
+	case err != nil:
+		// A caller uses its default only for 404. Thus a failed read must
+		// not give 404, for example for the auto-accept of shares.
+		return merrors.InternalServerError(g.id, "%s", err)
 	}
 
 	if v.GetBundleId() != "" {
@@ -683,6 +689,14 @@ func (g Service) checkStaticPermissionsByBundleType(ctx context.Context, bundleT
 		return merrors.Forbidden(g.id, "user has no settings management permission")
 	}
 	return nil
+}
+
+// isNotFound tells if the store did not find the item. The store gives
+// settings.ErrNotFound, or the NotFound of the metadata storage when a
+// folder does not exist yet.
+func isNotFound(err error) bool {
+	var nf errtypes.IsNotFound
+	return errors.Is(err, settings.ErrNotFound) || errors.As(err, &nf)
 }
 
 func (g Service) isCurrentUser(ctx context.Context, accountID string) bool {
