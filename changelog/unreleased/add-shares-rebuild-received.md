@@ -29,7 +29,11 @@ when the user has no value. Set `--auto-accept-default` to the value of
 `FRONTEND_AUTO_ACCEPT_SHARES`. When the auto-accept is on, the command accepts
 each share. The server computes the mount point with the same rule as the share
 auto-accept. When the auto-accept is off, the command writes each share as
-pending, as the share manager does for a new share.
+pending, as the share manager does for a new share. An accept fails with "not
+found" when the resource is in the trash or in a disabled space. The command
+then writes the share as pending. Thus the user sees the share again after a
+restore. The command skips a share only when the pending write also fails with
+"not found", for example when the share is gone.
 
 The plan counts the group shares of the current groups of the user. Without
 `--accept-group-shares`, these shares are pending for the user after the

@@ -374,24 +374,82 @@ func TestResetRefusesAnEmptyEtag(t *testing.T) {
 	}
 }
 
-func TestDeletedResourceIsSkipped(t *testing.T) {
+// A resource in the trash or in a disabled space cannot be accepted: the
+// server stats the resource for the mount point. Without a state in
+// received.json, the user never sees the share again, also after a restore.
+// A pending write does not stat the resource.
+func TestTrashedResourceIsWrittenAsPending(t *testing.T) {
+	f := newFixture(t)
+	t0 := f.now.Add(-30 * 24 * time.Hour)
+	f.addUserShare("s1", testUser, "r1", "Maths", t0)
+	f.addUserShare("trashed", testUser, "r2", "Physics", t0.Add(time.Hour))
+	f.addUserShare("s3", testUser, "r3", "Chemistry", t0.Add(2*time.Hour))
+	f.gw.resources["r2"].deleted = true
+	f.stuck(f.now.Add(-48 * time.Hour))
+
+	deps := f.deps(nil)
+	res, err := deps.Run(context.Background(), resetCfg())
+	wantCode(t, err, 0)
+
+	if res.Planned != 3 || res.Accepted != 2 || res.Pending != 1 || res.Skipped != 0 || res.Failed != 0 {
+		t.Errorf("result = %+v", res)
+	}
+	states := f.receivedStates()
+	if st := states["trashed"]; st == nil || st.State != collaboration.ShareState_SHARE_STATE_PENDING || st.MountPoint.GetPath() != "" {
+		t.Errorf("state of the trashed share = %+v, want pending without a mount point", st)
+	}
+	for _, id := range []string{"s1", "s3"} {
+		if st := states[id]; st == nil || st.State != collaboration.ShareState_SHARE_STATE_ACCEPTED {
+			t.Errorf("state of %s = %+v, want accepted", id, st)
+		}
+	}
+	if out := deps.Out.(*strings.Builder).String(); !strings.Contains(out, "pending trashed: the resource is not found") {
+		t.Errorf("output does not tell why the share is pending:\n%s", out)
+	}
+}
+
+// The share itself can be gone between the plan and the write. Then the
+// pending write also fails, and the share is skipped.
+func TestDeletedShareIsSkipped(t *testing.T) {
 	f := newFixture(t)
 	t0 := f.now.Add(-30 * 24 * time.Hour)
 	f.addUserShare("s1", testUser, "r1", "Maths", t0)
 	f.addUserShare("gone", testUser, "r2", "Physics", t0.Add(time.Hour))
-	f.addUserShare("s3", testUser, "r3", "Chemistry", t0.Add(2*time.Hour))
-	f.gw.resources["r2"].deleted = true
+	delete(f.gw.shares, "gone")
 	f.stuck(f.now.Add(-48 * time.Hour))
 
 	res, err := f.deps(nil).Run(context.Background(), resetCfg())
 	wantCode(t, err, 0)
 
-	if res.Planned != 3 || res.Accepted != 2 || res.Skipped != 1 {
+	if res.Accepted != 1 || res.Pending != 0 || res.Skipped != 1 {
 		t.Errorf("result = %+v", res)
 	}
-	states := f.receivedStates()
-	if states["s1"] == nil || states["s3"] == nil || states["gone"] != nil {
-		t.Errorf("states = %v", states)
+	if got := f.gw.calls("gone"); !reflect.DeepEqual(got, []collaboration.ShareState{
+		collaboration.ShareState_SHARE_STATE_ACCEPTED, collaboration.ShareState_SHARE_STATE_PENDING,
+	}) {
+		t.Errorf("writes of the share = %v, want accepted, then pending", got)
+	}
+	if f.receivedStates()["gone"] != nil {
+		t.Error("received.json has a state for the deleted share")
+	}
+}
+
+// With the auto-accept off, the first write is already pending. The run
+// does not write it again.
+func TestPendingNotFoundIsSkippedWithoutARetry(t *testing.T) {
+	f := newFixture(t)
+	f.addUserShare("gone", testUser, "r1", "Maths", f.now.Add(-30*24*time.Hour))
+	delete(f.gw.shares, "gone")
+	f.stuck(f.now.Add(-48 * time.Hour))
+
+	res, err := f.deps(settingValue(false)).Run(context.Background(), resetCfg())
+	wantCode(t, err, 0)
+
+	if res.Pending != 0 || res.Skipped != 1 {
+		t.Errorf("result = %+v", res)
+	}
+	if got := f.gw.calls("gone"); len(got) != 1 {
+		t.Errorf("writes of the share = %v, want one", got)
 	}
 }
 

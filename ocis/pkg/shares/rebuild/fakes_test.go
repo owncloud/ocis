@@ -237,11 +237,19 @@ type fakeGateway struct {
 	resources map[string]*fakeResource // key: resource opaque ID
 
 	mu         sync.Mutex
-	accepted   []string                            // share IDs in call order, for all states
-	states     map[string]collaboration.ShareState // share ID -> requested state
-	failStatus map[string]rpc.Code                 // share ID -> status to return
-	failErr    map[string]error                    // share ID -> transport error to return
-	noWrite    bool                                // answer OK, but do not write
+	accepted   []string                              // share IDs in call order, for all states
+	states     map[string]collaboration.ShareState   // share ID -> requested state
+	failStatus map[string]rpc.Code                   // share ID -> status to return
+	failErr    map[string]error                      // share ID -> transport error to return
+	noWrite    bool                                  // answer OK, but do not write
+	writes     map[string][]collaboration.ShareState // share ID -> requested states in call order
+}
+
+// calls returns the requested states of the share in call order.
+func (g *fakeGateway) calls(shareID string) []collaboration.ShareState {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return append([]collaboration.ShareState(nil), g.writes[shareID]...)
 }
 
 func newFakeGateway(t *testing.T, s *fakeStorage) *fakeGateway {
@@ -254,6 +262,7 @@ func newFakeGateway(t *testing.T, s *fakeStorage) *fakeGateway {
 		failStatus: map[string]rpc.Code{},
 		failErr:    map[string]error{},
 		states:     map[string]collaboration.ShareState{},
+		writes:     map[string][]collaboration.ShareState{},
 	}
 }
 
@@ -302,6 +311,7 @@ func (g *fakeGateway) UpdateReceivedShare(ctx context.Context, req *collaboratio
 	}
 	g.accepted = append(g.accepted, shareID)
 	g.states[shareID] = state
+	g.writes[shareID] = append(g.writes[shareID], state)
 
 	if err, ok := g.failErr[shareID]; ok {
 		return nil, err
@@ -314,7 +324,9 @@ func (g *fakeGateway) UpdateReceivedShare(ctx context.Context, req *collaboratio
 		return &collaboration.UpdateReceivedShareResponse{Status: &rpc.Status{Code: rpc.Code_CODE_NOT_FOUND}}, nil
 	}
 	res := g.resources[share.GetResourceId().GetOpaqueId()]
-	if res == nil || res.deleted {
+	// Like setReceivedShareMountPoint in the reva usershareprovider, only an
+	// accept stats the resource. A pending write does not.
+	if state == collaboration.ShareState_SHARE_STATE_ACCEPTED && (res == nil || res.deleted) {
 		return &collaboration.UpdateReceivedShareResponse{Status: &rpc.Status{Code: rpc.Code_CODE_NOT_FOUND}}, nil
 	}
 	if g.noWrite {

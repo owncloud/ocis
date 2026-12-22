@@ -118,7 +118,7 @@ func (r *Rebuilder) Run(ctx context.Context, cfg Config) (*Result, error) {
 	}
 
 	// Step 8: verify.
-	if err := r.verify(ctx, uid, file, written, state, denials); err != nil {
+	if err := r.verify(ctx, uid, file, written, denials); err != nil {
 		return res, err
 	}
 	if after, err := r.Storage.Stat(ctx, file); err == nil {
@@ -305,17 +305,31 @@ func (r *Rebuilder) resetNode(ctx context.Context, file, diskNodeID string, res 
 }
 
 // writeShares writes the state of each share in the plan (step 7). It
-// returns the IDs of the written shares, the IDs of the failed shares, and
-// the IDs of the written denial shares.
+// returns the state of each written share by share ID, the IDs of the
+// failed shares, and the IDs of the written denial shares.
 //
 // A share with an error status does not stop the run. Else the same share
 // stops each run in ModeMissing, and the shares after it are never written.
 // A transport error stops the run, because it is not an error of one share.
-func (r *Rebuilder) writeShares(ctx context.Context, uid *userpb.UserId, plan []*collaboration.Share, state collaboration.ShareState, res *Result) (written, failed []string, denials map[string]bool, err error) {
+//
+// An accept stats the resource for the mount point. For a resource in the
+// trash or in a disabled space, the accept gives NOT_FOUND. The run then
+// writes the share as pending, because a pending write does not stat the
+// resource. Else the user never sees the share again, also after a restore.
+// The share is skipped only when the pending write also gives NOT_FOUND,
+// for example when the share is gone.
+func (r *Rebuilder) writeShares(ctx context.Context, uid *userpb.UserId, plan []*collaboration.Share, state collaboration.ShareState, res *Result) (written map[string]collaboration.ShareState, failed []string, denials map[string]bool, err error) {
+	written = map[string]collaboration.ShareState{}
 	denials = map[string]bool{}
 	for _, s := range plan {
 		id := s.GetId().GetOpaqueId()
-		resp, err := r.Gateway.UpdateReceivedShare(ctx, updateRequest(s.GetId(), uid, state))
+		shareState := state
+		resp, err := r.Gateway.UpdateReceivedShare(ctx, updateRequest(s.GetId(), uid, shareState))
+		if err == nil && resp.GetStatus().GetCode() == rpc.Code_CODE_NOT_FOUND && shareState == collaboration.ShareState_SHARE_STATE_ACCEPTED {
+			fmt.Fprintf(r.Out, "pending %s: the resource is not found (%s). The share is written as pending\n", id, resp.GetStatus().GetMessage())
+			shareState = collaboration.ShareState_SHARE_STATE_PENDING
+			resp, err = r.Gateway.UpdateReceivedShare(ctx, updateRequest(s.GetId(), uid, shareState))
+		}
 		if err == nil && resp.GetStatus().GetCode() == rpc.Code_CODE_NOT_FOUND {
 			res.Skipped++
 			fmt.Fprintf(r.Out, "skipped %s: not found (%s)\n", id, resp.GetStatus().GetMessage())
@@ -323,7 +337,7 @@ func (r *Rebuilder) writeShares(ctx context.Context, uid *userpb.UserId, plan []
 		}
 		if err != nil {
 			res.Failed++
-			return nil, nil, nil, fail(ExitWrite, "write share %s as %s: %v. %d shares are written. Run again with --mode missing", id, stateName(state), err, res.Accepted+res.Pending)
+			return nil, nil, nil, fail(ExitWrite, "write share %s as %s: %v. %d shares are written. Run again with --mode missing", id, stateName(shareState), err, res.Accepted+res.Pending)
 		}
 		if resp.GetStatus().GetCode() != rpc.Code_CODE_OK {
 			res.Failed++
@@ -331,16 +345,16 @@ func (r *Rebuilder) writeShares(ctx context.Context, uid *userpb.UserId, plan []
 			fmt.Fprintf(r.Out, "failed %s: %v\n", id, errtypes.NewErrtypeFromStatus(resp.GetStatus()))
 			continue
 		}
-		if state == collaboration.ShareState_SHARE_STATE_ACCEPTED {
+		if shareState == collaboration.ShareState_SHARE_STATE_ACCEPTED {
 			res.Accepted++
 		} else {
 			res.Pending++
 		}
-		written = append(written, id)
+		written[id] = shareState
 		if isDenial(s) {
 			denials[id] = true
 		}
-		fmt.Fprintf(r.Out, "%s %s\n", stateName(state), id)
+		fmt.Fprintf(r.Out, "%s %s\n", stateName(shareState), id)
 	}
 	return written, failed, denials, nil
 }

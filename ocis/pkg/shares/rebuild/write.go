@@ -2,6 +2,7 @@ package rebuild
 
 import (
 	"context"
+	"sort"
 	"strings"
 
 	userpb "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
@@ -66,10 +67,10 @@ func reset(ctx context.Context, s metadata.Storage, file, etag string) error {
 }
 
 // verify checks that received.json and the sharing service have each
-// written share in the state. An accepted share must also have a mount
-// point in received.json. The sharing service never lists a denial share,
-// so verify checks a denial share only in received.json.
-func (r *Rebuilder) verify(ctx context.Context, uid *userpb.UserId, file string, written []string, state collaboration.ShareState, denials map[string]bool) error {
+// written share in its written state. An accepted share must also have a
+// mount point in received.json. The sharing service never lists a denial
+// share, so verify checks a denial share only in received.json.
+func (r *Rebuilder) verify(ctx context.Context, uid *userpb.UserId, file string, written map[string]collaboration.ShareState, denials map[string]bool) error {
 	if len(written) == 0 {
 		return nil
 	}
@@ -102,22 +103,23 @@ func (r *Rebuilder) verify(ctx context.Context, uid *userpb.UserId, file string,
 	}
 
 	var bad []string
-	for _, id := range written {
+	for id, state := range written {
 		st := inFile[id]
 		if st == nil || st.State != state ||
 			(state == collaboration.ShareState_SHARE_STATE_ACCEPTED && st.MountPoint.GetPath() == "") {
-			bad = append(bad, id+" (file)")
+			bad = append(bad, id+" (file, want "+stateName(state)+")")
 			continue
 		}
 		if denials[id] {
 			continue
 		}
 		if listed[id] != state {
-			bad = append(bad, id+" (list)")
+			bad = append(bad, id+" (list, want "+stateName(state)+")")
 		}
 	}
 	if len(bad) > 0 {
-		return fail(ExitWrite, "verify: %d written shares are not %s: %s", len(bad), stateName(state), strings.Join(bad, ", "))
+		sort.Strings(bad)
+		return fail(ExitWrite, "verify: %d written shares do not have the written state: %s", len(bad), strings.Join(bad, ", "))
 	}
 	return nil
 }
