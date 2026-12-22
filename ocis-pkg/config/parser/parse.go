@@ -2,6 +2,7 @@ package parser
 
 import (
 	"errors"
+	"os"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/config"
 	"github.com/owncloud/ocis/v2/ocis-pkg/config/envdecode"
@@ -19,6 +20,12 @@ func ParseConfig(cfg *config.Config, skipValidate bool) error {
 	}
 
 	EnsureDefaults(cfg)
+
+	// The NATS clients in cfg read OCIS_NATS_AUTH_* during envdecode.Decode, so
+	// the variables must be set before it. The runtime connects to NATS with cfg.
+	if err := ExportNatsAuth(cfg); err != nil {
+		return err
+	}
 
 	// load all env variables relevant to the config in the current context.
 	if err := envdecode.Decode(cfg); err != nil {
@@ -144,4 +151,29 @@ func Validate(cfg *config.Config) error {
 	}
 
 	return nil
+}
+
+// ExportNatsAuth sets OCIS_NATS_AUTH_USERNAME and OCIS_NATS_AUTH_PASSWORD from the
+// nats_auth section of the ocis.yaml file.
+//
+// The nats service and all NATS clients read these variables. The service registry
+// reads only environment variables, so the values must be in the environment.
+// ParseConfig calls this function before it reads the environment variables.
+//
+// It does nothing when one of the two variables already has a value. Then the
+// variables of the operator take precedence over the ocis.yaml file.
+func ExportNatsAuth(cfg *config.Config) error {
+	if cfg.NatsAuth == nil || (cfg.NatsAuth.Username == "" && cfg.NatsAuth.Password == "") {
+		return nil
+	}
+	if cfg.NatsAuth.Username == "" || cfg.NatsAuth.Password == "" {
+		return errors.New("the nats_auth section of the ocis.yaml file needs both a username and a password")
+	}
+	if os.Getenv(envdecode.SharedAuthUsernameEnv) != "" || os.Getenv(envdecode.SharedAuthPasswordEnv) != "" {
+		return nil
+	}
+	if err := os.Setenv(envdecode.SharedAuthUsernameEnv, cfg.NatsAuth.Username); err != nil {
+		return err
+	}
+	return os.Setenv(envdecode.SharedAuthPasswordEnv, cfg.NatsAuth.Password)
 }

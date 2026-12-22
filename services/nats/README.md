@@ -26,10 +26,30 @@ Note that using TLS is highly recommended for productive environments, especiall
 
 ## Authentication
 
-The nats service can require a username and a password from each client. The events, the caches, the persistent stores, and the service registry use the same nats service. So all clients must send the same credentials. To enable authentication, do these steps:
+The nats service can require a username and a password from each client. The events, the caches, the persistent stores, and the service registry use the same nats service. So all clients must send the same credentials.
+
+The `ocis init` command writes a username and a random password into the `nats_auth` section of the `ocis.yaml` file:
+
+```yaml
+nats_auth:
+  username: ocis
+  password: <random value>
+```
+
+Each oCIS process that reads this `ocis.yaml` file uses these credentials. This applies to the nats service and to its clients. A process that runs in a different container must read the same `ocis.yaml` file. Example: the collaboration service.
+
+An `ocis.yaml` file from an older version has no `nats_auth` section. To add the section, do these steps:
+
+1. Make a backup copy of the `ocis.yaml` file.
+2. Run `ocis init --diff`. The command writes the `ocis.config.patch` file into the config folder.
+3. Do a check of the patch file. Then apply it, for example with `patch ocis.yaml ocis.config.patch`.
+
+You can also set the credentials with environment variables. To do this, do these steps:
 
 1. Set `OCIS_NATS_AUTH_USERNAME` and `OCIS_NATS_AUTH_PASSWORD` for the nats service. Use a strong random password.
 2. Set the same two variables for each oCIS process and each container that connects to the nats service. Examples: the collaboration service and a separate storage-users service.
+
+When one of the two variables has a value, oCIS ignores the `nats_auth` section of the `ocis.yaml` file.
 
 The nats service and all its clients read these two variables. A client uses them only when it has no other NATS credentials. These other credentials take precedence:
 
