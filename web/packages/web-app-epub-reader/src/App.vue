@@ -95,6 +95,7 @@ import { computed, nextTick, ref, unref, watch } from 'vue'
 import { Resource } from '@ownclouders/web-client'
 import { Key, useKeyboardActions, useLocalStorage, useThemeStore } from '@ownclouders/web-pkg'
 import ePub, { Book, NavItem, Rendition, Location } from 'epubjs'
+import { restrictArchiveUrls } from './utils/resourceUrl'
 
 interface Props {
   currentContent: string
@@ -187,6 +188,7 @@ watch(
     )
 
     book.value = ePub(currentContent)
+    restrictArchiveUrls(unref(book).archive)
 
     unref(book).loaded.navigation.then(({ toc }) => {
       chapters.value = toc

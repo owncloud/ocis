@@ -16,10 +16,17 @@ vi.mock('@ownclouders/web-pkg', async (importOriginal) => ({
   useLocalStorage: vi.fn()
 }))
 
+const { unrestrictedCreateUrl } = vi.hoisted(() => ({ unrestrictedCreateUrl: vi.fn() }))
+
 vi.mock('epubjs', () => ({
   __esModule: true,
   default: vi.fn(() => {
     return {
+      archive: {
+        urlCache: {},
+        getBlob: vi.fn(),
+        createUrl: unrestrictedCreateUrl
+      },
       loaded: {
         navigation: Promise.resolve({
           toc: [
@@ -57,6 +64,11 @@ describe('Epub reader app', () => {
     const { wrapper } = getWrapper()
     await nextTicks(2)
     expect(wrapper.html()).toMatchSnapshot()
+  })
+  it('restricts the urls of book resources', async () => {
+    const { wrapper } = getWrapper()
+    await nextTicks(2)
+    expect((wrapper.vm as any).book.archive.createUrl).not.toBe(unrestrictedCreateUrl)
   })
   describe('theme', () => {
     it('sets the theme based on current theme setting', async () => {

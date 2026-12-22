@@ -1,5 +1,6 @@
 import * as zip from '@zip.js/zip.js'
 import type { EpubMetadata } from '../types'
+import { createResourceUrl, safeResourceMediaType } from './resourceUrl'
 
 const textDecoder = new TextDecoder()
 
@@ -113,8 +114,10 @@ export async function extractEpubMetadata(
     if (parsed.coverHref) {
       const coverEntry = byName.get(resolvePath(normalizedPackagePath, parsed.coverHref))
       if (coverEntry) {
-        coverBlob = await coverEntry.getData(new zip.BlobWriter(parsed.coverMediaType))
-        coverUrl = URL.createObjectURL(coverBlob)
+        coverBlob = await coverEntry.getData(
+          new zip.BlobWriter(safeResourceMediaType(parsed.coverMediaType ?? ''))
+        )
+        coverUrl = await createResourceUrl(coverBlob)
       }
     }
 
