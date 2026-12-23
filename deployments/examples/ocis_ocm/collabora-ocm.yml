@@ -32,7 +32,7 @@ services:
       COLLABORATION_HTTP_ADDR: collaboration-ocm:9300
       MICRO_REGISTRY: "nats-js-kv"
       MICRO_REGISTRY_ADDRESS: "ocis-ocm:9233"
-      OCIS_NATS_AUTH_USERNAME: "${NATS_AUTH_USERNAME:-}"
+      OCIS_NATS_AUTH_USERNAME: "${NATS_AUTH_USERNAME:-${NATS_AUTH_PASSWORD:+ocis}}"
       OCIS_NATS_AUTH_PASSWORD: "${NATS_AUTH_PASSWORD:-}"
       COLLABORATION_WOPI_SRC: https://${WOPISERVER_OCM_DOMAIN:-wopiserver.ocm.owncloud.test}
       COLLABORATION_APP_NAME: "CollaboraOnline"

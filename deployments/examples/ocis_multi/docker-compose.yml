@@ -186,7 +186,7 @@ services:
       # other containers can reach the NATS server, so the NATS server requires
       # authentication. When NATS_AUTH_USERNAME and NATS_AUTH_PASSWORD are empty,
       # oCIS uses the credentials that "ocis init" writes to ocis.yaml.
-      OCIS_NATS_AUTH_USERNAME: "${NATS_AUTH_USERNAME:-}"
+      OCIS_NATS_AUTH_USERNAME: "${NATS_AUTH_USERNAME:-${NATS_AUTH_PASSWORD:+ocis}}"
       OCIS_NATS_AUTH_PASSWORD: "${NATS_AUTH_PASSWORD:-}"
       #keycloak
       WEB_UI_CONFIG_FILE: /etc/ocis/ocis.ocm.web.config.json

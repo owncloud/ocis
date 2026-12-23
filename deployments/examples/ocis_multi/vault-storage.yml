@@ -3,7 +3,7 @@ services:
     environment:
       OCIS_MFA_ENABLED: true
       NATS_NATS_HOST: 0.0.0.0
-      OCIS_NATS_AUTH_USERNAME: "${NATS_AUTH_USERNAME:-}"
+      OCIS_NATS_AUTH_USERNAME: "${NATS_AUTH_USERNAME:-${NATS_AUTH_PASSWORD:+ocis}}"
       OCIS_NATS_AUTH_PASSWORD: "${NATS_AUTH_PASSWORD:-}"
       SETTINGS_GRPC_ADDR: ocis:9191
       OCIS_ENABLE_VAULT_MODE: true
@@ -30,7 +30,7 @@ services:
       OCIS_EVENTS_ENDPOINT: ocis:9233
       OCIS_CACHE_STORE_NODES: ocis:9233
       MICRO_REGISTRY_ADDRESS: ocis:9233
-      OCIS_NATS_AUTH_USERNAME: "${NATS_AUTH_USERNAME:-}"
+      OCIS_NATS_AUTH_USERNAME: "${NATS_AUTH_USERNAME:-${NATS_AUTH_PASSWORD:+ocis}}"
       OCIS_NATS_AUTH_PASSWORD: "${NATS_AUTH_PASSWORD:-}"
       # configure vault mode for the storage users service
       STORAGE_USERS_ENABLE_VAULT_MODE: true
@@ -65,7 +65,7 @@ services:
       OCIS_EVENTS_ENDPOINT: ocis-ocm:9233
       OCIS_CACHE_STORE_NODES: ocis-ocm:9233
       MICRO_REGISTRY_ADDRESS: ocis-ocm:9233
-      OCIS_NATS_AUTH_USERNAME: "${NATS_AUTH_USERNAME:-}"
+      OCIS_NATS_AUTH_USERNAME: "${NATS_AUTH_USERNAME:-${NATS_AUTH_PASSWORD:+ocis}}"
       OCIS_NATS_AUTH_PASSWORD: "${NATS_AUTH_PASSWORD:-}"
       # configure vault mode for the storage users service
       STORAGE_USERS_ENABLE_VAULT_MODE: true
