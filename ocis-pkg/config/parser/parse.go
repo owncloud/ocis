@@ -3,6 +3,7 @@ package parser
 import (
 	"errors"
 	"os"
+	"slices"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/config"
 	"github.com/owncloud/ocis/v2/ocis-pkg/config/envdecode"
@@ -167,12 +168,15 @@ func Validate(cfg *config.Config) error {
 // It does nothing when one of the two variables already has a value. Then the
 // variables of the operator take precedence over the ocis.yaml file.
 //
+// It also does nothing when the runtime does not start the nats service. Then
+// oCIS uses an external NATS server, which does not know these credentials.
+//
 // It also exports a section with only one value, and it returns no error for it.
 // A service command ignores the error of ParseConfig, so an error here leaves a
 // half-parsed config. With one value, the nats service refuses to start, and
 // Validate reports the error for the full server.
 func ExportNatsAuth(cfg *config.Config) error {
-	if cfg.NatsAuth == nil {
+	if cfg.NatsAuth == nil || !runsNats(cfg) {
 		return nil
 	}
 	if os.Getenv(envdecode.SharedAuthUsernameEnv) != "" || os.Getenv(envdecode.SharedAuthPasswordEnv) != "" {
@@ -187,4 +191,23 @@ func ExportNatsAuth(cfg *config.Config) error {
 		return os.Setenv(envdecode.SharedAuthPasswordEnv, cfg.NatsAuth.Password)
 	}
 	return nil
+}
+
+// runsNats returns false when the runtime settings exclude the nats service. It
+// uses the rules of generateRunSet in ocis/pkg/runtime/service/service.go. It
+// decodes the variables into a copy, because ParseConfig calls ExportNatsAuth
+// before it decodes the variables into cfg.
+func runsNats(cfg *config.Config) bool {
+	rt := cfg.Runtime
+	if err := envdecode.Decode(&rt); err != nil && !errors.Is(err, envdecode.ErrNoTargetFieldsAreSet) {
+		return true // ParseConfig returns this error later
+	}
+	name := "nats"
+	if cfg.Nats != nil && cfg.Nats.Service.Name != "" {
+		name = cfg.Nats.Service.Name
+	}
+	if rt.Services != nil {
+		return slices.Contains(rt.Services, name)
+	}
+	return !slices.Contains(rt.Disabled, name)
 }

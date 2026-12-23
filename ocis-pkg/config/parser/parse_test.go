@@ -100,6 +100,70 @@ func TestParseConfigUsesNatsAuthFromFile(t *testing.T) {
 	}
 }
 
+// TestParseConfigIgnoresNatsAuthForExternalNats checks that the NATS clients do not
+// use the nats_auth section when the runtime does not start the nats service. An
+// external NATS server does not know the credentials of the ocis.yaml file.
+func TestParseConfigIgnoresNatsAuthForExternalNats(t *testing.T) {
+	tests := []struct {
+		name     string
+		env      map[string]string
+		runtime  string
+		wantUser string
+		wantPass string
+	}{
+		{name: "the runtime starts nats", wantUser: "ocis", wantPass: "secret"},
+		{name: "OCIS_EXCLUDE_RUN_SERVICES has nats", env: map[string]string{"OCIS_EXCLUDE_RUN_SERVICES": "idm,nats"}},
+		{name: "OCIS_RUN_SERVICES does not have nats", env: map[string]string{"OCIS_RUN_SERVICES": "proxy,web"}},
+		{
+			name:     "OCIS_RUN_SERVICES has nats",
+			env:      map[string]string{"OCIS_RUN_SERVICES": "nats,proxy"},
+			wantUser: "ocis",
+			wantPass: "secret",
+		},
+		{
+			name:     "OCIS_EXCLUDE_RUN_SERVICES has no effect when OCIS_RUN_SERVICES is set",
+			env:      map[string]string{"OCIS_RUN_SERVICES": "nats", "OCIS_EXCLUDE_RUN_SERVICES": "nats"},
+			wantUser: "ocis",
+			wantPass: "secret",
+		},
+		{name: "the ocis.yaml file excludes nats", runtime: "runtime:\n  disabled_services: [nats]\n"},
+		{name: "the ocis.yaml file does not run nats", runtime: "runtime:\n  services: [proxy]\n"},
+		{
+			name:     "the variables of the operator still apply",
+			env:      map[string]string{"OCIS_EXCLUDE_RUN_SERVICES": "nats", envdecode.SharedAuthUsernameEnv: "ext", envdecode.SharedAuthPasswordEnv: "ext-secret"},
+			wantUser: "ext",
+			wantPass: "ext-secret",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// t.Setenv restores the variables after the test, also after os.Setenv
+			for _, k := range []string{envdecode.SharedAuthUsernameEnv, envdecode.SharedAuthPasswordEnv, "OCIS_RUN_SERVICES", "OCIS_RUN_EXTENSIONS", "OCIS_EXCLUDE_RUN_SERVICES"} {
+				t.Setenv(k, "")
+				os.Unsetenv(k)
+			}
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+			dir := t.TempDir()
+			t.Setenv("OCIS_CONFIG_DIR", dir)
+			yaml := "nats_auth:\n  username: ocis\n  password: secret\n" + tt.runtime
+			if err := os.WriteFile(dir+"/ocis.yaml", []byte(yaml), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			cfg := config.DefaultConfig()
+			if err := ParseConfig(cfg, true); err != nil {
+				t.Fatal(err)
+			}
+			events := cfg.Postprocessing.Postprocessing.Events
+			if events.AuthUsername != tt.wantUser || events.AuthPassword != tt.wantPass {
+				t.Errorf("the postprocessing events use %q / %q, want %q / %q", events.AuthUsername, events.AuthPassword, tt.wantUser, tt.wantPass)
+			}
+		})
+	}
+}
+
 func validOcisConfig(natsAuth *config.NatsAuth) *config.Config {
 	cfg := config.DefaultConfig()
 	EnsureDefaults(cfg)
