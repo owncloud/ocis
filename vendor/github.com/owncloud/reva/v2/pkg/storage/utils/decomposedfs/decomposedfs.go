@@ -867,7 +867,20 @@ func (fs *Decomposedfs) Download(ctx context.Context, ref *provider.Reference, o
 
 	// check processing
 	if n.IsProcessing(ctx) {
-		return nil, nil, errtypes.ResourceProcessing(ref.String())
+		if !fs.clearStaleProcessing(ctx, n) {
+			return nil, nil, errtypes.ResourceProcessing(ref.String())
+		}
+		// what was read before may have come from the outdated cache entry
+		if n, err = fs.lu.NodeFromResource(ctx, ref); err != nil {
+			return nil, nil, err
+		}
+		if !n.Exists {
+			return nil, nil, errtypes.NotFound(filepath.Join(n.ParentID, n.Name))
+		}
+		// an upload may have started since the lock was released
+		if n.IsProcessing(ctx) {
+			return nil, nil, errtypes.ResourceProcessing(ref.String())
+		}
 	}
 	ri, err := n.AsResourceInfo(ctx, rp, nil, []string{"size", "mimetype", "etag"}, true)
 	if err != nil {

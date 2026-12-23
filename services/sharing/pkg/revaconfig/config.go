@@ -69,6 +69,9 @@ func SharingConfigFromStruct(cfg *config.Config, logger log.Logger) (map[string]
 							"machine_auth_apikey": cfg.UserSharingDrivers.JSONCS3.SystemUserAPIKey,
 							"ttl":                 cfg.UserSharingDrivers.JSONCS3.CacheTTL,
 							"max_concurrency":     cfg.UserSharingDrivers.JSONCS3.MaxConcurrency,
+							"list_timeout":        cfg.UserSharingDrivers.JSONCS3.ListTimeout,
+							"cleanup_interval":    cfg.UserSharingDrivers.JSONCS3.CleanupInterval,
+							"group_cache_ttl":     cfg.UserSharingDrivers.JSONCS3.GroupCacheTTL,
 							"events": map[string]any{
 								"natsaddress":          cfg.Events.Endpoint,
 								"natsclusterid":        cfg.Events.Cluster,

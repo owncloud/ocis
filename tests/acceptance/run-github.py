@@ -68,6 +68,10 @@ LOCAL_API_TESTS = {
             "NOTIFICATIONS_SMTP_INSECURE": "true",
             "NOTIFICATIONS_SMTP_SENDER": EMAIL_SMTP_SENDER,
             "NOTIFICATIONS_DEBUG_ADDR": "0.0.0.0:9174",
+            # The sharing service sends the ShareExpired event from a background
+            # loop. The default interval of 60 seconds is longer than the
+            # retry time of the notification steps.
+            "SHARING_USER_JSONCS3_CLEANUP_INTERVAL": "1",
         },
     },
     "graphUser": {

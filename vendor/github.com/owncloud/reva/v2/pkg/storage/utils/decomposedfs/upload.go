@@ -64,8 +64,10 @@ func (fs *Decomposedfs) MarkProcessing(ctx context.Context, ref *provider.Refere
 		}
 	}()
 
-	// Evict the node's in-process xattr cache so IsProcessing reads from disk while we hold the lock.
+	// Evict the node's in-process xattr cache, and read past the shared one, so
+	// IsProcessing reads from disk while we hold the lock.
 	n.ResetXattrsCache()
+	ctx = metadata.ContextWithLockedNode(ctx, n.InternalPath())
 
 	if !processing {
 		if !n.IsProcessing(ctx) {
@@ -110,7 +112,7 @@ func (fs *Decomposedfs) CommitUpload(ctx context.Context, ref *provider.Referenc
 	// references the blob onto the node. The check is repeated once the blob is
 	// written, as the reference can go meanwhile, see clearProcessing.
 	var referenced bool
-	if err := fs.withNodeLock(ctx, n, func() (err error) {
+	if err := fs.withNodeLock(ctx, n, func(ctx context.Context) (err error) {
 		referenced, err = fs.blobReferenced(ctx, n, sessionID)
 		return err
 	}); err != nil {
@@ -249,6 +251,10 @@ func (fs *Decomposedfs) PrepareUpload(ctx context.Context, ref *provider.Referen
 		}
 		unlock = func() error { return f.Close() }
 	}
+	// decide on the stored attributes, not on what a reader may have cached
+	// meanwhile, nor on what the node read before the lock was taken
+	n.ResetXattrsCache()
+	ctx = metadata.ContextWithLockedNode(ctx, n.InternalPath())
 	targetPath := n.InternalPath()
 	defer func() {
 		if err := unlock(); err != nil {
@@ -531,6 +537,7 @@ func (fs *Decomposedfs) RollbackUpload(ctx context.Context, ref *provider.Refere
 		}
 	}()
 	n.ResetXattrsCache()
+	ctx = metadata.ContextWithLockedNode(ctx, n.InternalPath())
 
 	curProcessingID, err := n.ProcessingID(ctx)
 	if err != nil && !metadata.IsAttrUnset(err) {
@@ -606,7 +613,7 @@ func (fs *Decomposedfs) revertStale(ctx context.Context, id *provider.ResourceId
 	if n.SpaceRoot, err = node.ReadNode(ctx, fs.lu, n.SpaceID, n.SpaceID, false, nil, false); err != nil {
 		return err
 	}
-	return fs.withNodeLock(ctx, n, func() error {
+	return fs.withNodeLock(ctx, n, func(ctx context.Context) error {
 		var (
 			status []byte
 			err    error
@@ -647,9 +654,10 @@ func (fs *Decomposedfs) revertPropagation(ctx context.Context, n *node.Node, siz
 	}
 }
 
-// withNodeLock runs f holding the node's metadata lock, with the node's cached
-// attributes dropped so f reads them from disk.
-func (fs *Decomposedfs) withNodeLock(ctx context.Context, n *node.Node, f func() error) error {
+// withNodeLock runs f holding the node's metadata lock. f gets a context that reads
+// the node's attributes, and those of its revisions, from disk and not from the
+// cache, see metadata.ContextWithLockedNode.
+func (fs *Decomposedfs) withNodeLock(ctx context.Context, n *node.Node, f func(ctx context.Context) error) error {
 	lock, err := lockedfile.OpenFile(fs.lu.MetadataBackend().LockfilePath(n.InternalPath()), os.O_RDWR|os.O_CREATE, 0600)
 	if err != nil {
 		return err
@@ -660,14 +668,14 @@ func (fs *Decomposedfs) withNodeLock(ctx context.Context, n *node.Node, f func()
 		}
 	}()
 	n.ResetXattrsCache()
-	return f()
+	return f(metadata.ContextWithLockedNode(ctx, n.InternalPath()))
 }
 
 // clearProcessing clears the processing marks for sessionID's written blob, or
 // deletes the blob if nothing references it any more: with versioning disabled a
 // later upload's commit drops the revision of one still processing.
 func (fs *Decomposedfs) clearProcessing(ctx context.Context, n *node.Node, sessionID string, blob *node.Node) error {
-	return fs.withNodeLock(ctx, n, func() error {
+	return fs.withNodeLock(ctx, n, func(ctx context.Context) error {
 		referenced, err := fs.blobReferenced(ctx, n, sessionID)
 		if err != nil {
 			return err
@@ -881,4 +889,94 @@ func validateChecksums(ctx context.Context, lu node.PathLookup, n *node.Node, ve
 func (fs *Decomposedfs) IsOrphaned(ctx context.Context, ref *provider.Reference) bool {
 	_, err := fs.lu.NodeFromResource(ctx, ref)
 	return err != nil
+}
+
+// clearStaleProcessing reports whether the processing mark n was read with is stale,
+// and clears a stale mark. CommitUpload writes the blob before it clears the mark,
+// so a mark whose blob is written was left behind, and a mark that is gone from disk
+// was read from an outdated cache entry. Any other mark is kept: a mark without a
+// session id, like the one TouchFile sets, a mark whose blob is not written, and a
+// mark whose blob cannot be read right now. An upload that ended without writing its
+// blob is reverted by the stale nodes command, not by a read.
+func (fs *Decomposedfs) clearStaleProcessing(ctx context.Context, n *node.Node) bool {
+	log := appctx.GetLogger(ctx).With().Str("nodeid", n.ID).Logger()
+
+	// Without the lock first: an upload in progress, the usual reason for a mark, has
+	// no blob yet, and is refused without waiting for the lock it may hold.
+	sessionID, err := n.ProcessingID(ctx)
+	if err != nil || sessionID == "" {
+		return false
+	}
+	var checked *checkedBlob
+	if sessionID == n.BlobID {
+		checked = &checkedBlob{id: n.BlobID, size: n.Blobsize, written: fs.blobWritten(n.SpaceID, n.ID, n.BlobID, n.Blobsize)}
+		if !checked.written {
+			log.Debug().Str("sessionid", sessionID).Msg("refusing to read a node whose upload has not written its blob")
+			return false
+		}
+	}
+
+	stale := false
+	err = fs.withNodeLock(ctx, n, func(ctx context.Context) error {
+		sessionID, err := n.ProcessingID(ctx)
+		switch {
+		case metadata.IsAttrUnset(err):
+			stale = true // cleared meanwhile; reading it under the lock refreshed the cache
+			return nil
+		case err != nil:
+			return err
+		case sessionID == "":
+			return nil // a mark without an upload, e.g. set by TouchFile
+		}
+		blobID, size, err := fs.lu.ReadBlobIDAndSizeAttr(ctx, n.InternalPath(), nil)
+		if err != nil {
+			return err
+		}
+		if blobID != sessionID {
+			return nil // the node does not hold this upload's blob
+		}
+		// A blob does not change once written, so a check of the same blob without the
+		// lock still holds.
+		written := checked != nil && checked.id == blobID && checked.size == size && checked.written
+		if !written {
+			written = fs.blobWritten(n.SpaceID, n.ID, blobID, size)
+		}
+		if !written {
+			return nil // not written, or not readable right now
+		}
+		if err := fs.clearProcessingLocked(ctx, n, sessionID); err != nil {
+			return err
+		}
+		log.Warn().Str("sessionid", sessionID).Msg("cleared the processing mark of an upload whose blob is written")
+		stale = true
+		return nil
+	})
+	if err != nil {
+		log.Error().Err(err).Msg("could not check the processing mark")
+		return false
+	}
+	return stale
+}
+
+// checkedBlob is the outcome of a blobWritten check made without the node lock.
+type checkedBlob struct {
+	id      string
+	size    int64
+	written bool
+}
+
+// blobWritten reports whether the blob is known to be written: only a blob that can
+// be opened counts, any error, also a transient one, does not. The s3ng blobstore
+// refuses to open a blob of another size. The ocis blobstore writes a blob to a
+// temporary file and renames it into place, so a blob it can open is complete.
+func (fs *Decomposedfs) blobWritten(spaceID, nodeID, blobID string, size int64) bool {
+	if blobID == "" {
+		return false
+	}
+	r, err := fs.tp.ReadBlob(node.New(spaceID, nodeID, "", "", size, blobID, provider.ResourceType_RESOURCE_TYPE_FILE, nil, fs.lu))
+	if err != nil {
+		return false
+	}
+	_ = r.Close()
+	return true
 }
