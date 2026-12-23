@@ -138,6 +138,7 @@
       "glob@10": "14.0.6",
       "glob@13": "14.0.6",
       "follow-redirects": "1.16.3",
+      "es-toolkit": "1.53.1",
       "fast-copy": "3.1.0",
       "parse5": "8.1.1",
       "uuid@8": "11.1.1",
