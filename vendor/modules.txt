@@ -1312,7 +1312,7 @@ github.com/orcaman/concurrent-map
 # github.com/owncloud/libre-graph-api-go v1.0.5-0.20260216101009-eeac018af245
 ## explicit; go 1.18
 github.com/owncloud/libre-graph-api-go
-# github.com/owncloud/reva/v2 v2.0.0-20261222124817-d637be0e00e9
+# github.com/owncloud/reva/v2 v2.0.0-20261223084547-f2e599d7866a
 ## explicit; go 1.27.3
 github.com/owncloud/reva/v2/cmd/revad/internal/grace
 github.com/owncloud/reva/v2/cmd/revad/runtime
