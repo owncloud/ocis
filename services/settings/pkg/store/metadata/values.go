@@ -103,6 +103,10 @@ func (s *Store) ReadValueByUniqueIdentifiers(accountUUID, settingID string) (*se
 		return nil, err
 	}
 
+	// A file that cannot be read or decoded must not hide the other values.
+	// The scan skips it. It returns the error only when nothing matched,
+	// because then the answer is unknown, not "not found".
+	var skipErr error
 	for _, vid := range vIDs {
 		b, err := s.mdc.SimpleDownload(ctx, valuePath(vid))
 		switch err.(type) {
@@ -111,18 +115,24 @@ func (s *Store) ReadValueByUniqueIdentifiers(accountUUID, settingID string) (*se
 		case errtypes.NotFound:
 			continue
 		default:
-			return nil, err
+			s.Logger.Error().Err(err).Str("valueId", vid).Msg("cannot read the value file, skip it")
+			skipErr = err
+			continue
 		}
 
 		v := &settingsmsg.Value{}
-		err = json.Unmarshal(b, v)
-		if err != nil {
-			return nil, err
+		if err := json.Unmarshal(b, v); err != nil {
+			s.Logger.Error().Err(err).Str("valueId", vid).Msg("cannot decode the value file, skip it")
+			skipErr = err
+			continue
 		}
 
 		if v.AccountUuid == accountUUID && v.SettingId == settingID {
 			return v, nil
 		}
+	}
+	if skipErr != nil {
+		return nil, skipErr
 	}
 	return nil, settings.ErrNotFound
 }
