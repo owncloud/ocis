@@ -304,6 +304,17 @@ func (r *Rebuilder) resetNode(ctx context.Context, file, diskNodeID string, res 
 	return reset(ctx, r.Storage, file, res.EtagBefore)
 }
 
+// spaceExists tells if the space of the share exists. Only then a NOT_FOUND
+// of an accept means that the resource is gone. The gateway also answers
+// NOT_FOUND when it finds no storage provider.
+func (r *Rebuilder) spaceExists(ctx context.Context, s *collaboration.Share) bool {
+	id := s.GetResourceId()
+	resp, err := r.Gateway.Stat(ctx, &provider.StatRequest{Ref: &provider.Reference{
+		ResourceId: &provider.ResourceId{StorageId: id.GetStorageId(), SpaceId: id.GetSpaceId(), OpaqueId: id.GetSpaceId()},
+	}})
+	return err == nil && resp.GetStatus().GetCode() == rpc.Code_CODE_OK
+}
+
 // writeShares writes the state of each share in the plan (step 7). It
 // returns the state of each written share by share ID, the IDs of the
 // failed shares, and the IDs of the written denial shares.
@@ -326,8 +337,15 @@ func (r *Rebuilder) writeShares(ctx context.Context, uid *userpb.UserId, plan []
 		shareState := state
 		resp, err := r.Gateway.UpdateReceivedShare(ctx, updateRequest(s.GetId(), uid, shareState))
 		if err == nil && resp.GetStatus().GetCode() == rpc.Code_CODE_NOT_FOUND && shareState == collaboration.ShareState_SHARE_STATE_ACCEPTED {
+			if !r.spaceExists(ctx, s) {
+				res.Failed++
+				failed = append(failed, id)
+				fmt.Fprintf(r.Out, "failed %s: not found (%s), and the space is not found. The share is not written\n", id, resp.GetStatus().GetMessage())
+				continue
+			}
 			fmt.Fprintf(r.Out, "pending %s: the resource is not found (%s). The share is written as pending\n", id, resp.GetStatus().GetMessage())
 			shareState = collaboration.ShareState_SHARE_STATE_PENDING
+			res.PendingNotFound = append(res.PendingNotFound, id)
 			resp, err = r.Gateway.UpdateReceivedShare(ctx, updateRequest(s.GetId(), uid, shareState))
 		}
 		if err == nil && resp.GetStatus().GetCode() == rpc.Code_CODE_NOT_FOUND {

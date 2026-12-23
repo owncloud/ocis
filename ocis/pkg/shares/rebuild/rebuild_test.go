@@ -394,6 +394,9 @@ func TestTrashedResourceIsWrittenAsPending(t *testing.T) {
 	if res.Planned != 3 || res.Accepted != 2 || res.Pending != 1 || res.Skipped != 0 || res.Failed != 0 {
 		t.Errorf("result = %+v", res)
 	}
+	if !reflect.DeepEqual(res.PendingNotFound, []string{"trashed"}) {
+		t.Errorf("pending_not_found = %v, want [trashed]", res.PendingNotFound)
+	}
 	states := f.receivedStates()
 	if st := states["trashed"]; st == nil || st.State != collaboration.ShareState_SHARE_STATE_PENDING || st.MountPoint.GetPath() != "" {
 		t.Errorf("state of the trashed share = %+v, want pending without a mount point", st)
@@ -405,6 +408,26 @@ func TestTrashedResourceIsWrittenAsPending(t *testing.T) {
 	}
 	if out := deps.Out.(*strings.Builder).String(); !strings.Contains(out, "pending trashed: the resource is not found") {
 		t.Errorf("output does not tell why the share is pending:\n%s", out)
+	}
+}
+
+// The gateway also answers NOT_FOUND when it finds no storage provider, for
+// example during a restart of storage-users. The share is healthy then. The
+// run must not write it as pending, because --mode missing never retries it.
+func TestRegistryMissFailsTheShareWithoutAPendingWrite(t *testing.T) {
+	f := newFixture(t)
+	f.addUserShare("s1", testUser, "r1", "Maths", f.now.Add(-30*24*time.Hour))
+	f.gw.registryMiss = true
+	f.stuck(f.now.Add(-48 * time.Hour))
+
+	res, err := f.deps(nil).Run(context.Background(), resetCfg())
+	wantCode(t, err, ExitWrite)
+
+	if res.Failed != 1 || res.Pending != 0 || res.Skipped != 0 {
+		t.Errorf("result = %+v", res)
+	}
+	if got := f.gw.calls("s1"); !reflect.DeepEqual(got, []collaboration.ShareState{collaboration.ShareState_SHARE_STATE_ACCEPTED}) {
+		t.Errorf("writes of the share = %v, want accepted only", got)
 	}
 }
 

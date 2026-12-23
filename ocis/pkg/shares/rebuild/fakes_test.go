@@ -237,12 +237,15 @@ type fakeGateway struct {
 	resources map[string]*fakeResource // key: resource opaque ID
 
 	mu         sync.Mutex
-	accepted   []string                              // share IDs in call order, for all states
-	states     map[string]collaboration.ShareState   // share ID -> requested state
-	failStatus map[string]rpc.Code                   // share ID -> status to return
-	failErr    map[string]error                      // share ID -> transport error to return
-	noWrite    bool                                  // answer OK, but do not write
-	writes     map[string][]collaboration.ShareState // share ID -> requested states in call order
+	accepted   []string                            // share IDs in call order, for all states
+	states     map[string]collaboration.ShareState // share ID -> requested state
+	failStatus map[string]rpc.Code                 // share ID -> status to return
+	failErr    map[string]error                    // share ID -> transport error to return
+	noWrite    bool                                // answer OK, but do not write
+	// registryMiss makes the gateway miss the storage provider. Like the
+	// server, an accept and a Stat then answer NOT_FOUND.
+	registryMiss bool
+	writes       map[string][]collaboration.ShareState // share ID -> requested states in call order
 }
 
 // calls returns the requested states of the share in call order.
@@ -324,6 +327,9 @@ func (g *fakeGateway) UpdateReceivedShare(ctx context.Context, req *collaboratio
 		return &collaboration.UpdateReceivedShareResponse{Status: &rpc.Status{Code: rpc.Code_CODE_NOT_FOUND}}, nil
 	}
 	res := g.resources[share.GetResourceId().GetOpaqueId()]
+	if g.registryMiss && state == collaboration.ShareState_SHARE_STATE_ACCEPTED {
+		return &collaboration.UpdateReceivedShareResponse{Status: &rpc.Status{Code: rpc.Code_CODE_NOT_FOUND, Message: "gateway could not find space"}}, nil
+	}
 	// Like setReceivedShareMountPoint in the reva usershareprovider, only an
 	// accept stats the resource. A pending write does not.
 	if state == collaboration.ShareState_SHARE_STATE_ACCEPTED && (res == nil || res.deleted) {
@@ -361,6 +367,17 @@ func (g *fakeGateway) UpdateReceivedShare(ctx context.Context, req *collaboratio
 	b, _ := json.Marshal(rs)
 	g.storage.put(path.Join("users", uid.GetOpaqueId(), "received.json"), b, g.storage.now, false)
 	return &collaboration.UpdateReceivedShareResponse{Status: &rpc.Status{Code: rpc.Code_CODE_OK}}, nil
+}
+
+// Stat answers for the root of a space. The space of a trashed resource
+// still exists. With registryMiss, the gateway finds no provider.
+func (g *fakeGateway) Stat(_ context.Context, _ *provider.StatRequest, _ ...grpc.CallOption) (*provider.StatResponse, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.registryMiss {
+		return &provider.StatResponse{Status: &rpc.Status{Code: rpc.Code_CODE_NOT_FOUND, Message: "gateway could not find space"}}, nil
+	}
+	return &provider.StatResponse{Status: &rpc.Status{Code: rpc.Code_CODE_OK}}, nil
 }
 
 func (g *fakeGateway) ListReceivedShares(_ context.Context, req *collaboration.ListReceivedSharesRequest, _ ...grpc.CallOption) (*collaboration.ListReceivedSharesResponse, error) {

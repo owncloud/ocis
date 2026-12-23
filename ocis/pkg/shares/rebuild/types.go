@@ -86,12 +86,15 @@ type Result struct {
 	// Unreadable tells that received.json was not processing, but the file
 	// is broken: the blob is missing, or the content does not decode.
 	// ModeReset then resets the node.
-	Unreadable bool   `json:"unreadable"`
-	Expired    int    `json:"expired"`
-	Accepted   int    `json:"accepted"`
-	Pending    int    `json:"pending"`
-	Skipped    int    `json:"skipped"`
-	Failed     int    `json:"failed"`
-	EtagBefore string `json:"etag_before"`
-	EtagAfter  string `json:"etag_after"`
+	Unreadable bool `json:"unreadable"`
+	Expired    int  `json:"expired"`
+	Accepted   int  `json:"accepted"`
+	Pending    int  `json:"pending"`
+	Skipped    int  `json:"skipped"`
+	Failed     int  `json:"failed"`
+	// PendingNotFound has the IDs of the shares that the run wrote as
+	// pending, because their resource is not found in an existing space.
+	PendingNotFound []string `json:"pending_not_found,omitempty"`
+	EtagBefore      string   `json:"etag_before"`
+	EtagAfter       string   `json:"etag_after"`
 }
