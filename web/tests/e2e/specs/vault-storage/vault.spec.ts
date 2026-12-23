@@ -48,6 +48,11 @@ test.describe('Vault Mode', { tag: '@predefined-users' }, () => {
       resources: ['lorem.txt']
     })
 
+    await ui.userShouldNotBeAbleToCreatePublicLink({
+      stepUser: 'Alice',
+      resource: 'lorem.txt'
+    })
+
     await ui.userSwitchesToDriveMode({ stepUser: 'Alice' })
     await ui.userIsInDriveMode({ stepUser: 'Alice' })
 

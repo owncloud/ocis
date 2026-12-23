@@ -91,6 +91,10 @@ export class Link {
     })
   }
 
+  async expectPublicLinkCreationNotToBeAvailable(resource: string): Promise<void> {
+    await po.expectPublicLinkCreationNotToBeAvailable({ page: this.#page, resource })
+  }
+
   async islinkEditButtonVisibile(linkName: string): Promise<boolean> {
     return await po.getLinkEditButtonVisibility({ page: this.#page, linkName })
   }

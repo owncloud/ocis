@@ -152,6 +152,19 @@ export async function userEditsThePublicLinkOfSpaceChangingRole({
   expect(newPermission.toLowerCase()).toBe(role.toLowerCase())
 }
 
+export async function userShouldNotBeAbleToCreatePublicLink({
+  stepUser,
+  resource
+}: {
+  stepUser: string
+  resource: string
+}): Promise<void> {
+  const world = getWorld()
+  const { page } = world.actorsEnvironment.getActor({ key: stepUser })
+  const linkObject = new objects.applicationFiles.Link({ page })
+  await linkObject.expectPublicLinkCreationNotToBeAvailable(resource)
+}
+
 export async function userShouldNotBeAbleToEditThePublicLink({
   stepUser,
   linkName

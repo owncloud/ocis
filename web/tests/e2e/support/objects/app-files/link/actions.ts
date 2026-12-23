@@ -68,6 +68,7 @@ const publicLinkSetRoleButton = `//span[contains(@class,"role-dropdown-list-opti
 const linkExpiryDatepicker = '.oc-modal-body .oc-date-picker input'
 const linkExpiryDatepickerConfirmButton = '.oc-modal-body-actions-confirm'
 const publicLinkEditRoleButton = `//span[contains(@class, "files-links-name") and text()="%s"]//ancestor::li//button[contains(@class, "link-role-dropdown-toggle")]`
+const sharingSidebar = '#oc-files-sharing-sidebar'
 const addPublicLinkButton = '#files-file-link-add'
 const publicLinkNameList =
   '//div[@id="oc-files-file-link"]//ul//span[contains(@class, "files-links-name")]'
@@ -423,6 +424,19 @@ export const deleteLink = async (args: deleteLinkArgs): Promise<void> => {
     ['sidebarPaneSharing'],
     'Public link list after deletion'
   )
+}
+
+export const expectPublicLinkCreationNotToBeAvailable = async ({
+  page,
+  resource
+}: {
+  page: Page
+  resource: string
+}): Promise<void> => {
+  await sidebar.open({ page, resource })
+  await sidebar.openPanel({ page, name: 'sharing' })
+  await page.locator(sharingSidebar).waitFor()
+  await expect(page.locator(addPublicLinkButton)).not.toBeVisible()
 }
 
 export const getPublicLinkVisibility = async (
