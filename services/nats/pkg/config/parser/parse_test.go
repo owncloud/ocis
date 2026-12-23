@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"os"
 	"testing"
 
 	"github.com/owncloud/ocis/v2/services/nats/pkg/config"
@@ -55,6 +56,56 @@ func TestIsLoopbackHost(t *testing.T) {
 		if got := IsLoopbackHost(host); got != want {
 			t.Errorf("IsLoopbackHost(%q) = %v, want %v", host, got, want)
 		}
+	}
+}
+
+// TestParseConfigReadsOnlySharedAuth checks that the NATS server reads its credentials
+// only from the sources that the NATS clients also read. Other sources make the server
+// require credentials that no client sends.
+func TestParseConfigReadsOnlySharedAuth(t *testing.T) {
+	tests := []struct {
+		name     string
+		env      map[string]string
+		file     string
+		wantUser string
+		wantPass string
+	}{
+		{
+			name:     "OCIS_NATS_AUTH_* sets the credentials",
+			env:      map[string]string{"OCIS_NATS_AUTH_USERNAME": "ocis", "OCIS_NATS_AUTH_PASSWORD": "secret"},
+			wantUser: "ocis",
+			wantPass: "secret",
+		},
+		{name: "NATS_AUTH_* does not set the credentials", env: map[string]string{"NATS_AUTH_USERNAME": "ocis", "NATS_AUTH_PASSWORD": "secret"}},
+		{name: "the nats.yaml file does not set the credentials", file: "nats:\n  auth_username: ocis\n  auth_password: secret\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("OCIS_CONFIG_DIR", dir)
+			t.Setenv("NATS_NATS_HOST", "127.0.0.1")
+			// an empty variable overwrites the nats.yaml file, so unset the variables.
+			// t.Setenv restores them after the test.
+			for _, k := range []string{"OCIS_NATS_AUTH_USERNAME", "OCIS_NATS_AUTH_PASSWORD", "NATS_AUTH_USERNAME", "NATS_AUTH_PASSWORD"} {
+				t.Setenv(k, "")
+				os.Unsetenv(k)
+			}
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+			if tt.file != "" {
+				if err := os.WriteFile(dir+"/nats.yaml", []byte(tt.file), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg := defaults.DefaultConfig()
+			if err := ParseConfig(cfg); err != nil {
+				t.Fatal(err)
+			}
+			if cfg.Nats.AuthUsername != tt.wantUser || cfg.Nats.AuthPassword != tt.wantPass {
+				t.Errorf("the NATS server uses %q / %q, want %q / %q", cfg.Nats.AuthUsername, cfg.Nats.AuthPassword, tt.wantUser, tt.wantPass)
+			}
+		})
 	}
 }
 
