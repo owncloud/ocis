@@ -431,6 +431,29 @@ func TestRegistryMissFailsTheShareWithoutAPendingWrite(t *testing.T) {
 	}
 }
 
+// Decomposedfs answers NOT_FOUND for the root of a disabled space, also for
+// the service account. The space still exists, so the run writes the share
+// as pending. Else the user does not see the share after the space is enabled.
+func TestDisabledSpaceIsWrittenAsPending(t *testing.T) {
+	f := newFixture(t)
+	f.addUserShare("s1", testUser, "r1", "Maths", f.now.Add(-30*24*time.Hour))
+	f.gw.disabledSpace = true
+	f.stuck(f.now.Add(-48 * time.Hour))
+
+	res, err := f.deps(nil).Run(context.Background(), resetCfg())
+	wantCode(t, err, 0)
+
+	if res.Pending != 1 || res.Failed != 0 || res.Skipped != 0 {
+		t.Errorf("result = %+v", res)
+	}
+	if !reflect.DeepEqual(res.PendingNotFound, []string{"s1"}) {
+		t.Errorf("pending_not_found = %v, want [s1]", res.PendingNotFound)
+	}
+	if st := f.receivedStates()["s1"]; st == nil || st.State != collaboration.ShareState_SHARE_STATE_PENDING {
+		t.Errorf("state of the share = %+v, want pending", st)
+	}
+}
+
 // The share itself can be gone between the plan and the write. Then the
 // pending write also fails, and the share is skipped.
 func TestDeletedShareIsSkipped(t *testing.T) {

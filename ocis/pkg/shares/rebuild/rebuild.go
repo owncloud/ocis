@@ -28,6 +28,7 @@ import (
 	"github.com/owncloud/reva/v2/pkg/errtypes"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/decomposedfs/node"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/metadata"
+	"github.com/owncloud/reva/v2/pkg/storagespace"
 	"github.com/owncloud/reva/v2/pkg/utils"
 
 	"github.com/owncloud/ocis/v2/ocis/pkg/shares/stuckupload"
@@ -312,7 +313,20 @@ func (r *Rebuilder) spaceExists(ctx context.Context, s *collaboration.Share) boo
 	resp, err := r.Gateway.Stat(ctx, &provider.StatRequest{Ref: &provider.Reference{
 		ResourceId: &provider.ResourceId{StorageId: id.GetStorageId(), SpaceId: id.GetSpaceId(), OpaqueId: id.GetSpaceId()},
 	}})
-	return err == nil && resp.GetStatus().GetCode() == rpc.Code_CODE_OK
+	if err == nil && resp.GetStatus().GetCode() == rpc.Code_CODE_OK {
+		return true
+	}
+	// Decomposedfs answers NOT_FOUND for the root of a disabled space. The
+	// list with an ID filter still lists it, and it lists nothing without a provider.
+	list, err := r.Gateway.ListStorageSpaces(ctx, &provider.ListStorageSpacesRequest{
+		Filters: []*provider.ListStorageSpacesRequest_Filter{{
+			Type: provider.ListStorageSpacesRequest_Filter_TYPE_ID,
+			Term: &provider.ListStorageSpacesRequest_Filter_Id{Id: &provider.StorageSpaceId{
+				OpaqueId: storagespace.FormatResourceID(&provider.ResourceId{StorageId: id.GetStorageId(), SpaceId: id.GetSpaceId()}),
+			}},
+		}},
+	})
+	return err == nil && list.GetStatus().GetCode() == rpc.Code_CODE_OK && len(list.GetStorageSpaces()) > 0
 }
 
 // writeShares writes the state of each share in the plan (step 7). It

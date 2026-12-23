@@ -43,7 +43,8 @@ is off, the command writes the share as pending.
 Renamed mount points, declined shares and hidden shares are lost.
 A share whose resource is in the trash or in a disabled space cannot be
 accepted. The command writes it as pending, so the user sees it again after a
-restore.
+restore. The command first checks that the space exists. When the check fails,
+the share counts as failed. Run again with --mode missing.
 The plan counts the group shares of the current groups of the user. Without
 --accept-group-shares, they stay pending for the user. The group and the other
 members are never touched.

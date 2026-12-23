@@ -33,7 +33,12 @@ pending, as the share manager does for a new share. An accept fails with "not
 found" when the resource is in the trash or in a disabled space. The command
 then writes the share as pending. Thus the user sees the share again after a
 restore. The command skips a share only when the pending write also fails with
-"not found", for example when the share is gone.
+"not found", for example when the share is gone. Before it writes the share as
+pending, the command checks that the space of the share exists. When the check
+fails, for example during a restart of a storage service, the command counts
+the share as failed and does not write it. Then `--mode missing` tries the
+share again. The result lists the shares that the command wrote as pending
+because of "not found" in `pending_not_found`.
 
 The plan counts the group shares of the current groups of the user. Without
 `--accept-group-shares`, these shares are pending for the user after the

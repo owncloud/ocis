@@ -245,7 +245,11 @@ type fakeGateway struct {
 	// registryMiss makes the gateway miss the storage provider. Like the
 	// server, an accept and a Stat then answer NOT_FOUND.
 	registryMiss bool
-	writes       map[string][]collaboration.ShareState // share ID -> requested states in call order
+	// disabledSpace disables the space of each share. Like decomposedfs, an
+	// accept and a Stat of the space root answer NOT_FOUND, but
+	// ListStorageSpaces with an ID filter still lists the space.
+	disabledSpace bool
+	writes        map[string][]collaboration.ShareState // share ID -> requested states in call order
 }
 
 // calls returns the requested states of the share in call order.
@@ -327,7 +331,7 @@ func (g *fakeGateway) UpdateReceivedShare(ctx context.Context, req *collaboratio
 		return &collaboration.UpdateReceivedShareResponse{Status: &rpc.Status{Code: rpc.Code_CODE_NOT_FOUND}}, nil
 	}
 	res := g.resources[share.GetResourceId().GetOpaqueId()]
-	if g.registryMiss && state == collaboration.ShareState_SHARE_STATE_ACCEPTED {
+	if (g.registryMiss || g.disabledSpace) && state == collaboration.ShareState_SHARE_STATE_ACCEPTED {
 		return &collaboration.UpdateReceivedShareResponse{Status: &rpc.Status{Code: rpc.Code_CODE_NOT_FOUND, Message: "gateway could not find space"}}, nil
 	}
 	// Like setReceivedShareMountPoint in the reva usershareprovider, only an
@@ -374,10 +378,27 @@ func (g *fakeGateway) UpdateReceivedShare(ctx context.Context, req *collaboratio
 func (g *fakeGateway) Stat(_ context.Context, _ *provider.StatRequest, _ ...grpc.CallOption) (*provider.StatResponse, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.registryMiss {
+	if g.registryMiss || g.disabledSpace {
 		return &provider.StatResponse{Status: &rpc.Status{Code: rpc.Code_CODE_NOT_FOUND, Message: "gateway could not find space"}}, nil
 	}
 	return &provider.StatResponse{Status: &rpc.Status{Code: rpc.Code_CODE_OK}}, nil
+}
+
+// ListStorageSpaces lists the space of the ID filter, also when it is
+// disabled. With registryMiss, the gateway finds no provider and lists nothing.
+func (g *fakeGateway) ListStorageSpaces(_ context.Context, req *provider.ListStorageSpacesRequest, _ ...grpc.CallOption) (*provider.ListStorageSpacesResponse, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	resp := &provider.ListStorageSpacesResponse{Status: &rpc.Status{Code: rpc.Code_CODE_OK}}
+	if g.registryMiss {
+		return resp, nil
+	}
+	for _, f := range req.GetFilters() {
+		if f.GetType() == provider.ListStorageSpacesRequest_Filter_TYPE_ID {
+			resp.StorageSpaces = append(resp.StorageSpaces, &provider.StorageSpace{Id: f.GetId()})
+		}
+	}
+	return resp, nil
 }
 
 func (g *fakeGateway) ListReceivedShares(_ context.Context, req *collaboration.ListReceivedSharesRequest, _ ...grpc.CallOption) (*collaboration.ListReceivedSharesResponse, error) {
