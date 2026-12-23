@@ -9,4 +9,4 @@ now works with a Content-Security-Policy that does not allow
 The default Content-Security-Policy configuration is unchanged: it still
 allows `'unsafe-inline'` in `style-src`.
 
-https://github.com/owncloud/ocis/pull/XXXXX
+https://github.com/owncloud/ocis/pull/13841
