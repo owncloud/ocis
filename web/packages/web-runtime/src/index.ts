@@ -1,3 +1,5 @@
+import './polyfills/buffer'
+
 import { loadDesignSystem, pages, loadTranslations, supportedLanguages } from './defaults'
 import { router } from './router'
 import { PortalTarget, useClipboardStore, useThemeStore, useVault } from '@ownclouders/web-pkg'
