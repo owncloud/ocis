@@ -2,10 +2,17 @@ package bleve
 
 import (
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/blevesearch/bleve/v2"
 	"github.com/blevesearch/bleve/v2/mapping"
+
+	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 )
 
 // IndexGetter is an interface that provides a way to get an index.
@@ -70,6 +77,7 @@ func (i *IndexGetterMemory) GetIndex(_ ...GetIndexOption) (bleve.Index, func(), 
 // The close function returned by GetIndex won't do anything. The index should
 // be kept opened until the application is shutting down.
 type IndexGetterPersistent struct {
+	mu      sync.Mutex
 	rootDir string
 	mapping mapping.IndexMapping
 	index   bleve.Index
@@ -91,6 +99,11 @@ func NewIndexGetterPersistent(rootDir string, mapping mapping.IndexMapping) *Ind
 // GetIndex returns the cached index. The options are ignored in this
 // implementation.
 func (i *IndexGetterPersistent) GetIndex(_ ...GetIndexOption) (bleve.Index, func(), error) {
+	// Serialize callers: a concurrent first call must not open an index that
+	// another caller is still creating, which fails with an empty mapping.
+	i.mu.Lock()
+	defer i.mu.Unlock()
+
 	closeFn := func() {} // no-op
 	if i.index != nil {
 		return i.index, closeFn, nil
@@ -103,6 +116,23 @@ func (i *IndexGetterPersistent) GetIndex(_ ...GetIndexOption) (bleve.Index, func
 		if err != nil {
 			return nil, closeFn, err
 		}
+	} else if isEmptyMappingError(err) {
+		// The index directory exists but was never fully initialised: the mapping
+		// record is missing, so bleve can never open it and every call would fail
+		// until someone removes the directory by hand. The index only holds
+		// derived data, so set the unusable directory aside (not delete it) and
+		// start a fresh index. Re-indexing restores the content.
+		backup := fmt.Sprintf("%s.broken-%d", destination, time.Now().UnixNano())
+		if rerr := os.Rename(destination, backup); rerr != nil {
+			return nil, closeFn, fmt.Errorf("%w (moving the unusable index aside failed: %v)", err, rerr)
+		}
+		index, err = bleve.New(destination, i.mapping)
+		if err != nil {
+			return nil, closeFn, err
+		}
+		l := log.NewLogger(log.Name("search"))
+		l.Warn().Str("index", destination).Str("movedTo", backup).
+			Msg("search index had no mapping and was unusable; created a new empty index, re-index to restore the content")
 	} else if err != nil {
 		return nil, closeFn, err
 	}
@@ -111,12 +141,26 @@ func (i *IndexGetterPersistent) GetIndex(_ ...GetIndexOption) (bleve.Index, func
 	return i.index, closeFn, nil
 }
 
+// isEmptyMappingError reports whether err is the error bleve returns when an
+// existing index has an empty mapping record.
+func isEmptyMappingError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "error parsing mapping JSON") &&
+		strings.Contains(msg, "unexpected end of JSON input")
+}
+
 // IndexGetterPersistentScale is an implementation of IndexGetter that persists
 // the index on the filesystem. The implementation does not cache the index and
 // creates a new connection to the index every time GetIndex is called.
 // The close function returned by GetIndex must be called to close the index, as
 // soon as you the operations on the index are done.
 type IndexGetterPersistentScale struct {
+	// mu serializes only the creation of the index within this process. It is
+	// not held while opening an existing index, so read-only opens run in parallel.
+	mu      sync.Mutex
 	rootDir string
 	mapping mapping.IndexMapping
 }
@@ -146,15 +190,45 @@ func (i *IndexGetterPersistentScale) GetIndex(opts ...GetIndexOption) (bleve.Ind
 	}
 
 	closeFn := func() {} // no-op
+
+	// Fast path without the lock: opening an existing index can wait for the
+	// bolt file lock, so it must not block other callers and read-only opens
+	// keep running in parallel.
 	index, err := bleve.OpenUsing(destination, params)
-	if errors.Is(bleve.ErrorIndexPathDoesNotExist, err) {
-		index, err = bleve.New(destination, i.mapping)
-		if err != nil {
-			return nil, closeFn, err
-		}
-	} else if err != nil {
+	if isIndexMissingOrIncomplete(err) {
+		// The index does not exist yet, or another caller is still creating it
+		// and has not stored the mapping yet. Only the creation is serialized:
+		// take the lock, retry the open and create the index if it is still
+		// missing.
+		index, err = i.openOrCreate(destination, params)
+	}
+	if err != nil {
 		return nil, closeFn, err
 	}
 
 	return index, func() { index.Close() }, nil
+}
+
+// openOrCreate opens the index and creates it if it does not exist. The lock
+// makes sure that only one caller creates the index and that the others wait
+// until the creation is done.
+func (i *IndexGetterPersistentScale) openOrCreate(destination string, params map[string]any) (bleve.Index, error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+
+	index, err := bleve.OpenUsing(destination, params)
+	if errors.Is(err, bleve.ErrorIndexPathDoesNotExist) {
+		return bleve.New(destination, i.mapping)
+	}
+	return index, err
+}
+
+// isIndexMissingOrIncomplete reports whether err means that the index does not
+// exist yet or that another caller is still creating it (its metadata or its
+// mapping has not been written yet).
+func isIndexMissingOrIncomplete(err error) bool {
+	return errors.Is(err, bleve.ErrorIndexPathDoesNotExist) ||
+		errors.Is(err, bleve.ErrorIndexMetaMissing) ||
+		errors.Is(err, bleve.ErrorIndexMetaCorrupt) ||
+		isEmptyMappingError(err)
 }
