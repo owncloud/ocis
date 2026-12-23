@@ -11,47 +11,7 @@
     <script vite-ignore src="js/require.js?<%= data.distTimestamp %>"></script>
     <script type="module" src="./packages/web-runtime/src/index.ts"></script>
     <link rel="stylesheet" href="./packages/design-system/src/styles/stylesWrapper.scss" />
-    <style>
-      html,
-      body {
-        height: 100%;
-      }
-      .splash-banner {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        padding: 0.5rem;
-        height: 100%;
-      }
-      .splash-hide {
-        display: none;
-      }
-      #loading {
-        display: inline-block;
-        height: 34px;
-        width: 34px;
-        border: 1px solid #4c5f79;
-        border-radius: 50%;
-        border-top-color: #fff;
-        animation: spin 1s ease-in-out infinite;
-        -webkit-animation: spin 1s linear infinite;
-      }
-      #splash-incompatible button {
-        margin: 30px 0;
-      }
-
-      @keyframes spin {
-        to {
-          -webkit-transform: rotate(360deg);
-        }
-      }
-      @-webkit-keyframes spin {
-        to {
-          -webkit-transform: rotate(360deg);
-        }
-      }
-    </style>
+    <link vite-ignore rel="stylesheet" href="css/splash.css?<%= data.distTimestamp %>" />
   </head>
   <body>
     <div id="splash-incompatible" class="splash-banner splash-hide">

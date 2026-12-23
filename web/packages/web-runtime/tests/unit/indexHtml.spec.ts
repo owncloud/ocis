@@ -5,12 +5,20 @@ const webRoot = resolve(__dirname, '../../../../')
 
 const shippedHtmlFiles = ['index.html', 'oidc-callback.html', 'oidc-silent-redirect.html']
 
+const parseShippedHtml = (fileName: string) => {
+  // Strip only the `href` off `<link>` tags before parsing, so the DOM parser has nothing left
+  // to fetch over the network, while the rest of the tag (and any other attribute, such as a
+  // stray `style`) stays in place for the checks below to see.
+  const html = readFileSync(resolve(webRoot, fileName), 'utf-8').replace(
+    /(<link\b[^>]*?)\s+href=["'][^"']*["']/gi,
+    '$1'
+  )
+  return new DOMParser().parseFromString(html, 'text/html')
+}
+
 describe('shipped HTML files', () => {
   it.each(shippedHtmlFiles)('contains no inline script in %s', (fileName) => {
-    // Strip resource-fetching tags unrelated to this assertion (e.g. stylesheet links) before
-    // parsing, so the DOM parser doesn't attempt to load them over the network.
-    const html = readFileSync(resolve(webRoot, fileName), 'utf-8').replace(/<link[^>]*>/g, '')
-    const document = new DOMParser().parseFromString(html, 'text/html')
+    const document = parseShippedHtml(fileName)
     const scripts = Array.from(document.querySelectorAll('script'))
 
     expect(scripts.length).toBeGreaterThan(0)
@@ -32,5 +40,29 @@ describe('shipped HTML files', () => {
       expect(src).not.toMatch(/^(https?:)?\/\//)
       expect(script.textContent?.trim()).toBe('')
     }
+  })
+
+  it.each(shippedHtmlFiles)('contains no inline style in %s', (fileName) => {
+    const document = parseShippedHtml(fileName)
+
+    expect(document.querySelectorAll('style').length).toBe(0)
+
+    const elementsWithStyleAttribute = Array.from(document.querySelectorAll('[style]'))
+    expect(elementsWithStyleAttribute.length).toBe(0)
+  })
+})
+
+describe('index.html', () => {
+  it('links css/splash.css as a same-origin, relative stylesheet', () => {
+    // Read the raw file instead of going through the DOM parser, because the parser would
+    // attempt to load the `<link>`'s href over the network, and `parseShippedHtml` strips it.
+    const html = readFileSync(resolve(webRoot, 'index.html'), 'utf-8')
+    const linkTagMatch = html.match(/<link[^>]*href=["']([^"']*splash\.css[^"']*)["'][^>]*>/)
+
+    expect(linkTagMatch).not.toBeNull()
+
+    const [linkTag, href] = linkTagMatch as RegExpMatchArray
+    expect(linkTag).toMatch(/rel=["']stylesheet["']/)
+    expect(href).toMatch(/^css\/splash\.css(\?|$)/)
   })
 })
