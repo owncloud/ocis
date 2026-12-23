@@ -1541,7 +1541,7 @@ A dry run also checks the configuration of the storage-system service, as the re
 			// A write needs the root and the cache settings of the storage-system
 			// service. A dry run reads them too, so that it fails when the real run fails.
 			cfg.StorageSystem.Commons = cfg.Commons
-			return configlog.ReturnError(storagesystemparser.ParseConfig(cfg.StorageSystem))
+			return configlog.ReturnError(storagesystemparser.ParseOffline(cfg.StorageSystem))
 		},
 		Action: func(c *cli.Context) error {
 			dryRun := c.Bool("dry-run")

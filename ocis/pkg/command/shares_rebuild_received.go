@@ -138,7 +138,7 @@ code 4, remove the cause, then run the command again with --mode missing. After 
 			}
 			// The disk check needs the root of the storage-system service.
 			cfg.StorageSystem.Commons = cfg.Commons
-			return configlog.ReturnError(storagesystemparser.ParseConfig(cfg.StorageSystem))
+			return configlog.ReturnError(storagesystemparser.ParseOffline(cfg.StorageSystem))
 		},
 		Action: func(c *cli.Context) error {
 			return rebuildReceived(c, cfg)

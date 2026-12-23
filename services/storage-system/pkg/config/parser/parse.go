@@ -13,6 +13,16 @@ import (
 
 // ParseConfig loads configuration from known paths.
 func ParseConfig(cfg *config.Config) error {
+	if err := ParseOffline(cfg); err != nil {
+		return err
+	}
+	return Validate(cfg)
+}
+
+// ParseOffline loads the configuration like ParseConfig, but it does not
+// validate the secrets. An offline command, that reads only the root and the
+// cache settings, uses it.
+func ParseOffline(cfg *config.Config) error {
 	err := ociscfg.BindSourcesToStructs(cfg.Service.Name, cfg)
 	if err != nil {
 		return err
@@ -30,7 +40,7 @@ func ParseConfig(cfg *config.Config) error {
 
 	defaults.Sanitize(cfg)
 
-	return Validate(cfg)
+	return nil
 }
 
 func Validate(cfg *config.Config) error {
