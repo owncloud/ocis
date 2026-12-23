@@ -158,8 +158,8 @@ func isEmptyMappingError(err error) bool {
 // The close function returned by GetIndex must be called to close the index, as
 // soon as you the operations on the index are done.
 type IndexGetterPersistentScale struct {
-	// mu serializes opening and creating the index within this process, so a
-	// caller never opens an index that another caller is still creating.
+	// mu serializes only the creation of the index within this process. It is
+	// not held while opening an existing index, so read-only opens run in parallel.
 	mu      sync.Mutex
 	rootDir string
 	mapping mapping.IndexMapping
@@ -189,19 +189,46 @@ func (i *IndexGetterPersistentScale) GetIndex(opts ...GetIndexOption) (bleve.Ind
 		"read_only": options.ReadOnly,
 	}
 
-	i.mu.Lock()
-	defer i.mu.Unlock()
-
 	closeFn := func() {} // no-op
+
+	// Fast path without the lock: opening an existing index can wait for the
+	// bolt file lock, so it must not block other callers and read-only opens
+	// keep running in parallel.
 	index, err := bleve.OpenUsing(destination, params)
-	if errors.Is(bleve.ErrorIndexPathDoesNotExist, err) {
-		index, err = bleve.New(destination, i.mapping)
-		if err != nil {
-			return nil, closeFn, err
-		}
-	} else if err != nil {
+	if isIndexMissingOrIncomplete(err) {
+		// The index does not exist yet, or another caller is still creating it
+		// and has not stored the mapping yet. Only the creation is serialized:
+		// take the lock, retry the open and create the index if it is still
+		// missing.
+		index, err = i.openOrCreate(destination, params)
+	}
+	if err != nil {
 		return nil, closeFn, err
 	}
 
 	return index, func() { index.Close() }, nil
+}
+
+// openOrCreate opens the index and creates it if it does not exist. The lock
+// makes sure that only one caller creates the index and that the others wait
+// until the creation is done.
+func (i *IndexGetterPersistentScale) openOrCreate(destination string, params map[string]any) (bleve.Index, error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+
+	index, err := bleve.OpenUsing(destination, params)
+	if errors.Is(err, bleve.ErrorIndexPathDoesNotExist) {
+		return bleve.New(destination, i.mapping)
+	}
+	return index, err
+}
+
+// isIndexMissingOrIncomplete reports whether err means that the index does not
+// exist yet or that another caller is still creating it (its metadata or its
+// mapping has not been written yet).
+func isIndexMissingOrIncomplete(err error) bool {
+	return errors.Is(err, bleve.ErrorIndexPathDoesNotExist) ||
+		errors.Is(err, bleve.ErrorIndexMetaMissing) ||
+		errors.Is(err, bleve.ErrorIndexMetaCorrupt) ||
+		isEmptyMappingError(err)
 }
