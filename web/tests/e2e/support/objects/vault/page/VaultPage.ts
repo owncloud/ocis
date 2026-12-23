@@ -18,8 +18,8 @@ export class VaultPage {
   public constructor({ page }: { page: Page }) {
     this.page = page
 
-    this.driveOption = page.getByRole('button', { name: 'DRIVE' })
-    this.vaultOption = page.getByRole('button', { name: 'VAULT' })
+    this.driveOption = page.getByRole('button', { name: 'Drive', exact: true })
+    this.vaultOption = page.getByRole('button', { name: 'Vault', exact: true })
     this.authenticatorHeading = page.getByRole('heading', {
       name: 'Mobile Authenticator Setup'
     })
@@ -27,7 +27,7 @@ export class VaultPage {
     this.oneTimeCodeTextbox = page.locator('#totp')
     this.otpSubmitButton = page.getByRole('button', { name: 'Submit' })
     this.driveBreadcrumb = page.getByRole('link', { name: 'Drive', exact: true })
-    this.vaultBreadcrumb = page.getByRole('link', { name: 'Vault' })
+    this.vaultBreadcrumb = page.getByRole('link', { name: 'Vault', exact: true })
     this.accessDeniedLoginButton = page.locator('#exitAnchor')
     this.accessDeniedCardTitle = page.locator('.oc-login-card-title')
     this.accessDeniedCardHint = page.locator('.oc-login-card-body p')
