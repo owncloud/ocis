@@ -359,8 +359,12 @@ func ReadNode(metadataRoot, nodeID string) (Node, error) {
 	if !safeID(n.BlobID) {
 		return n, nil
 	}
-	n.BlobExists = exists(filepath.Join(spaceRoot, "blobs", lookup.Pathify(n.BlobID, 4, 2)))
-	n.UploadExists = exists(filepath.Join(metadataRoot, "uploads", n.BlobID))
+	if n.BlobExists, err = pathExists(filepath.Join(spaceRoot, "blobs", lookup.Pathify(n.BlobID, 4, 2))); err != nil {
+		return Node{}, fmt.Errorf("check the blob %s: %w", n.BlobID, err)
+	}
+	if n.UploadExists, err = pathExists(filepath.Join(metadataRoot, "uploads", n.BlobID)); err != nil {
+		return Node{}, fmt.Errorf("check the upload %s: %w", n.BlobID, err)
+	}
 	return n, nil
 }
 
@@ -370,9 +374,16 @@ func safeID(id string) bool {
 	return id != "" && !strings.ContainsAny(id, `/\`) && !strings.Contains(id, "..")
 }
 
-func exists(p string) bool {
+// pathExists counts only ErrNotExist as missing. It returns any other error.
+func pathExists(p string) (bool, error) {
 	_, err := os.Stat(p)
-	return err == nil
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return false, err
 }
 
 // readNodeAttributes reads the attributes of a node from its metadata file on disk.

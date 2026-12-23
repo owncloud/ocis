@@ -493,3 +493,25 @@ func TestReadNodeRefusesAnUnsafeNodeID(t *testing.T) {
 	_, err := ReadNode(f.root, "../../../../etc/passwd")
 	require.Error(t, err)
 }
+
+func TestReadNodeFailsWhenTheBlobCannotBeChecked(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores the directory permissions")
+	}
+	f := newStuckFixture(t, fixtureOpts{
+		mtime:  time.Now().Add(-48 * time.Hour),
+		status: "processing:" + testBlobID,
+	})
+	f.writeBlob(t, testContent)
+	dir := filepath.Dir(f.blobPath)
+	require.NoError(t, os.Chmod(dir, 0))
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	_, err := ReadNode(f.root, testNodeID)
+	require.Error(t, err, "a stat error that is not ErrNotExist must not count as a missing blob")
+}
+
+func exists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
