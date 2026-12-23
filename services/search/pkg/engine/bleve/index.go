@@ -2,11 +2,17 @@ package bleve
 
 import (
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/blevesearch/bleve/v2"
 	"github.com/blevesearch/bleve/v2/mapping"
+
+	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 )
 
 // IndexGetter is an interface that provides a way to get an index.
@@ -110,12 +116,40 @@ func (i *IndexGetterPersistent) GetIndex(_ ...GetIndexOption) (bleve.Index, func
 		if err != nil {
 			return nil, closeFn, err
 		}
+	} else if isEmptyMappingError(err) {
+		// The index directory exists but was never fully initialised: the mapping
+		// record is missing, so bleve can never open it and every call would fail
+		// until someone removes the directory by hand. The index only holds
+		// derived data, so set the unusable directory aside (not delete it) and
+		// start a fresh index. Re-indexing restores the content.
+		backup := fmt.Sprintf("%s.broken-%d", destination, time.Now().UnixNano())
+		if rerr := os.Rename(destination, backup); rerr != nil {
+			return nil, closeFn, fmt.Errorf("%w (moving the unusable index aside failed: %v)", err, rerr)
+		}
+		index, err = bleve.New(destination, i.mapping)
+		if err != nil {
+			return nil, closeFn, err
+		}
+		l := log.NewLogger(log.Name("search"))
+		l.Warn().Str("index", destination).Str("movedTo", backup).
+			Msg("search index had no mapping and was unusable; created a new empty index, re-index to restore the content")
 	} else if err != nil {
 		return nil, closeFn, err
 	}
 
 	i.index = index
 	return i.index, closeFn, nil
+}
+
+// isEmptyMappingError reports whether err is the error bleve returns when an
+// existing index has an empty mapping record.
+func isEmptyMappingError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "error parsing mapping JSON") &&
+		strings.Contains(msg, "unexpected end of JSON input")
 }
 
 // IndexGetterPersistentScale is an implementation of IndexGetter that persists
