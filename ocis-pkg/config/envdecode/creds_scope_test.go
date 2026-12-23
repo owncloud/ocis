@@ -308,3 +308,36 @@ func TestUseSharedAuthRealStruct(t *testing.T) {
 		t.Errorf("got user %q pass %q, want user %q pass %q", c.AuthUsername, c.AuthPassword, "shared", "secret")
 	}
 }
+
+// sharedAuthNoCreds is a store config with a username and a password, but without
+// creds fields. Example: the Store struct in services/llm/pkg/config/config.go.
+type sharedAuthNoCreds struct {
+	AuthUsername      string `env:"TEST_STORE_AUTH_USERNAME;TEST_SVC_STORE_AUTH_USERNAME"`
+	AuthPassword      string `env:"TEST_STORE_AUTH_PASSWORD;TEST_SVC_STORE_AUTH_PASSWORD"`
+	CacheAuthUsername string `env:"TEST_SVC_CACHE_AUTH_USERNAME"`
+	CacheAuthPassword string `env:"TEST_SVC_CACHE_AUTH_PASSWORD"`
+}
+
+func TestUseSharedAuthWithoutCredsFields(t *testing.T) {
+	t.Run("shared credentials fill empty credentials", func(t *testing.T) {
+		t.Setenv(SharedAuthUsernameEnv, "shared")
+		t.Setenv(SharedAuthPasswordEnv, "secret")
+		var cfg sharedAuthNoCreds
+		_ = Decode(&cfg)
+		if cfg.AuthUsername != "shared" || cfg.AuthPassword != "secret" ||
+			cfg.CacheAuthUsername != "shared" || cfg.CacheAuthPassword != "secret" {
+			t.Errorf("got %+v, want the shared credentials in both pairs", cfg)
+		}
+	})
+	t.Run("service credentials win over shared credentials", func(t *testing.T) {
+		t.Setenv(SharedAuthUsernameEnv, "shared")
+		t.Setenv(SharedAuthPasswordEnv, "secret")
+		t.Setenv("TEST_SVC_STORE_AUTH_USERNAME", "svc")
+		t.Setenv("TEST_SVC_STORE_AUTH_PASSWORD", "svc-secret")
+		var cfg sharedAuthNoCreds
+		_ = Decode(&cfg)
+		if cfg.AuthUsername != "svc" || cfg.AuthPassword != "svc-secret" {
+			t.Errorf("got user %q pass %q, want user %q pass %q", cfg.AuthUsername, cfg.AuthPassword, "svc", "svc-secret")
+		}
+	})
+}

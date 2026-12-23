@@ -63,7 +63,23 @@ func resolveCredsScope(s reflect.Value) {
 			file.SetString("")
 		}
 
-		useSharedAuth(s, prefix, creds, file)
+		if creds.String() == "" && file.String() == "" {
+			useSharedAuth(s, prefix)
+		}
+	}
+
+	// Some NATS clients have a username and a password, but no creds fields.
+	// Example: the Store struct in services/llm/pkg/config/config.go.
+	for i := range t.NumField() {
+		userField := t.Field(i)
+		if !userField.IsExported() || userField.Type.Kind() != reflect.String || !strings.HasSuffix(userField.Name, authUsernameSuffix) {
+			continue
+		}
+		prefix := strings.TrimSuffix(userField.Name, authUsernameSuffix)
+		if _, ok := stringField(t, prefix+credsSuffix); ok {
+			continue // the loop above handles this pair
+		}
+		useSharedAuth(s, prefix)
 	}
 }
 
@@ -76,13 +92,11 @@ const (
 
 // useSharedAuth sets the username and the password with the given prefix to the
 // values of OCIS_NATS_AUTH_USERNAME and OCIS_NATS_AUTH_PASSWORD. It does this only
-// when the creds content, the creds file, the username and the password are all
-// empty, and when both variables have a value. So all other NATS credentials win
-// over the shared credentials, also the credentials from a config file.
-func useSharedAuth(s reflect.Value, prefix string, creds, file reflect.Value) {
-	if creds.String() != "" || file.String() != "" {
-		return
-	}
+// when the username and the password are both empty, and when both variables have
+// a value. The caller makes sure that the creds content and the creds file are
+// empty. So all other NATS credentials win over the shared credentials, also the
+// credentials from a config file.
+func useSharedAuth(s reflect.Value, prefix string) {
 	userField, ok := stringField(s.Type(), prefix+authUsernameSuffix)
 	if !ok {
 		return
