@@ -966,6 +966,65 @@ var _ = Describe("Searchprovider", func() {
 		})
 	})
 
+	Describe("RestoreItem", func() {
+		statFor := func(opaqueID string) interface{} {
+			return mock.MatchedBy(func(req *sprovider.StatRequest) bool {
+				return req.GetRef().GetResourceId().GetOpaqueId() == opaqueID
+			})
+		}
+		BeforeEach(func() {
+			// The restored folder itself.
+			gatewayClient.On("Stat", mock.Anything, statFor(ri.Id.OpaqueId)).Return(&sprovider.StatResponse{
+				Status: status.NewOK(context.Background()),
+				Info: &sprovider.ResourceInfo{
+					Id: ri.Id, ParentId: ri.ParentId, Path: ri.Path, Name: "folder",
+					Type: sprovider.ResourceType_RESOURCE_TYPE_CONTAINER,
+				},
+			}, nil)
+			gatewayClient.On("Stat", mock.Anything, statFor("kept")).Return(&sprovider.StatResponse{
+				Status: status.NewOK(context.Background()),
+				Info:   &sprovider.ResourceInfo{Id: &sprovider.ResourceId{StorageId: "storageid", SpaceId: "spaceid", OpaqueId: "kept"}},
+			}, nil)
+			gatewayClient.On("Stat", mock.Anything, statFor("purged")).Return(&sprovider.StatResponse{
+				Status: status.NewNotFound(context.Background(), "gone"),
+			}, nil)
+			gatewayClient.On("Stat", mock.Anything, statFor("unknown")).Return(&sprovider.StatResponse{
+				Status: status.NewInternal(context.Background(), "storage unavailable"),
+			}, nil)
+			gatewayClient.On("Stat", mock.Anything, statFor("rpcerror")).Return(nil, errors.New("connection refused"))
+		})
+
+		It("purges the restored entries whose resources no longer exist, and only those", func() {
+			indexClient.On("Restore", "storageid$spaceid!opaqueid").Return([]string{
+				"storageid$spaceid!kept", "storageid$spaceid!purged", "storageid$spaceid!unknown", "storageid$spaceid!rpcerror",
+			}, nil)
+			indexClient.On("Purge", "storageid$spaceid!purged").Return(nil)
+
+			s.RestoreItem(context.Background(), &sprovider.Reference{ResourceId: ri.Id})
+
+			indexClient.AssertCalled(GinkgoT(), "Purge", "storageid$spaceid!purged")
+			indexClient.AssertNumberOfCalls(GinkgoT(), "Purge", 1)
+		})
+
+		It("checks nothing when no entry under the resource was restored", func() {
+			indexClient.On("Restore", "storageid$spaceid!opaqueid").Return(nil, nil)
+
+			s.RestoreItem(context.Background(), &sprovider.Reference{ResourceId: ri.Id})
+
+			indexClient.AssertNotCalled(GinkgoT(), "Purge", mock.Anything)
+			gatewayClient.AssertNumberOfCalls(GinkgoT(), "Stat", 1)
+		})
+
+		It("still checks the entries it restored when the restore stopped part-way", func() {
+			indexClient.On("Restore", "storageid$spaceid!opaqueid").Return([]string{"storageid$spaceid!purged"}, errors.New("index write failed"))
+			indexClient.On("Purge", "storageid$spaceid!purged").Return(nil)
+
+			s.RestoreItem(context.Background(), &sprovider.Reference{ResourceId: ri.Id})
+
+			indexClient.AssertCalled(GinkgoT(), "Purge", "storageid$spaceid!purged")
+		})
+	})
+
 	Describe("UpsertItem stale metadata", func() {
 		It("unsets stored libre.graph keys the new extraction no longer has", func() {
 			gatewayClient.On("Stat", mock.Anything, mock.Anything).Return(&sprovider.StatResponse{

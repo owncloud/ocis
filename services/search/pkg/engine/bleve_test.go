@@ -470,10 +470,24 @@ var _ = Describe("Bleve", func() {
 			assertDocCount(rootResource.ID, `"`+parentResource.Name+`"`, 0)
 			assertDocCount(rootResource.ID, `"`+childResource.Name+`"`, 0)
 
-			err = eng.Restore(parentResource.ID)
+			restored, err := eng.Restore(parentResource.ID)
 			Expect(err).ToNot(HaveOccurred())
+			Expect(restored).To(ConsistOf(childResource.ID))
 
 			assertDocCount(rootResource.ID, `"`+parentResource.Name+`"`, 1)
+			assertDocCount(rootResource.ID, `"`+childResource.Name+`"`, 1)
+		})
+
+		It("returns no descendants when a file is restored", func() {
+			err := eng.Upsert(childResource.ID, childResource)
+			Expect(err).ToNot(HaveOccurred())
+
+			err = eng.Delete(childResource.ID)
+			Expect(err).ToNot(HaveOccurred())
+
+			restored, err := eng.Restore(childResource.ID)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(restored).To(BeEmpty())
 			assertDocCount(rootResource.ID, `"`+childResource.Name+`"`, 1)
 		})
 	})

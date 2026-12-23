@@ -323,21 +323,33 @@ func (_c *Engine_Purge_Call) RunAndReturn(run func(string) error) *Engine_Purge_
 }
 
 // Restore provides a mock function with given fields: id
-func (_m *Engine) Restore(id string) error {
+func (_m *Engine) Restore(id string) ([]string, error) {
 	ret := _m.Called(id)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Restore")
 	}
 
-	var r0 error
-	if rf, ok := ret.Get(0).(func(string) error); ok {
+	var r0 []string
+	var r1 error
+	if rf, ok := ret.Get(0).(func(string) ([]string, error)); ok {
+		return rf(id)
+	}
+	if rf, ok := ret.Get(0).(func(string) []string); ok {
 		r0 = rf(id)
 	} else {
-		r0 = ret.Error(0)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
 	}
 
-	return r0
+	if rf, ok := ret.Get(1).(func(string) error); ok {
+		r1 = rf(id)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
 }
 
 // Engine_Restore_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Restore'
@@ -358,12 +370,12 @@ func (_c *Engine_Restore_Call) Run(run func(id string)) *Engine_Restore_Call {
 	return _c
 }
 
-func (_c *Engine_Restore_Call) Return(_a0 error) *Engine_Restore_Call {
-	_c.Call.Return(_a0)
+func (_c *Engine_Restore_Call) Return(_a0 []string, _a1 error) *Engine_Restore_Call {
+	_c.Call.Return(_a0, _a1)
 	return _c
 }
 
-func (_c *Engine_Restore_Call) RunAndReturn(run func(string) error) *Engine_Restore_Call {
+func (_c *Engine_Restore_Call) RunAndReturn(run func(string) ([]string, error)) *Engine_Restore_Call {
 	_c.Call.Return(run)
 	return _c
 }
