@@ -97,11 +97,17 @@ func TestCreateConfigDiffAddsNatsAuth(t *testing.T) {
 	var added []string
 	for _, line := range strings.Split(string(patch), "\n") {
 		if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++") {
-			added = append(added, strings.TrimSpace(strings.TrimPrefix(line, "+")))
+			added = append(added, strings.TrimPrefix(line, "+"))
 		}
 	}
-	if len(added) != 3 || added[0] != "nats_auth:" || added[1] != "username: "+natsAuthUsername ||
-		!strings.HasPrefix(added[2], "password: ") || len(strings.TrimPrefix(added[2], "password: ")) != passwordLength {
+	// yaml quotes a password that starts with a special character, so parse the lines
+	var section struct {
+		NatsAuth NatsAuth `yaml:"nats_auth"`
+	}
+	if err := yaml.UnmarshalStrict([]byte(strings.Join(added, "\n")), &section); err != nil {
+		t.Fatalf("the patch adds %q, want only the nats_auth section: %v", added, err)
+	}
+	if len(added) != 3 || section.NatsAuth.Username != natsAuthUsername || len(section.NatsAuth.Password) != passwordLength {
 		t.Errorf("the patch adds %q, want the nats_auth section with the NATS username and a new password", added)
 	}
 }

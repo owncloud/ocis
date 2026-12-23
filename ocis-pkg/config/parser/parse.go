@@ -150,6 +150,10 @@ func Validate(cfg *config.Config) error {
 		return shared.MissingSystemUserID("ocis")
 	}
 
+	if cfg.NatsAuth != nil && (cfg.NatsAuth.Username == "") != (cfg.NatsAuth.Password == "") {
+		return errors.New("the nats_auth section of the ocis.yaml file needs both a username and a password")
+	}
+
 	return nil
 }
 
@@ -162,18 +166,25 @@ func Validate(cfg *config.Config) error {
 //
 // It does nothing when one of the two variables already has a value. Then the
 // variables of the operator take precedence over the ocis.yaml file.
+//
+// It also exports a section with only one value, and it returns no error for it.
+// A service command ignores the error of ParseConfig, so an error here leaves a
+// half-parsed config. With one value, the nats service refuses to start, and
+// Validate reports the error for the full server.
 func ExportNatsAuth(cfg *config.Config) error {
-	if cfg.NatsAuth == nil || (cfg.NatsAuth.Username == "" && cfg.NatsAuth.Password == "") {
+	if cfg.NatsAuth == nil {
 		return nil
-	}
-	if cfg.NatsAuth.Username == "" || cfg.NatsAuth.Password == "" {
-		return errors.New("the nats_auth section of the ocis.yaml file needs both a username and a password")
 	}
 	if os.Getenv(envdecode.SharedAuthUsernameEnv) != "" || os.Getenv(envdecode.SharedAuthPasswordEnv) != "" {
 		return nil
 	}
-	if err := os.Setenv(envdecode.SharedAuthUsernameEnv, cfg.NatsAuth.Username); err != nil {
-		return err
+	if cfg.NatsAuth.Username != "" {
+		if err := os.Setenv(envdecode.SharedAuthUsernameEnv, cfg.NatsAuth.Username); err != nil {
+			return err
+		}
 	}
-	return os.Setenv(envdecode.SharedAuthPasswordEnv, cfg.NatsAuth.Password)
+	if cfg.NatsAuth.Password != "" {
+		return os.Setenv(envdecode.SharedAuthPasswordEnv, cfg.NatsAuth.Password)
+	}
+	return nil
 }
