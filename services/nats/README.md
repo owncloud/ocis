@@ -62,7 +62,9 @@ The nats service accepts the credentials only as a pair. When only one of the tw
 When the username and the password are empty, the nats service accepts all clients without authentication. The nats service then starts only in one of these cases:
 
 * `NATS_NATS_HOST` is a loopback address, for example `127.0.0.1`. This is the default.
-* `OCIS_INSECURE` is `true`. Use this only for tests.
+* `NATS_ALLOW_NO_AUTH` is `true`. The default is `false`. Use this only for tests.
+
+`OCIS_INSECURE` has no effect on this rule. Many deployments set `OCIS_INSECURE` only to accept self-signed certificates.
 
 In all other cases, the nats service does not start. Without authentication, each process that can reach the port can read and send all internal events.
 

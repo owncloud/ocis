@@ -19,8 +19,9 @@ The nats service now refuses to start in these cases:
 
 - Only the username or only the password has a value.
 - The nats service listens on an address that is not a loopback address, and
-  it has no credentials. Set `OCIS_INSECURE=true` to start without
-  authentication. Use this only for tests.
+  it has no credentials. Set `NATS_ALLOW_NO_AUTH=true` to start without
+  authentication. Use this only for tests. `OCIS_INSECURE` has no effect on
+  this rule.
 
 This is a breaking change for deployments that set `NATS_NATS_HOST` to an
 address like `0.0.0.0` and have no NATS credentials. Add the `nats_auth`

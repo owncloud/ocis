@@ -39,7 +39,9 @@ func ParseConfig(cfg *config.Config) error {
 //   - The username and the password must be set together. The NATS server
 //     ignores a password without a username, and then accepts all clients.
 //   - The server must not accept clients without authentication on an
-//     address that other hosts can reach, unless OCIS_INSECURE is true.
+//     address that other hosts can reach, unless NATS_ALLOW_NO_AUTH is true.
+//     OCIS_INSECURE has no effect here: many deployments set it only to accept
+//     self-signed certificates.
 func Validate(cfg *config.Config) error {
 	hasUsername := cfg.Nats.AuthUsername != ""
 	hasPassword := cfg.Nats.AuthPassword != ""
@@ -48,11 +50,12 @@ func Validate(cfg *config.Config) error {
 			"set OCIS_NATS_AUTH_USERNAME and OCIS_NATS_AUTH_PASSWORD together, or set neither")
 	}
 
-	if !hasUsername && !cfg.Nats.Insecure && !IsLoopbackHost(cfg.Nats.Host) {
+	if !hasUsername && !cfg.Nats.AllowNoAuth && !IsLoopbackHost(cfg.Nats.Host) {
 		return fmt.Errorf("the NATS server listens on %q without authentication: "+
-			"set OCIS_NATS_AUTH_USERNAME and OCIS_NATS_AUTH_PASSWORD, "+
+			"run 'ocis init --diff' to add the nats_auth section to the ocis.yaml file, "+
+			"or set OCIS_NATS_AUTH_USERNAME and OCIS_NATS_AUTH_PASSWORD, "+
 			"or set NATS_NATS_HOST to a loopback address, "+
-			"or set OCIS_INSECURE=true to start without authentication", cfg.Nats.Host)
+			"or set NATS_ALLOW_NO_AUTH=true to start without authentication (only for tests)", cfg.Nats.Host)
 	}
 
 	return nil
