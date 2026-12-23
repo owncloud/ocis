@@ -82,16 +82,15 @@ class TusClient {
 	/**
 	 * Builds the Upload-Checksum header value: "<algorithm> <base64 or raw digest>"
 	 *
+	 * @param string $data
+	 *
 	 * @return string
 	 */
-	private function getUploadChecksumHeader(): string {
+	private function getUploadChecksumHeader(string $data): string {
 		if ($this->checksum !== '') {
 			return $this->checksumAlgorithm . ' ' . base64_encode($this->checksum);
 		}
-		$hash = hash_file($this->checksumAlgorithm, $this->filePath, true);
-		if ($hash === false) {
-			throw new RuntimeException("Cannot checksum file: $this->filePath");
-		}
+		$hash = hash($this->checksumAlgorithm, $data, true);
 		return $this->checksumAlgorithm . ' ' . base64_encode($hash);
 	}
 
@@ -280,16 +279,19 @@ class TusClient {
 	 */
 	public function createWithUploadRR(string $key, int $bytes = -1): ResponseInterface {
 		$bytes = $bytes < 0 ? $this->fileSize : $bytes;
-		$headers = $this->headers + [
-			'Upload-Length' => $this->fileSize,
-			'Upload-Key' => $key,
-			'Upload-Checksum' => $this->getUploadChecksumHeader(),
-			'Upload-Metadata' => $this->getUploadMetadataHeader(),
-		];
+
 		$data = '';
 		if ($bytes > 0) {
 			$data = $this->getData(0, $bytes);
+		}
 
+		$headers = $this->headers + [
+			'Upload-Length' => $this->fileSize,
+			'Upload-Key' => $key,
+			'Upload-Checksum' => $this->getUploadChecksumHeader($data),
+			'Upload-Metadata' => $this->getUploadMetadataHeader(),
+		];
+		if ($bytes > 0) {
 			$headers += [
 				'Content-Type' => 'application/offset+octet-stream',
 				'Content-Length' => \strlen($data),
@@ -346,7 +348,7 @@ class TusClient {
 		$headers = $this->headers + [
 			'Content-Type' => 'application/offset+octet-stream',
 			'Content-Length' => \strlen($data),
-			'Upload-Checksum' => $this->getUploadChecksumHeader(),
+			'Upload-Checksum' => $this->getUploadChecksumHeader($data),
 		];
 		if ($this->isPartial()) {
 			$headers += ['Upload-Concat' => 'partial'];
