@@ -156,6 +156,7 @@ func setDefaults(sopts *Options) error {
 
 	sopts.config.AllowPropfindDepthInfinitiy = sopts.AllowDepthInfinity
 	sopts.config.DisablePropfindPublicLinkResolution = sopts.DisablePropfindPublicLinkResolution
+	sopts.config.ResolveLegacyRootProperties = sopts.ResolveLegacyRootProperties
 
 	return nil
 }

@@ -81,6 +81,7 @@ func Server(cfg *config.Config) *cli.Command {
 				ocdav.OCMNamespace(cfg.OCMNamespace),
 				ocdav.AllowDepthInfinity(cfg.AllowPropfindDepthInfinity),
 				ocdav.DisablePropfindPublicLinkResolution(cfg.DisablePropfindPublicLinkResolution),
+				ocdav.ResolveLegacyRootProperties(cfg.ResolveLegacyRootProperties),
 				ocdav.SharesNamespace(cfg.SharesNamespace),
 				ocdav.Timeout(cfg.Timeout),
 				ocdav.Insecure(cfg.Insecure),

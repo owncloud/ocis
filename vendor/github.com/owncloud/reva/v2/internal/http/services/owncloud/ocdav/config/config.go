@@ -33,6 +33,7 @@ type Config struct {
 	ProductVersion                      string                            `mapstructure:"product_version"`
 	AllowPropfindDepthInfinitiy         bool                              `mapstructure:"allow_depth_infinity"`
 	DisablePropfindPublicLinkResolution bool                              `mapstructure:"disable_propfind_public_link_resolution"`
+	ResolveLegacyRootProperties         bool                              `mapstructure:"resolve_legacy_root_properties"`
 
 	TransferSharedSecret string `mapstructure:"transfer_shared_secret"`
 
