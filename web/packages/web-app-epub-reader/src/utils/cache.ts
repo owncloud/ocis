@@ -1,11 +1,12 @@
 import type { Resource } from '@ownclouders/web-client'
 import type { EpubMetadata } from '../types'
+import { createResourceUrl } from './resourceUrl'
 
 const DATABASE_NAME = 'ocis-epub-library'
 const DATABASE_VERSION = 1
 const STORE_NAME = 'metadata'
 
-interface CachedMetadataRecord {
+export interface CachedMetadataRecord {
   id: string
   fingerprint: string
   metadata: Omit<EpubMetadata, 'coverBlob' | 'coverUrl'>
@@ -33,6 +34,16 @@ function openDatabase(): Promise<IDBDatabase> {
   })
 }
 
+export async function metadataFromCachedRecord(
+  record: CachedMetadataRecord
+): Promise<EpubMetadata> {
+  return {
+    ...record.metadata,
+    coverBlob: record.coverBlob,
+    coverUrl: record.coverBlob ? await createResourceUrl(record.coverBlob) : undefined
+  }
+}
+
 export async function getCachedMetadata(resource: Resource): Promise<EpubMetadata | null> {
   if (typeof indexedDB === 'undefined') return null
   try {
@@ -53,11 +64,7 @@ export async function getCachedMetadata(resource: Resource): Promise<EpubMetadat
     ) {
       return null
     }
-    return {
-      ...record.metadata,
-      coverBlob: record.coverBlob,
-      coverUrl: record.coverBlob ? URL.createObjectURL(record.coverBlob) : undefined
-    }
+    return await metadataFromCachedRecord(record)
   } catch {
     return null
   }

@@ -6,6 +6,6 @@ lock. Requests that the client already abandoned no longer pile up and keep
 their memory under load. The provider cache also rejects updates with an empty
 storage, space or share id.
 
-https://github.com/owncloud/ocis/pull/13595
-https://github.com/owncloud/reva/pull/838
-https://github.com/owncloud/reva/pull/847
+https://github.com/owncloud/ocis/pull/13628
+https://github.com/owncloud/reva/pull/861
+https://github.com/owncloud/reva/pull/857
