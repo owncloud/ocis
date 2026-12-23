@@ -65,6 +65,9 @@ Modes:
   missing  received.json is healthy. The command writes only the user shares that
            are not in the file. Use it to continue a stopped run.
 
+The command needs the storage-system API key (OCIS_SYSTEM_USER_API_KEY). The
+share manager uses it to read and write the share metadata.
+
 Exit codes: 0 done, 2 a guard failed, 3 the plan failed, 4 a write failed after
 the reset, 5 the reset failed. A share that the server refuses does not stop
 the run. The run writes the other shares, and ends with exit code 4. After exit

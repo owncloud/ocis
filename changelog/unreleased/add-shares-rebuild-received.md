@@ -40,6 +40,12 @@ the share as failed and does not write it. Then `--mode missing` tries the
 share again. The result lists the shares that the command wrote as pending
 because of "not found" in `pending_not_found`.
 
+The command `ocis shares move-stuck-upload-blobs` and the command
+`ocis shares rebuild-received` read the root and the cache settings of the
+storage-system service. They do not validate the secrets of this service. The
+command `rebuild-received` still needs `OCIS_SYSTEM_USER_API_KEY`, because the
+share manager uses it to reach the share metadata.
+
 The plan counts the group shares of the current groups of the user. Without
 `--accept-group-shares`, these shares are pending for the user after the
 repair. With the option, the command accepts them too. When the auto-accept is
