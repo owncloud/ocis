@@ -26,7 +26,7 @@ export class VaultPage {
     this.qrImage = page.locator('#kc-totp-secret-qr-code')
     this.oneTimeCodeTextbox = page.locator('#totp')
     this.otpSubmitButton = page.getByRole('button', { name: 'Submit' })
-    this.driveBreadcrumb = page.getByRole('link', { name: 'Drive' })
+    this.driveBreadcrumb = page.getByRole('link', { name: 'Drive', exact: true })
     this.vaultBreadcrumb = page.getByRole('link', { name: 'Vault' })
     this.accessDeniedLoginButton = page.locator('#exitAnchor')
     this.accessDeniedCardTitle = page.locator('.oc-login-card-title')
