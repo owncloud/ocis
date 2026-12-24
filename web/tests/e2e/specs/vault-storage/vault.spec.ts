@@ -111,4 +111,29 @@ test.describe('Vault Mode', { tag: '@predefined-users' }, () => {
 
     await ui.userLogsOut({ stepUser: 'Alice' })
   })
+
+  test('Breadcrumbs include Drive or Vault in Spaces', async () => {
+    await ui.userNavigatesToSpacesPage({ stepUser: 'Alice' })
+    await ui.userCreatesProjectSpaces({
+      stepUser: 'Alice',
+      spaces: [{ name: 'd-space', id: 'd-space.1' }]
+    })
+    await ui.userNavigatesToSpace({ stepUser: 'Alice', space: 'd-space.1' })
+    await ui.userSeesModeInBreadcrumb({ stepUser: 'Alice', mode: 'Drive' })
+
+    await ui.userSwitchesToVaultMode({ stepUser: 'Alice' })
+    await ui.userIsRedirectedToAuthenticatorPage({ stepUser: 'Alice' })
+    await ui.userAuthenticatesWithOTP({ stepUser: 'Alice', deviceName: 'test' })
+    await ui.userIsInVaultMode({ stepUser: 'Alice' })
+
+    await ui.userNavigatesToSpacesPage({ stepUser: 'Alice' })
+    await ui.userCreatesProjectSpaces({
+      stepUser: 'Alice',
+      spaces: [{ name: 'v-space', id: 'v-space.1' }]
+    })
+    await ui.userNavigatesToSpace({ stepUser: 'Alice', space: 'v-space.1' })
+    await ui.userSeesModeInBreadcrumb({ stepUser: 'Alice', mode: 'Vault' })
+
+    await ui.userLogsOut({ stepUser: 'Alice' })
+  })
 })
