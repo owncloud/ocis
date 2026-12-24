@@ -49,8 +49,6 @@ class TusClient {
 	private int $fileSize = 0;
 	private string $filePath = '';
 	private string $checksumAlgorithm = 'sha256';
-	private bool $partial = false;
-	private int $partialOffset = -1;
 	private string $apiPath = '/files';
 	private string $key = '';
 	private string $fileName = '';
@@ -148,13 +146,6 @@ class TusClient {
 	private function resolveLocation(string $location): string {
 		$base = $this->clientOptions['base_uri'] ?? '';
 		return (string) UriResolver::resolve(new Uri((string) $base), new Uri($location));
-	}
-
-	/**
-	 * @return bool
-	 */
-	public function isPartial(): bool {
-		return $this->partial;
 	}
 
 	/**
@@ -295,9 +286,6 @@ class TusClient {
 				'Content-Length' => \strlen($data),
 			];
 		}
-		if ($this->isPartial()) {
-			$headers += ['Upload-Concat' => 'partial'];
-		}
 		try {
 			$response = $this->getClient()->request(
 				'POST',
@@ -329,17 +317,15 @@ class TusClient {
 	 */
 	public function uploadRR(int $bytes = -1): ResponseInterface {
 		$bytes = $bytes < 0 ? $this->getFileSize() : $bytes;
-		$offset = max($this->partialOffset, 0);
+		$offset = $this->sendHeadRequest();
 
-		$existing = $this->sendHeadRequest();
-		if ($existing !== null) {
-			$offset = $existing;
-		} else {
+		if ($offset === null) {
 			// Create a new upload
 			$response = $this->createWithUploadRR($this->getKey(), 0);
 			if ($response->getStatusCode() !== HttpResponse::HTTP_CREATED) {
 				return $response;
 			}
+			$offset = 0;
 		}
 
 		$data = $this->getData($offset, $bytes);
@@ -347,12 +333,8 @@ class TusClient {
 			'Content-Type' => 'application/offset+octet-stream',
 			'Content-Length' => \strlen($data),
 			'Upload-Checksum' => $this->getUploadChecksumHeader(),
+			'Upload-Offset' => $offset,
 		];
-		if ($this->isPartial()) {
-			$headers += ['Upload-Concat' => 'partial'];
-		} else {
-			$headers += ['Upload-Offset' => $offset];
-		}
 
 		return $this->getClient()->request(
 			'PATCH',
