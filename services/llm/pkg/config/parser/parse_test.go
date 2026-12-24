@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/owncloud/ocis/v2/ocis-pkg/config/envdecode"
 	"github.com/owncloud/ocis/v2/services/llm/pkg/config"
 )
 
@@ -81,5 +82,17 @@ func TestValidate_AcceptsNoopStoreWhenRateLimitDisabled(t *testing.T) {
 
 	if err := Validate(cfg); err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// The Store struct has no creds fields. It must still get the shared NATS credentials.
+func TestStoreUsesSharedNatsAuth(t *testing.T) {
+	t.Setenv(envdecode.SharedAuthUsernameEnv, "shared")
+	t.Setenv(envdecode.SharedAuthPasswordEnv, "secret")
+
+	var store config.Store
+	_ = envdecode.Decode(&store) // the only possible error is "no env var is set"
+	if store.AuthUsername != "shared" || store.AuthPassword != "secret" {
+		t.Errorf("got user %q pass %q, want user %q pass %q", store.AuthUsername, store.AuthPassword, "shared", "secret")
 	}
 }

@@ -21,6 +21,7 @@ type OcisConfig struct {
 	TransferSecret    string                `yaml:"transfer_secret"`
 	SystemUserID      string                `yaml:"system_user_id"`
 	AdminUserID       string                `yaml:"admin_user_id"`
+	NatsAuth          NatsAuth              `yaml:"nats_auth"`
 	Graph             GraphService          `yaml:"graph"`
 	Idp               LdapBasedService      `yaml:"idp"`
 	Idm               IdmService            `yaml:"idm"`
@@ -148,6 +149,12 @@ type LdapBasedService struct {
 // LdapSettings is the configuration for LDAP settings
 type LdapSettings struct {
 	BindPassword string `yaml:"bind_password"`
+}
+
+// NatsAuth is the username and the password for the nats service and its clients
+type NatsAuth struct {
+	Username string `yaml:"username"`
+	Password string `yaml:"password"`
 }
 
 // Nats is the configuration for the nats service

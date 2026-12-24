@@ -62,7 +62,60 @@ func resolveCredsScope(s reflect.Value) {
 			creds.SetString("")
 			file.SetString("")
 		}
+
+		if creds.String() == "" && file.String() == "" {
+			useSharedAuth(s, prefix)
+		}
 	}
+
+	// Some NATS clients have a username and a password, but no creds fields.
+	// Example: the Store struct in services/llm/pkg/config/config.go.
+	for i := range t.NumField() {
+		userField := t.Field(i)
+		if !userField.IsExported() || userField.Type.Kind() != reflect.String || !strings.HasSuffix(userField.Name, authUsernameSuffix) {
+			continue
+		}
+		prefix := strings.TrimSuffix(userField.Name, authUsernameSuffix)
+		if _, ok := stringField(t, prefix+credsSuffix); ok {
+			continue // the loop above handles this pair
+		}
+		useSharedAuth(s, prefix)
+	}
+}
+
+// The embedded nats service requires one username and one password from all its
+// clients. These variables give the same credentials to all NATS clients.
+const (
+	SharedAuthUsernameEnv = "OCIS_NATS_AUTH_USERNAME"
+	SharedAuthPasswordEnv = "OCIS_NATS_AUTH_PASSWORD" //nolint:gosec // G101: the name of an environment variable, not a credential
+)
+
+// useSharedAuth sets the username and the password with the given prefix to the
+// values of OCIS_NATS_AUTH_USERNAME and OCIS_NATS_AUTH_PASSWORD. It does this only
+// when the username and the password are both empty, and when both variables have
+// a value. The caller makes sure that the creds content and the creds file are
+// empty. So all other NATS credentials win over the shared credentials, also the
+// credentials from a config file.
+func useSharedAuth(s reflect.Value, prefix string) {
+	userField, ok := stringField(s.Type(), prefix+authUsernameSuffix)
+	if !ok {
+		return
+	}
+	passField, ok := stringField(s.Type(), prefix+authPasswordSuffix)
+	if !ok {
+		return
+	}
+	user := s.FieldByIndex(userField.Index)
+	pass := s.FieldByIndex(passField.Index)
+	if user.String() != "" || pass.String() != "" {
+		return
+	}
+	sharedUser, sharedPass := os.Getenv(SharedAuthUsernameEnv), os.Getenv(SharedAuthPasswordEnv)
+	if sharedUser == "" || sharedPass == "" {
+		return
+	}
+	user.SetString(sharedUser)
+	pass.SetString(sharedPass)
 }
 
 // authScope returns the scope of the username and the password with the given prefix.

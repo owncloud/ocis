@@ -101,7 +101,7 @@ func (inst *Installation) Apply(ctx context.Context, s Settings, log Logger, opt
 	for _, pair := range [][2]*string{
 		{&s.AdminPassword, &prev.AdminPassword}, {&s.CollaboraAdminPassword, &prev.CollaboraAdminPassword},
 		{&s.OnlyOfficeSecret, &prev.OnlyOfficeSecret}, {&s.KeycloakAdminPassword, &prev.KeycloakAdminPassword},
-		{&s.KeycloakDBPassword, &prev.KeycloakDBPassword},
+		{&s.KeycloakDBPassword, &prev.KeycloakDBPassword}, {&s.NatsAuthPassword, &prev.NatsAuthPassword},
 	} {
 		if *pair[0] == "" {
 			*pair[0] = *pair[1]

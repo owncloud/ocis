@@ -9,6 +9,7 @@ import (
 	mreg "go-micro.dev/v4/registry"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/config"
+	"github.com/owncloud/ocis/v2/ocis-pkg/config/parser"
 	"github.com/owncloud/ocis/v2/ocis-pkg/registry"
 	"github.com/owncloud/ocis/v2/ocis-pkg/version"
 	"github.com/owncloud/ocis/v2/ocis/pkg/register"
@@ -39,6 +40,12 @@ func VersionCommand(cfg *config.Config) *cli.Command {
 			}
 
 			fmt.Print("\n")
+
+			// ParseConfig exports the nats_auth section of the ocis.yaml file. The
+			// registry reads its NATS credentials only from the environment.
+			if err := parser.ParseConfig(cfg, true); err != nil {
+				fmt.Printf("could not parse the config: %v\n", err)
+			}
 
 			reg := registry.GetRegistry()
 			serviceList, err := reg.ListServices()

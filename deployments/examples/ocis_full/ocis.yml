@@ -79,6 +79,9 @@ services:
       MICRO_REGISTRY_ADDRESS: 127.0.0.1:9233
       NATS_NATS_HOST: 0.0.0.0
       NATS_NATS_PORT: 9233
+      # other containers can reach the NATS server, so it requires authentication
+      OCIS_NATS_AUTH_USERNAME: "${NATS_AUTH_USERNAME:-${NATS_AUTH_PASSWORD:+ocis}}"
+      OCIS_NATS_AUTH_PASSWORD: "${NATS_AUTH_PASSWORD}"
       PROXY_CSP_CONFIG_FILE_LOCATION: /etc/ocis/csp.yaml
       # these three vars are needed to the csp config file to include the web office apps and the importer
       COLLABORA_DOMAIN: ${COLLABORA_DOMAIN:-collabora.owncloud.test}

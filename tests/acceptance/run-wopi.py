@@ -264,6 +264,12 @@ def run_validator(group: str, token: str, wopi_src: str, ttl: str,
 
 
 def main() -> int:
+    # The nats service listens on 0.0.0.0, so it requires authentication.
+    # All ocis processes of the test get the credentials from the environment.
+    os.environ.update({
+        "OCIS_NATS_AUTH_USERNAME": "ocis",
+        "OCIS_NATS_AUTH_PASSWORD": "some-nats-password",
+    })
     parser = argparse.ArgumentParser()
     parser.add_argument("--type", choices=["builtin", "cs3"], required=True,
                         help="WOPI server type: builtin (collaboration service) or cs3 (cs3org/wopiserver)")

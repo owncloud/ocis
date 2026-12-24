@@ -174,6 +174,12 @@ def run_litmus(name: str, endpoint: str) -> int:
 
 
 def main() -> int:
+    # The nats service listens on 0.0.0.0, so it requires authentication.
+    # All ocis processes of the test get the credentials from the environment.
+    os.environ.update({
+        "OCIS_NATS_AUTH_USERNAME": "ocis",
+        "OCIS_NATS_AUTH_PASSWORD": "some-nats-password",
+    })
     repo_root = Path(__file__).resolve().parents[2]
     ocis_bin = repo_root / "ocis/bin/ocis"
     ocis_config_dir = Path.home() / ".ocis/config"
