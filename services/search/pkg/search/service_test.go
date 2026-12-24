@@ -1167,6 +1167,108 @@ var _ = Describe("Searchprovider", func() {
 			})
 		})
 
+		Context("with a reference to limit the search to", func() {
+			var projectSpace *sprovider.StorageSpace
+
+			BeforeEach(func() {
+				projectSpace = &sprovider.StorageSpace{
+					Id:        &sprovider.StorageSpaceId{OpaqueId: "storageid$projectspace!projectspace"},
+					Root:      &sprovider.ResourceId{StorageId: "storageid", SpaceId: "projectspace", OpaqueId: "projectspace"},
+					Name:      "projectspace",
+					SpaceType: "project",
+				}
+				gatewayClient.On("ListStorageSpaces", mock.Anything, mock.Anything).Return(&sprovider.ListStorageSpacesResponse{
+					Status:        status.NewOK(ctx),
+					StorageSpaces: []*sprovider.StorageSpace{personalSpace, projectSpace},
+				}, nil)
+				indexClient.On("Search", mock.Anything, mock.Anything).Return(&searchsvc.SearchIndexResponse{}, nil)
+			})
+
+			It("resolves the reference and only searches the referenced folder", func() {
+				gatewayClient.On("Stat", mock.Anything, mock.MatchedBy(func(req *sprovider.StatRequest) bool {
+					return req.GetRef().GetResourceId().GetStorageId() == "storageid" &&
+						req.GetRef().GetResourceId().GetSpaceId() == "projectspace" &&
+						req.GetRef().GetResourceId().GetOpaqueId() == "" &&
+						req.GetRef().GetPath() == "./folder"
+				})).Return(&sprovider.StatResponse{
+					Status: status.NewOK(ctx),
+					Info: &sprovider.ResourceInfo{
+						Id:    &sprovider.ResourceId{StorageId: "storageid", SpaceId: "projectspace", OpaqueId: "folderid"},
+						Space: projectSpace,
+					},
+				}, nil)
+				gatewayClient.On("GetPath", mock.Anything, mock.MatchedBy(func(req *sprovider.GetPathRequest) bool {
+					return req.GetResourceId().GetOpaqueId() == "folderid"
+				})).Return(&sprovider.GetPathResponse{
+					Status: status.NewOK(ctx),
+					Path:   "/folder",
+				}, nil)
+
+				_, err := s.Search(ctx, &searchsvc.SearchRequest{
+					Query: "foo",
+					Ref: &searchmsg.Reference{
+						ResourceId: &searchmsg.ResourceID{StorageId: "storageid", SpaceId: "projectspace"},
+						Path:       "./folder",
+					},
+				})
+
+				Expect(err).ToNot(HaveOccurred())
+				indexClient.AssertNumberOfCalls(GinkgoT(), "Search", 1)
+				indexClient.AssertCalled(GinkgoT(), "Search", mock.Anything, mock.MatchedBy(func(req *searchsvc.SearchIndexRequest) bool {
+					return req.GetRef().GetResourceId().GetSpaceId() == "projectspace" &&
+						req.GetRef().GetResourceId().GetOpaqueId() == "projectspace" &&
+						req.GetRef().GetPath() == "/folder"
+				}))
+			})
+
+			It("prefers the scope of the query over the reference", func() {
+				gatewayClient.On("Stat", mock.Anything, mock.MatchedBy(func(req *sprovider.StatRequest) bool {
+					return req.GetRef().GetResourceId().GetSpaceId() == "personalspace"
+				})).Return(&sprovider.StatResponse{
+					Status: status.NewOK(ctx),
+					Info: &sprovider.ResourceInfo{
+						Id:    personalSpace.Root,
+						Space: personalSpace,
+					},
+				}, nil)
+				gatewayClient.On("GetPath", mock.Anything, mock.Anything).Return(&sprovider.GetPathResponse{
+					Status: status.NewOK(ctx),
+					Path:   "/",
+				}, nil)
+
+				_, err := s.Search(ctx, &searchsvc.SearchRequest{
+					Query: "foo scope:storageid$personalspace!personalspace",
+					Ref: &searchmsg.Reference{
+						ResourceId: &searchmsg.ResourceID{StorageId: "storageid", SpaceId: "projectspace"},
+						Path:       ".",
+					},
+				})
+
+				Expect(err).ToNot(HaveOccurred())
+				indexClient.AssertNumberOfCalls(GinkgoT(), "Search", 1)
+				indexClient.AssertCalled(GinkgoT(), "Search", mock.Anything, mock.MatchedBy(func(req *searchsvc.SearchIndexRequest) bool {
+					return req.GetRef().GetResourceId().GetSpaceId() == "personalspace"
+				}))
+			})
+
+			It("fails when the referenced resource does not exist", func() {
+				gatewayClient.On("Stat", mock.Anything, mock.Anything).Return(&sprovider.StatResponse{
+					Status: status.NewNotFound(ctx, "not found"),
+				}, nil)
+
+				_, err := s.Search(ctx, &searchsvc.SearchRequest{
+					Query: "foo",
+					Ref: &searchmsg.Reference{
+						ResourceId: &searchmsg.ResourceID{StorageId: "storageid", SpaceId: "unknownspace"},
+						Path:       ".",
+					},
+				})
+
+				Expect(err).To(MatchError(errtypes.NotFound("not found")))
+				indexClient.AssertNotCalled(GinkgoT(), "Search", mock.Anything, mock.Anything)
+			})
+		})
+
 		Context("with received shares", func() {
 			var (
 				grantSpace      *sprovider.StorageSpace
@@ -1337,6 +1439,21 @@ var _ = Describe("Searchprovider", func() {
 				})
 
 				It("considers the search Ref parameter", func() {
+					// the Ref is resolved to the referenced space, replace the generic mocks of the grant
+					gatewayClient.ExpectedCalls = slices.DeleteFunc(gatewayClient.ExpectedCalls, func(call *mock.Call) bool {
+						return call.Method == "Stat" || call.Method == "GetPath"
+					})
+					gatewayClient.On("Stat", mock.Anything, mock.MatchedBy(func(req *sprovider.StatRequest) bool {
+						return req.GetRef().GetResourceId().GetSpaceId() == "personalspace"
+					})).Return(&sprovider.StatResponse{
+						Status: status.NewOK(ctx),
+						Info:   &sprovider.ResourceInfo{Id: personalSpace.Root, Space: personalSpace},
+					}, nil)
+					gatewayClient.On("GetPath", mock.Anything, mock.Anything).Return(&sprovider.GetPathResponse{
+						Status: status.NewOK(ctx),
+						Path:   "/",
+					}, nil)
+
 					res, err := s.Search(ctx, &searchsvc.SearchRequest{
 						Query: "foo",
 						Ref: &searchmsg.Reference{
@@ -1351,6 +1468,28 @@ var _ = Describe("Searchprovider", func() {
 					Expect(res).ToNot(BeNil())
 					Expect(len(res.Matches)).To(Equal(1))
 					Expect(res.Matches[0].Entity.Id.OpaqueId).To(Equal("foo-id"))
+				})
+
+				It("only searches the received shares when the Ref is the share jail", func() {
+					res, err := s.Search(ctx, &searchsvc.SearchRequest{
+						Query: "foo",
+						Ref: &searchmsg.Reference{
+							ResourceId: &searchmsg.ResourceID{
+								StorageId: utils.ShareStorageProviderID,
+								SpaceId:   utils.ShareStorageSpaceID,
+							},
+							Path: ".",
+						},
+					})
+					Expect(err).ToNot(HaveOccurred())
+					Expect(res).ToNot(BeNil())
+					ids := []string{}
+					for _, match := range res.Matches {
+						ids = append(ids, match.Entity.Id.OpaqueId)
+					}
+					Expect(ids).To(ConsistOf("grant-shared-id", "grant-irrelevant-id"))
+					// the share jail has no space to resolve
+					gatewayClient.AssertNotCalled(GinkgoT(), "Stat", mock.Anything, mock.Anything)
 				})
 
 				It("finds matches in both the personal space AND the grant", func() {

@@ -117,6 +117,55 @@ func NewService(gatewaySelector pool.Selectable[gateway.GatewayAPIClient], eng e
 	return s
 }
 
+// isShareJailRoot tells if the reference points to the root of the share jail
+func isShareJailRoot(ref *provider.Reference) bool {
+	id := ref.GetResourceId()
+	if id.GetSpaceId() != utils.ShareStorageSpaceID {
+		return false
+	}
+	if id.GetOpaqueId() != "" && id.GetOpaqueId() != utils.ShareStorageSpaceID {
+		return false
+	}
+	p := ref.GetPath()
+	return p == "" || p == "." || p == "/"
+}
+
+// resolveSearchScope resolves the reference a search is limited to into the root of its space
+// and the path of the referenced resource in that space.
+func resolveSearchScope(ctx context.Context, gatewayClient gateway.GatewayAPIClient, ref *provider.Reference) (*searchmsg.Reference, error) {
+	statRes, err := gatewayClient.Stat(ctx, &provider.StatRequest{
+		Ref:       ref,
+		FieldMask: &fieldmaskpb.FieldMask{Paths: []string{"space"}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := errtypes.NewErrtypeFromStatus(statRes.GetStatus()); err != nil {
+		return nil, err
+	}
+
+	// get the full path of the resource in its space
+	gpRes, err := gatewayClient.GetPath(ctx, &provider.GetPathRequest{
+		ResourceId: statRes.GetInfo().GetId(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := errtypes.NewErrtypeFromStatus(gpRes.GetStatus()); err != nil {
+		return nil, err
+	}
+
+	root := statRes.GetInfo().GetSpace().GetRoot()
+	return &searchmsg.Reference{
+		ResourceId: &searchmsg.ResourceID{
+			StorageId: root.GetStorageId(),
+			SpaceId:   root.GetSpaceId(),
+			OpaqueId:  root.GetOpaqueId(),
+		},
+		Path: gpRes.GetPath(),
+	}, nil
+}
+
 // Search processes a search request and passes it down to the engine.
 func (s *Service) Search(ctx context.Context, req *searchsvc.SearchRequest) (*searchsvc.SearchResponse, error) {
 	s.logger.Debug().Str("query", req.Query).Msg("performing a search")
@@ -140,37 +189,34 @@ func (s *Service) Search(ctx context.Context, req *searchsvc.SearchRequest) (*se
 		return nil, errtypes.BadRequest("empty query provided")
 	}
 	req.Query = query
-	if len(scope) > 0 {
+	var scopeRef *provider.Reference
+	switch {
+	case len(scope) > 0:
+		// A scope in the query takes precedence over the reference of the request
 		scopedID, err := storagespace.ParseID(scope)
 		if err != nil {
 			s.logger.Error().Err(err).Msg("failed to parse scope")
 		}
-
-		// Stat the scope to get the resource id
-		statRes, err := gatewayClient.Stat(ctx, &provider.StatRequest{
-			Ref: &provider.Reference{
-				ResourceId: &scopedID,
+		scopeRef = &provider.Reference{ResourceId: &scopedID}
+	case req.GetRef().GetResourceId() != nil:
+		scopeRef = &provider.Reference{
+			ResourceId: &provider.ResourceId{
+				StorageId: req.GetRef().GetResourceId().GetStorageId(),
+				SpaceId:   req.GetRef().GetResourceId().GetSpaceId(),
+				OpaqueId:  req.GetRef().GetResourceId().GetOpaqueId(),
 			},
-			FieldMask: &fieldmaskpb.FieldMask{Paths: []string{"space"}},
-		})
+			Path: req.GetRef().GetPath(),
+		}
+	}
+	// The share jail is a virtual space without an index, search all received shares instead
+	onlyShares := isShareJailRoot(scopeRef)
+	switch {
+	case onlyShares:
+		req.Ref = nil
+	case scopeRef != nil:
+		req.Ref, err = resolveSearchScope(ctx, gatewayClient, scopeRef)
 		if err != nil {
 			return nil, err
-		}
-		// GetPath the scope to get the full path in the space
-		gpRes, err := gatewayClient.GetPath(ctx, &provider.GetPathRequest{
-			ResourceId: statRes.GetInfo().GetId(),
-		})
-		if err != nil {
-			return nil, err
-		}
-
-		req.Ref = &searchmsg.Reference{
-			ResourceId: &searchmsg.ResourceID{
-				StorageId: statRes.GetInfo().GetSpace().GetRoot().GetStorageId(),
-				SpaceId:   statRes.GetInfo().GetSpace().GetRoot().GetSpaceId(),
-				OpaqueId:  statRes.GetInfo().GetSpace().GetRoot().GetOpaqueId(),
-			},
-			Path: gpRes.Path,
 		}
 	}
 	filters := []*provider.ListStorageSpacesRequest_Filter{
@@ -226,6 +272,9 @@ func (s *Service) Search(ctx context.Context, req *searchsvc.SearchRequest) (*se
 			if !isVaultRequested && isVaultSpace {
 				continue // regular mode: skip vault spaces
 			}
+		}
+		if onlyShares && space.SpaceType != _spaceTypeGrant && space.SpaceType != _spaceTypeMountpoint {
+			continue
 		}
 		if space.SpaceType != "mountpoint" && req.Ref != nil && (req.Ref.GetResourceId().GetSpaceId() != space.Root.GetSpaceId()) {
 			// Do not search (non-mountpoint) spaces that do not match the given scope (if a scope is set)
