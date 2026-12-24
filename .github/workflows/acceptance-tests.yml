@@ -796,6 +796,9 @@ jobs:
         if: matrix.collaboration == true
         run: |
           sudo systemctl stop postgresql || true
+          # the container shares the host network, so record what already listens on its ports
+          echo "listening ports before start:"
+          sudo ss -ltnp || true
           docker run -d \
             --name onlyoffice \
             --network host \
@@ -812,7 +815,29 @@ jobs:
           cp onlyoffice.crt /var/www/onlyoffice/Data/certs/
           chmod 400 /var/www/onlyoffice/Data/certs/onlyoffice.key
           /app/ds/run-document-server.sh"
-          timeout 150 bash -c 'until curl -kfsSL https://localhost:443/hosting/discovery > /dev/null; do sleep 5; done'
+          # the document server can take several minutes to start on a busy runner
+          ready=false
+          for _ in $(seq 1 60); do
+            if curl -ksfSL https://localhost:443/hosting/discovery > /dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            # fail fast if the container died instead of waiting for the timeout
+            if [ "$(docker inspect -f '{{.State.Running}}' onlyoffice)" != "true" ]; then
+              echo "onlyoffice container exited"
+              break
+            fi
+            sleep 5
+          done
+          if [ "$ready" != "true" ]; then
+            echo "onlyoffice did not become ready, container state and logs:"
+            docker ps -a --filter name=onlyoffice
+            echo "listening ports (the container shares the host network):"
+            sudo ss -ltnp || true
+            systemctl is-active postgresql || true
+            docker logs --tail 200 onlyoffice || true
+            exit 1
+          fi
           echo "onlyoffice ready."
 
       - name: Run e2e-${{ matrix.suite }}
