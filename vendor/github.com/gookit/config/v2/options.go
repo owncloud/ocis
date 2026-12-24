@@ -108,7 +108,9 @@ func newDefaultDecoderConfig(tagName string) *mapstructure.DecoderConfig {
 // SetTagName for mapping data to struct
 func (o *Options) SetTagName(tagName string) {
 	o.TagName = tagName
-	o.DecoderConfig.TagName = tagName
+	if o.DecoderConfig != nil {
+		o.DecoderConfig.TagName = tagName
+	}
 }
 
 func (o *Options) shouldAddHookFunc() bool {
