@@ -456,6 +456,63 @@ var _ = Describe("Bleve", func() {
 		})
 	})
 
+	Describe("Purge", func() {
+		It("removes a trashed folder and its trashed descendants from the index", func() {
+			Expect(eng.Upsert(parentResource.ID, parentResource)).To(Succeed())
+			Expect(eng.Upsert(childResource.ID, childResource)).To(Succeed())
+			Expect(eng.Delete(parentResource.ID)).To(Succeed())
+
+			Expect(eng.Purge(parentResource.ID)).To(Succeed())
+
+			for _, id := range []string{parentResource.ID, childResource.ID} {
+				doc, err := idx.Document(id)
+				Expect(err).ToNot(HaveOccurred())
+				Expect(doc).To(BeNil(), "entry %s should be gone", id)
+			}
+			// A later restore of anything at that path cannot bring them back.
+			Expect(eng.Upsert(rootResource.ID, rootResource)).To(Succeed())
+			assertDocCount(rootResource.ID, `"`+childResource.Name+`"`, 0)
+		})
+
+		It("keeps live entries that share the purged folder's path", func() {
+			Expect(eng.Upsert(parentResource.ID, parentResource)).To(Succeed())
+			Expect(eng.Upsert(childResource.ID, childResource)).To(Succeed())
+			Expect(eng.Delete(parentResource.ID)).To(Succeed())
+
+			// A new folder with the same name and a live file in it.
+			live := childResource
+			live.ID = "1$2!5"
+			live.ParentID = "1$2!6"
+			live.Document = content.Document{Name: "live.pdf"}
+			live.Path = "./parent d!r/live.pdf"
+			Expect(eng.Upsert(live.ID, live)).To(Succeed())
+
+			Expect(eng.Purge(parentResource.ID)).To(Succeed())
+
+			doc, err := idx.Document(childResource.ID)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(doc).To(BeNil())
+			assertDocCount(rootResource.ID, `"live.pdf"`, 1)
+		})
+
+		It("removes a single file and nothing else", func() {
+			Expect(eng.Upsert(parentResource.ID, parentResource)).To(Succeed())
+			Expect(eng.Upsert(childResource.ID, childResource)).To(Succeed())
+			Expect(eng.Delete(childResource.ID)).To(Succeed())
+
+			Expect(eng.Purge(childResource.ID)).To(Succeed())
+
+			doc, err := idx.Document(childResource.ID)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(doc).To(BeNil())
+			assertDocCount(rootResource.ID, `"`+parentResource.Document.Name+`"`, 1)
+		})
+
+		It("does nothing for an id that is not in the index", func() {
+			Expect(eng.Purge("1$2!unknown")).To(Succeed())
+		})
+	})
+
 	Describe("Restore", func() {
 		It("also marks child resources as restored", func() {
 			err := eng.Upsert(parentResource.ID, parentResource)
