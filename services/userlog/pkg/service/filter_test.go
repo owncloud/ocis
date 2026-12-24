@@ -12,6 +12,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"go-micro.dev/v4/client"
+	merrors "go-micro.dev/v4/errors"
 )
 
 var testLogger = log.NewLogger()
@@ -33,6 +34,16 @@ func TestUserlogFilter_execute(t *testing.T) {
 		{"no connection to ValueService", settings.MockValueService{
 			GetValueByUniqueIdentifiersFunc: func(ctx context.Context, req *settings.GetValueByUniqueIdentifiersRequest, opts ...client.CallOption) (*settings.GetValueResponse, error) {
 				return nil, errors.New("no connection to ValueService")
+			},
+		}, args{users: []string{"foo"}, event: events.Event{Event: events.ShareCreated{}}, ctx: context.TODO()}, []string{"foo"}},
+		{"ValueService answers 500", settings.MockValueService{
+			GetValueByUniqueIdentifiersFunc: func(ctx context.Context, req *settings.GetValueByUniqueIdentifiersRequest, opts ...client.CallOption) (*settings.GetValueResponse, error) {
+				return nil, merrors.InternalServerError("settings", "storage timeout")
+			},
+		}, args{users: []string{"foo"}, event: events.Event{Event: events.ShareCreated{}}, ctx: context.TODO()}, []string{"foo"}},
+		{"ValueService answers 404", settings.MockValueService{
+			GetValueByUniqueIdentifiersFunc: func(ctx context.Context, req *settings.GetValueByUniqueIdentifiersRequest, opts ...client.CallOption) (*settings.GetValueResponse, error) {
+				return nil, merrors.NotFound("settings", "no value")
 			},
 		}, args{users: []string{"foo"}, event: events.Event{Event: events.ShareCreated{}}, ctx: context.TODO()}, []string(nil)},
 		{"no setting in ValueService response", settings.MockValueService{

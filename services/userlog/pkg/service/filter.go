@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"net/http"
 
 	user "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
@@ -10,8 +11,11 @@ import (
 	settingssvc "github.com/owncloud/ocis/v2/protogen/gen/ocis/services/settings/v0"
 	"github.com/owncloud/ocis/v2/services/settings/pkg/store/defaults"
 	"github.com/owncloud/reva/v2/pkg/events"
+	merrors "go-micro.dev/v4/errors"
 	micrometadata "go-micro.dev/v4/metadata"
 )
+
+var errNoSetting = errors.New("no setting found")
 
 type userlogFilter struct {
 	log         log.Logger
@@ -78,6 +82,10 @@ func (ulf userlogFilter) filterUsersBySettings(ctx context.Context, users []stri
 		enabled, err := getSetting(ctx, ulf.valueClient, u, settingId)
 		if err != nil {
 			ulf.log.Error().Err(err).Str("userId", u).Str("settingId", settingId).Msg("cannot get user event setting")
+			// A failed read is not a choice of the user. Only a 404 or an empty setting drops the user.
+			if !errors.Is(err, errNoSetting) && merrors.Parse(err.Error()).Code != http.StatusNotFound {
+				filteredUsers = append(filteredUsers, u)
+			}
 			continue
 		}
 		if enabled {
@@ -107,5 +115,5 @@ func getSetting(ctx context.Context, vc settingssvc.ValueService, userId string,
 			return option.GetBoolValue(), nil
 		}
 	}
-	return false, errors.New("no setting found")
+	return false, errNoSetting
 }
