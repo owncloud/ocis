@@ -1771,3 +1771,12 @@ Feature: vault
     When user "Alice" downloads file "vaultFile.txt" from space "vault-space" in vault using pre-signed URL
     Then the HTTP status code should be "200"
     And the downloaded content should be "some content"
+
+  @issue-13715
+  Scenario: user without vault permission searches resource with vault:true query token
+    Given user "Brian" has been created with default attributes
+    And the administrator has assigned the role "User" to user "Brian" using the Graph API
+    And keycloak user "Brian" has been set up in oCIS
+    And user "Brian" has uploaded a file inside space "Personal" with content "some content" to "testDriveFile.txt"
+    When user "Brian" searches for "*test*" in vault using the WebDAV API
+    Then the HTTP status code should be "403"
