@@ -37,7 +37,7 @@ var layoutMap = map[int][]string{
 	15: {time.Stamp},
 	16: {"2006-01-02 15:04"},
 	19: {"2006-01-02 15:04:05", time.RFC822, time.StampMilli},
-	20: {"2006-01-02 15:04:05Z"},
+	20: {"2006-01-02 15:04:05Z07:00"},
 	21: {time.RFC822Z},
 	22: {time.StampMicro},
 	23: {"2006-01-02 15:04:05.000", "2006-01-02 15:04:05.999"},
@@ -231,7 +231,7 @@ func ToByteSize(sizeStr string) (uint64, error) {
 			lastPos--
 		}
 	} else if IsNumChar(sizeStr[lastPos]) { // not unit suffix. eg: 346
-		return strconv.ParseUint(sizeStr, 10, 32)
+		return strconv.ParseUint(sizeStr, 10, 64)
 	}
 
 	multiplier := float64(1)

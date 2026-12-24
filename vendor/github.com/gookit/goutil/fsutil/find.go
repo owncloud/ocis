@@ -3,7 +3,6 @@ package fsutil
 import (
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 
 	"github.com/gookit/goutil/arrutil"
@@ -23,9 +22,9 @@ func FilePathInDirs(fPath string, dirs ...string) string {
 	}
 
 	for _, dirPath := range dirs {
-		fPath = JoinSubPaths(dirPath, fPath)
-		if FileExists(fPath) {
-			return fPath
+		filePath := JoinSubPaths(dirPath, fPath)
+		if FileExists(filePath) {
+			return filePath
 		}
 	}
 	return "" // not found
@@ -219,7 +218,7 @@ func Glob(pattern string, fls ...NameMatchFunc) []string {
 	var matched []string
 	for _, file := range files {
 		for _, fn := range fls {
-			if fn(path.Base(file)) {
+			if fn(filepath.Base(file)) {
 				matched = append(matched, file)
 				break
 			}
