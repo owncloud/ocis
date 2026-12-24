@@ -11,7 +11,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: EMAIL\n"
-"POT-Creation-Date: 2026-12-20 02:14+0000\n"
+"POT-Creation-Date: 2026-12-24 02:14+0000\n"
 "PO-Revision-Date: 2026-01-02 10:10+0000\n"
 "Last-Translator: Mars Lee, 2026\n"
 "Language-Team: Chinese (Taiwan) (https://app.transifex.com/owncloud-org/teams/6149/zh_TW/)\n"
@@ -24,24 +24,24 @@ msgstr ""
 #. UnsharedSpace email template, resolves via {{ .CallToAction }}
 #: pkg/email/templates.go:78
 msgid "Click here to check it: {ShareLink}"
-msgstr "Click here to check it: {ShareLink}"
+msgstr "點擊此處查看：{ShareLink}"
 
 #. ShareCreated email template, resolves via {{ .CallToAction }}
 #. SharedSpace email template, resolves via {{ .CallToAction }}
 #: pkg/email/templates.go:23 pkg/email/templates.go:63
 msgid "Click here to view it: {ShareLink}"
-msgstr "Click here to view it: {ShareLink}"
+msgstr "點擊此處查看：{ShareLink}"
 
 #. ShareCreated email template, resolves via {{ .Greeting }}
 #: pkg/email/templates.go:19
 msgid "Hello {ShareGrantee}"
-msgstr "Hello {ShareGrantee}"
+msgstr "您好，{ShareGrantee}"
 
 #. ShareExpired email template, resolves via {{ .Greeting }}
 #. ShareRemoved email template, resolves via {{ .Greeting }}
 #: pkg/email/templates.go:32 pkg/email/templates.go:45
 msgid "Hello {ShareGrantee},"
-msgstr "Hello {ShareGrantee},"
+msgstr "您好，{ShareGrantee}，"
 
 #. SharedSpace email template, resolves via {{ .Greeting }}
 #. UnsharedSpace email template, resolves via {{ .Greeting }}
@@ -49,12 +49,12 @@ msgstr "Hello {ShareGrantee},"
 #: pkg/email/templates.go:59 pkg/email/templates.go:72
 #: pkg/email/templates.go:87
 msgid "Hello {SpaceGrantee},"
-msgstr "Hello {SpaceGrantee},"
+msgstr "您好，{SpaceGrantee}，"
 
 #. Grouped email template, resolves via {{ .Greeting }}
 #: pkg/email/templates.go:131
 msgid "Hi {DisplayName},"
-msgstr "Hi {DisplayName},"
+msgstr "嗨，{DisplayName}，"
 
 #. ScienceMeshInviteTokenGenerated email template, resolves via {{ .Greeting
 #. }}
@@ -62,17 +62,17 @@ msgstr "Hi {DisplayName},"
 #. via {{ .Greeting }}
 #: pkg/email/templates.go:100 pkg/email/templates.go:117
 msgid "Hi,"
-msgstr "Hi,"
+msgstr "嗨，"
 
 #. MembershipExpired email template, Subject field (resolves directly)
 #: pkg/email/templates.go:85
 msgid "Membership of '{SpaceName}' expired at {ExpiredAt}"
-msgstr "Membership of '{SpaceName}' expired at {ExpiredAt}"
+msgstr "「{SpaceName}」的會員資格已於 {ExpiredAt} 到期"
 
 #. Grouped email template, Subject field (resolves directly)
 #: pkg/email/templates.go:129
 msgid "Report"
-msgstr "Report"
+msgstr "報告"
 
 #. ScienceMeshInviteTokenGenerated email template, Subject field (resolves
 #. directly)
@@ -80,12 +80,12 @@ msgstr "Report"
 #. field (resolves directly)
 #: pkg/email/templates.go:98 pkg/email/templates.go:115
 msgid "ScienceMesh: {InitiatorName} wants to collaborate with you"
-msgstr "ScienceMesh: {InitiatorName} wants to collaborate with you"
+msgstr "ScienceMesh：{InitiatorName} 希望與您合作"
 
 #. ShareExpired email template, Subject field (resolves directly)
 #: pkg/email/templates.go:30
 msgid "Share to '{ShareFolder}' expired at {ExpiredAt}"
-msgstr "Share to '{ShareFolder}' expired at {ExpiredAt}"
+msgstr "分享至「{ShareFolder}」的權限已於 {ExpiredAt} 過期"
 
 #. MembershipExpired email template, resolves via {{ .MessageBody }}
 #: pkg/email/templates.go:89
@@ -94,9 +94,9 @@ msgid ""
 "\n"
 "Even though this membership has expired you still might have access through other shares and/or space memberships"
 msgstr ""
-"Your membership of space {SpaceName} has expired at {ExpiredAt}\n"
+"您在 {SpaceName} 空間的會員資格已於 {ExpiredAt} 到期\n"
 "\n"
-"Even though this membership has expired you still might have access through other shares and/or space memberships"
+"儘管此會員資格已到期，您仍可能透過其他共享內容和／或空間會員資格取得存取權限"
 
 #. ShareExpired email template, resolves via {{ .MessageBody }}
 #: pkg/email/templates.go:34
@@ -105,9 +105,9 @@ msgid ""
 "\n"
 "Even though this share has been revoked you still might have access through other shares and/or space memberships."
 msgstr ""
-"Your share to {ShareFolder} has expired at {ExpiredAt}\n"
+"您對 {ShareFolder} 的共用權限已於 {ExpiredAt} 過期\n"
 "\n"
-"Even though this share has been revoked you still might have access through other shares and/or space memberships."
+"儘管此共用權限已被撤銷，您仍可能透過其他共用項目和／或空間會員資格取得存取權限。"
 
 #. ScienceMeshInviteTokenGeneratedWithoutShareLink email template, resolves
 #. via {{ .MessageBody }}
@@ -118,10 +118,10 @@ msgid ""
 "  Token: {Token}\n"
 "  ProviderDomain: {ProviderDomain}"
 msgstr ""
-"{ShareSharer} ({ShareSharerMail}) wants to start sharing collaboration resources with you.\n"
-"Please visit your federation settings and use the following details:\n"
-"  Token: {Token}\n"
-"  ProviderDomain: {ProviderDomain}"
+"{ShareSharer} ({ShareSharerMail}) 希望開始與您共享協作資源。\n"
+"請前往您的聯邦設定頁面，並使用以下詳細資訊：\n"
+"憑證：{Token}\n"
+"提供者網域：{ProviderDomain}"
 
 #. ScienceMeshInviteTokenGenerated email template, resolves via {{
 #. .MessageBody }}
@@ -135,18 +135,18 @@ msgid ""
 "  Token: {Token}\n"
 "  ProviderDomain: {ProviderDomain}"
 msgstr ""
-"{ShareSharer} ({ShareSharerMail}) wants to start sharing collaboration resources with you.\n"
-"To accept the invite, please visit the following URL:\n"
+"{ShareSharer} ({ShareSharerMail}) 希望開始與您共享協作資源。\n"
+"若要接受邀請，請造訪以下網址：\n"
 "{ShareLink}\n"
 "\n"
-"Alternatively, you can visit your federation settings and use the following details:\n"
-"  Token: {Token}\n"
-"  ProviderDomain: {ProviderDomain}"
+"您也可以前往您的聯邦設定頁面，並使用以下詳細資訊：\n"
+"憑證：{Token}\n"
+"提供者網域：{ProviderDomain}"
 
 #. ShareCreated email template, resolves via {{ .MessageBody }}
 #: pkg/email/templates.go:21
 msgid "{ShareSharer} has shared \"{ShareFolder}\" with you."
-msgstr "{ShareSharer} has shared \"{ShareFolder}\" with you."
+msgstr "{ShareSharer} 已與您分享「{ShareFolder}」。"
 
 #. ShareRemoved email template, resolves via {{ .MessageBody }}
 #: pkg/email/templates.go:47
@@ -155,24 +155,24 @@ msgid ""
 "\n"
 "Even though this share has been revoked you still might have access through other shares and/or space memberships."
 msgstr ""
-"{ShareSharer} has unshared '{ShareFolder}' with you.\n"
+"{ShareSharer} 已撤銷與您的「{ShareFolder}」共享權限。\n"
 "\n"
-"Even though this share has been revoked you still might have access through other shares and/or space memberships."
+"即使此共享權限已被撤銷，您仍可能透過其他共享及／或儲存空間會員資格存取該資料夾。"
 
 #. ShareCreated email template, Subject field (resolves directly)
 #: pkg/email/templates.go:17
 msgid "{ShareSharer} shared '{ShareFolder}' with you"
-msgstr "{ShareSharer} shared '{ShareFolder}' with you"
+msgstr "{ShareSharer} 已與您分享「{ShareFolder}」"
 
 #. ShareRemoved email template, Subject field (resolves directly)
 #: pkg/email/templates.go:43
 msgid "{ShareSharer} unshared '{ShareFolder}' with you"
-msgstr "{ShareSharer} unshared '{ShareFolder}' with you"
+msgstr "{ShareSharer} 已取消與您分享「{ShareFolder}」"
 
 #. SharedSpace email template, resolves via {{ .MessageBody }}
 #: pkg/email/templates.go:61
 msgid "{SpaceSharer} has invited you to join \"{SpaceName}\"."
-msgstr "{SpaceSharer} has invited you to join \"{SpaceName}\"."
+msgstr "{SpaceSharer} 已邀請您加入「{SpaceName}」。"
 
 #. UnsharedSpace email template, resolves via {{ .MessageBody }}
 #: pkg/email/templates.go:74
@@ -181,16 +181,16 @@ msgid ""
 "\n"
 "You might still have access through your other groups or direct membership."
 msgstr ""
-"{SpaceSharer} has removed you from \"{SpaceName}\".\n"
+"{SpaceSharer} 已將您從「{SpaceName}」中移除。\n"
 "\n"
-"You might still have access through your other groups or direct membership."
+"您可能仍可透過其他群組或直接會員身分存取該空間。"
 
 #. SharedSpace email template, Subject field (resolves directly)
 #: pkg/email/templates.go:57
 msgid "{SpaceSharer} invited you to join {SpaceName}"
-msgstr "{SpaceSharer} invited you to join {SpaceName}"
+msgstr "{SpaceSharer} 邀請您加入 {SpaceName}"
 
 #. UnsharedSpace email template, Subject field (resolves directly)
 #: pkg/email/templates.go:70
 msgid "{SpaceSharer} removed you from {SpaceName}"
-msgstr "{SpaceSharer} removed you from {SpaceName}"
+msgstr "{SpaceSharer} 已將您從 {SpaceName} 中移除"

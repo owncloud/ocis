@@ -6,15 +6,16 @@
 # Translators:
 # 許明凱 <yuteson@gmail.com>, 2026
 # 振东 刘, 2026
+# Mars Lee, 2026
 # 
 #, fuzzy
 msgid ""
 msgstr ""
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: EMAIL\n"
-"POT-Creation-Date: 2026-12-22 02:14+0000\n"
+"POT-Creation-Date: 2026-12-24 02:14+0000\n"
 "PO-Revision-Date: 2026-01-02 10:10+0000\n"
-"Last-Translator: 振东 刘, 2026\n"
+"Last-Translator: Mars Lee, 2026\n"
 "Language-Team: Chinese Traditional (https://app.transifex.com/owncloud-org/teams/6149/zh-Hant/)\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -28,7 +29,7 @@ msgstr "描述"
 
 #: pkg/service/response.go:43
 msgid "display name"
-msgstr "显示名称"
+msgstr "顯示名稱"
 
 #: pkg/service/response.go:42
 msgid "expiration date"

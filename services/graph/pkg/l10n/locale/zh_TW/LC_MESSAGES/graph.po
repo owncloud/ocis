@@ -11,7 +11,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: EMAIL\n"
-"POT-Creation-Date: 2026-12-20 02:14+0000\n"
+"POT-Creation-Date: 2026-12-24 02:14+0000\n"
 "PO-Revision-Date: 2026-01-02 10:10+0000\n"
 "Last-Translator: Mars Lee, 2026\n"
 "Language-Team: Chinese (Taiwan) (https://app.transifex.com/owncloud-org/teams/6149/zh_TW/)\n"
@@ -31,13 +31,13 @@ msgstr ""
 #: pkg/unifiedrole/roles.go:140 pkg/unifiedrole/roles.go:174
 #: pkg/unifiedrole/roles.go:224
 msgid "Can edit"
-msgstr "Can edit"
+msgstr "可以編輯"
 
 #. FileEditor + ListGrants
 #. UnifiedRole FileEditorListGrants, Role DisplayName (resolves directly)
 #: pkg/unifiedrole/roles.go:182
 msgid "Can edit and show invitees"
-msgstr "Can edit and show invitees"
+msgstr "可編輯並顯示受邀者"
 
 #. Editor
 #. UnifiedRole Editor, Role DisplayName (resolves directly)
@@ -46,46 +46,46 @@ msgstr "Can edit and show invitees"
 #. directly)
 #: pkg/unifiedrole/roles.go:148 pkg/unifiedrole/roles.go:208
 msgid "Can edit with trashbin"
-msgstr "Can edit with trashbin"
+msgstr "可透過垃圾桶進行編輯"
 
 #. Editor + ListGrants
 #. UnifiedRole EditorListGrants, Role DisplayName (resolves directly)
 #: pkg/unifiedrole/roles.go:156
 msgid "Can edit with trashbin and show invitees"
-msgstr "Can edit with trashbin and show invitees"
+msgstr "可使用垃圾桶圖示進行編輯，並顯示受邀者"
 
 #. Editor + ListGrants + Version
 #. UnifiedRole EditorListGrantsWithVersions, Role DisplayName (resolves
 #. directly)
 #: pkg/unifiedrole/roles.go:164
 msgid "Can edit with trashbin, versions and show invitees"
-msgstr "Can edit with trashbin, versions and show invitees"
+msgstr "可透過垃圾桶、版本功能進行編輯，並顯示受邀者"
 
 #. Editor without Trashbin
 #. UnifiedRole SpaceEditorWithoutTrashbin, Role DisplayName (resolves
 #. directly)
 #: pkg/unifiedrole/roles.go:216
 msgid "Can edit with versions"
-msgstr "Can edit with versions"
+msgstr "可透過版本進行編輯"
 
 #. FileEditor + ListGrants + Versions
 #. UnifiedRole FileEditorListGrantsWithVersions, Role DisplayName (resolves
 #. directly)
 #: pkg/unifiedrole/roles.go:190
 msgid "Can edit with versions and show invitees"
-msgstr "Can edit with versions and show invitees"
+msgstr "可進行版本編輯並顯示受邀者"
 
 #. Editor
 #. UnifiedRole SpaceEditor, Role DisplayName (resolves directly)
 #: pkg/unifiedrole/roles.go:232
 msgid "Can edit with versions and trash bin"
-msgstr "Can edit with versions and trash bin"
+msgstr "可透過版本控制與垃圾桶功能進行編輯"
 
 #. Manager
 #. UnifiedRole Manager, Role DisplayName (resolves directly)
 #: pkg/unifiedrole/roles.go:240
 msgid "Can manage"
-msgstr "Can manage"
+msgstr "可以管理"
 
 #. Viewer
 #. UnifiedRole Viewer, Role DisplayName (resolves directly)
@@ -93,79 +93,79 @@ msgstr "Can manage"
 #. UnifiedRole SpaceViewer, Role DisplayName (resolves directly)
 #: pkg/unifiedrole/roles.go:114 pkg/unifiedrole/roles.go:200
 msgid "Can view"
-msgstr "Can view"
+msgstr "可查看"
 
 #. SecureViewer
 #. UnifiedRole SecureViewer, Role DisplayName (resolves directly)
 #: pkg/unifiedrole/roles.go:106
 msgid "Can view (secure)"
-msgstr "Can view (secure)"
+msgstr "可檢視（安全）"
 
 #. Viewer + ListGrants
 #. UnifiedRole ViewerListGrants, Role DisplayName (resolves directly)
 #: pkg/unifiedrole/roles.go:122
 msgid "Can view and show invitees"
-msgstr "Can view and show invitees"
+msgstr "可以查看並顯示受邀者"
 
 #. Denial
 #. UnifiedRole FullDenial, Role DisplayName (resolves directly)
 #: pkg/unifiedrole/roles.go:132
 msgid "Cannot access"
-msgstr "Cannot access"
+msgstr "無法存取"
 
 #. UnifiedRole FullDenial, Role Description (resolves directly)
 #: pkg/unifiedrole/roles.go:134
 msgid "Deny all access."
-msgstr "Deny all access."
+msgstr "拒絕所有存取權限。"
 
 #. default description for new spaces
 #: pkg/service/v0/spacetemplates.go:33
 msgid "Here you can add a description for this Space."
-msgstr "Here you can add a description for this Space."
+msgstr "您可以在此處新增此空間的描述。"
 
 #. UnifiedRole Viewer, Role Description (resolves directly)
 #. UnifiedRole SpaceViewer, Role Description (resolves directly)
 #: pkg/unifiedrole/roles.go:116 pkg/unifiedrole/roles.go:202
 msgid "View and download."
-msgstr "View and download."
+msgstr "檢視與下載。"
 
 #. UnifiedRole SecureViewer, Role Description (resolves directly)
 #: pkg/unifiedrole/roles.go:108
 msgid "View only documents, images and PDFs. Watermarks will be applied."
-msgstr "View only documents, images and PDFs. Watermarks will be applied."
+msgstr "僅能檢視文件、圖片和 PDF。將套用浮水印。"
 
 #. UnifiedRole ViewerListGrants, Role Description (resolves directly)
 #: pkg/unifiedrole/roles.go:124
 msgid "View, download and show all invited people."
-msgstr "View, download and show all invited people."
+msgstr "查看、下載並顯示所有受邀者。"
 
 #. UnifiedRole FileEditor, Role Description (resolves directly)
 #: pkg/unifiedrole/roles.go:176
 msgid "View, download, upload and edit."
-msgstr "View, download, upload and edit."
+msgstr "檢視、下載、上傳和編輯。"
 
 #. UnifiedRole EditorLite, Role Description (resolves directly)
 #: pkg/unifiedrole/roles.go:142
 msgid "View, download, upload, edit and add."
-msgstr "View, download, upload, edit and add."
+msgstr "檢視、下載、上傳、編輯和新增。"
 
 #. UnifiedRole FileEditorListGrants, Role Description (resolves directly)
 #: pkg/unifiedrole/roles.go:184
 msgid "View, download, upload, edit and show all invited people."
-msgstr "View, download, upload, edit and show all invited people."
+msgstr "檢視、下載、上傳、編輯並顯示所有受邀者。"
 
 #. UnifiedRole Editor, Role Description (resolves directly)
 #. UnifiedRole SpaceEditorWithoutVersionsWithoutTrashbin, Role Description
 #. (resolves directly)
 #: pkg/unifiedrole/roles.go:150 pkg/unifiedrole/roles.go:226
 msgid "View, download, upload, edit, add and delete."
-msgstr "View, download, upload, edit, add and delete."
+msgstr "檢視、下載、上傳、編輯、新增和刪除。"
 
 #. UnifiedRole SpaceEditorWithoutTrashbin, Role Description (resolves
 #. directly)
 #: pkg/unifiedrole/roles.go:218
 msgid "View, download, upload, edit, add and show all versions."
-msgstr "View, download, upload, edit, add and show all versions."
+msgstr "檢視、下載、上傳、編輯、新增和顯示所有版本。"
 
 #. UnifiedRole SpaceEditorWithoutVersions, Role Description (resolves
 #. directly)
