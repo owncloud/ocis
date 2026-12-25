@@ -14,7 +14,9 @@ import (
 // that was indexed before it. An existing index keeps the segment version it was
 // created with, so this has to hold for every version bleve supports.
 func TestIndexSmallDocumentAfterLargeOne(t *testing.T) {
-	const maxAlloc = 32 << 20
+	// TotalAlloc also counts what other tests of the package allocate in the background,
+	// so leave some room. Without the fix the small document allocates more than 500 MiB.
+	const maxAlloc = 128 << 20
 
 	// zapx keeps the size of the last segment in a sync.Pool, with a single P the
 	// second document always gets the entry the first one left there
@@ -48,6 +50,7 @@ func TestIndexSmallDocumentAfterLargeOne(t *testing.T) {
 				}
 
 				var before, after runtime.MemStats
+				runtime.GC()
 				runtime.ReadMemStats(&before)
 				if err := idx.Index("small", map[string]any{"Content": "small"}); err != nil {
 					t.Fatal(err)
