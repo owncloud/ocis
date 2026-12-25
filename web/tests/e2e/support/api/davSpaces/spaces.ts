@@ -55,13 +55,15 @@ const createFile = async ({
   pathToFile,
   content,
   webDavEndPathToRoot, // the root of the WebDAV path. This is `spaces/<space-id>` for ocis or `files/<user>` for oC10
-  mtimeDeltaDays
+  mtimeDeltaDays,
+  vaultAccessToken
 }: {
   user: User
   pathToFile: string
   content: string | Buffer
   webDavEndPathToRoot: string
   mtimeDeltaDays?: string
+  vaultAccessToken?: string
 }): Promise<void> => {
   const today = new Date()
   const response = await request({
@@ -69,9 +71,12 @@ const createFile = async ({
     path: join('dav', webDavEndPathToRoot, pathToFile),
     body: content,
     user: user,
-    header: mtimeDeltaDays
-      ? { 'X-OC-Mtime': today.getTime() / 1000 + parseInt(mtimeDeltaDays) * 86400 }
-      : {}
+    header: {
+      ...(mtimeDeltaDays
+        ? { 'X-OC-Mtime': today.getTime() / 1000 + parseInt(mtimeDeltaDays) * 86400 }
+        : {}),
+      ...(vaultAccessToken ? { Authorization: `Bearer ${vaultAccessToken}` } : {})
+    }
   })
 
   checkResponseStatus(response, `Failed while uploading file '${pathToFile}' in personal space`)
@@ -81,16 +86,25 @@ export const uploadFileInPersonalSpace = async ({
   user,
   pathToFile,
   content,
-  mtimeDeltaDays
+  mtimeDeltaDays,
+  vaultAccessToken
 }: {
   user: User
   pathToFile: string
   content: string | Buffer
   mtimeDeltaDays?: string
+  vaultAccessToken?: string
 }): Promise<void> => {
   const webDavEndPathToRoot =
-    'spaces/' + (await getSpaceIdBySpaceName({ user, spaceType: 'personal' }))
-  await createFile({ user, pathToFile, content, webDavEndPathToRoot, mtimeDeltaDays })
+    'spaces/' + (await getSpaceIdBySpaceName({ user, spaceType: 'personal', vaultAccessToken }))
+  await createFile({
+    user,
+    pathToFile,
+    content,
+    webDavEndPathToRoot,
+    mtimeDeltaDays,
+    vaultAccessToken
+  })
 }
 
 export const createFolderInsideSpaceBySpaceName = async ({

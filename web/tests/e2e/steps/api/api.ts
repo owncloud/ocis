@@ -1,6 +1,7 @@
 import { config } from '../../config'
 import { api } from '../../support'
 import { ResourceType } from '../../support/api/share/share'
+import { getVaultAccessToken } from '../../support/api/token/vaultToken'
 import { Space } from '../../support/types'
 import fs from 'fs'
 import { getWorld } from '../../environment/world'
@@ -54,19 +55,25 @@ export async function userHasCreatedFolders({
 
 export async function userHasCreatedFiles({
   stepUser,
-  files
+  files,
+  vault = false
 }: {
   stepUser: string
   files: { pathToFile: string; content: string; mtimeDeltaDays?: string }[]
+  vault?: boolean
 }): Promise<void> {
   const world = getWorld()
   const user = world.usersEnvironment.getUser({ key: stepUser })
+  const vaultAccessToken = vault
+    ? await getVaultAccessToken(world.actorsEnvironment.getActor({ key: stepUser }).page)
+    : undefined
   for (const file of files) {
     await api.dav.uploadFileInPersonalSpace({
       user,
       pathToFile: file.pathToFile,
       content: file.content,
-      mtimeDeltaDays: file.mtimeDeltaDays
+      mtimeDeltaDays: file.mtimeDeltaDays,
+      vaultAccessToken
     })
   }
 }
