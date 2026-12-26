@@ -54,6 +54,7 @@ use Swaggest\JsonSchema\Exception\NumericException;
 use Swaggest\JsonSchema\Exception\ObjectException;
 use Swaggest\JsonSchema\Exception\StringException;
 use Swaggest\JsonSchema\Exception\TypeException;
+use TestHelpers\KeycloakHelper;
 
 require_once 'bootstrap.php';
 
@@ -180,7 +181,7 @@ class FeatureContext extends BehatVariablesContext {
 			return $this->autoSyncSettings[$user];
 		}
 		$headers = [];
-		if (\TestHelpers\KeycloakHelper::isTestingWithKeycloak()) {
+		if (KeycloakHelper::isTestingWithKeycloak()) {
 			$accessToken = $this->getOcisUserToken($user)['token']['accessToken'];
 			$headers['Authorization'] = 'Bearer ' . $accessToken;
 			$user = null;
@@ -1348,7 +1349,7 @@ class FeatureContext extends BehatVariablesContext {
 		string $url,
 		?string $body = null,
 	): ResponseInterface {
-		if (\TestHelpers\KeycloakHelper::isTestingWithKeycloak()) {
+		if (KeycloakHelper::isTestingWithKeycloak()) {
 			$accessToken = $this->getOcisUserToken($user)['token']['accessToken'];
 			$headers = ['Authorization' => 'Bearer ' . $accessToken];
 			return $this->sendingToWithDirectUrl(null, $verb, $url, $body, null, $headers);
@@ -2679,19 +2680,34 @@ class FeatureContext extends BehatVariablesContext {
 	 *
 	 * @param string $user
 	 * @param bool $alwaysDoIt default false. Set to true
+	 * @param bool $isVault
 	 *
 	 * @return string|null
 	 * @throws GuzzleException
 	 */
-	public function getPersonalSpaceIdForUser(string $user, bool $alwaysDoIt = false): ?string {
-		if ($alwaysDoIt || ($this->getDavPathVersion() === WebDavHelper::DAV_VERSION_SPACES)) {
-			return WebDavHelper::getPersonalSpaceIdForUserOrFakeIfNotFound(
-				$this->getBaseUrl(),
-				$user,
-				$this->getPasswordForUser($user),
-			);
+	public function getPersonalSpaceIdForUser(string $user, bool $alwaysDoIt = false, bool $isVault = false): ?string {
+		if (!$alwaysDoIt && $this->getDavPathVersion() !== WebDavHelper::DAV_VERSION_SPACES) {
+			return null;
 		}
-		return null;
+
+		$username = $user;
+		$password = $this->getPasswordForUser($user);
+		$headers = [];
+
+		if (KeycloakHelper::isTestingWithKeycloak()) {
+			$token = $this->getOcisUserToken($username)['token']['accessToken'];
+			$headers['Authorization'] = 'Bearer ' . $token;
+			$username = null;
+			$password = null;
+		}
+
+		return WebDavHelper::getPersonalSpaceIdForUserOrFakeIfNotFound(
+			$this->getBaseUrl(),
+			$username,
+			$password,
+			$headers,
+			$isVault,
+		);
 	}
 
 	/**

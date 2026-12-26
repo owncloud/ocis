@@ -496,6 +496,7 @@ class WebDavHelper {
 	 * @param string|null $user
 	 * @param string|null $password
 	 * @param array|null $headers
+	 * @param bool $isVault
 	 *
 	 * @return string
 	 * @throws GuzzleException
@@ -506,14 +507,17 @@ class WebDavHelper {
 		?string $user = null,
 		?string $password = null,
 		?array $headers = [],
+		bool $isVault = false
 	): string {
-		if (\array_key_exists($user, self::$spacesIdRef) && \array_key_exists("personal", self::$spacesIdRef[$user])) {
-			return self::$spacesIdRef[$user]["personal"];
+		$spaceType = $isVault ? "vault-personal" : "personal";
+
+		if (\array_key_exists($user, self::$spacesIdRef) && \array_key_exists($spaceType, self::$spacesIdRef[$user])) {
+			return self::$spacesIdRef[$user][$spaceType];
 		}
 
 		$personalSpaceId = '';
 		if (!OcisHelper::isTestingOnReva()) {
-			$response = GraphHelper::getMySpaces($baseUrl, $user, $password, '', [], $headers);
+			$response = GraphHelper::getMySpaces($baseUrl, $user, $password, '', [], $headers, $isVault);
 			Assert::assertEquals(200, $response->getStatusCode(), "Cannot list drives for user '$user'");
 
 			$drives = HttpRequestHelper::getJsonDecodedResponseBodyContent($response);
@@ -525,7 +529,7 @@ class WebDavHelper {
 			}
 		}
 
-		if (!$personalSpaceId) {
+		if (!$personalSpaceId && !$isVault) {
 			// the graph endpoint did not give a useful answer
 			// try getting the information from the webdav endpoint
 			$fullUrl = "$baseUrl/" . self::getDavPath(self::DAV_VERSION_NEW, $user);
@@ -557,7 +561,7 @@ class WebDavHelper {
 		Assert::assertNotEmpty($personalSpaceId, "The personal space id for user '$user' was not found");
 
 		self::$spacesIdRef[$user] = [];
-		self::$spacesIdRef[$user]["personal"] = $personalSpaceId;
+		self::$spacesIdRef[$user][$spaceType] = $personalSpaceId;
 		return $personalSpaceId;
 	}
 
@@ -569,6 +573,7 @@ class WebDavHelper {
 	 * @param string|null $user
 	 * @param string|null $password
 	 * @param array|null $headers
+	 * @param bool $isVault
 	 *
 	 * @return string
 	 * @throws Exception|GuzzleException
@@ -578,6 +583,7 @@ class WebDavHelper {
 		?string $user = null,
 		?string $password = null,
 		?array $headers = [],
+		bool $isVault = false
 	): string {
 		// only fake for non-existent users
 		if ($user !== null && (\str_starts_with($user, "non-exist") || \str_starts_with($user, "nonexist"))) {
@@ -589,6 +595,7 @@ class WebDavHelper {
 			$user,
 			$password,
 			$headers,
+			$isVault
 		);
 	}
 
