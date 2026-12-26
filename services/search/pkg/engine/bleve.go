@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"path"
@@ -411,7 +412,10 @@ func (b *Bleve) Restore(id string) error {
 	return b.setDeleted(bleveIndex, id, false)
 }
 
-// Purge removes a resource from the index, irreversible operation.
+// Purge removes a resource from the index, irreversible operation. A deleted
+// folder takes its deleted descendants with it: a purge from the trash removes
+// the whole trashed subtree. Entries under the same path that are not marked
+// deleted belong to live resources and are kept.
 func (b *Bleve) Purge(id string) error {
 	bleveIndex, closeFn, err := b.indexGetter.GetIndex()
 	if err != nil {
@@ -419,7 +423,33 @@ func (b *Bleve) Purge(id string) error {
 	}
 	defer closeFn()
 
-	return bleveIndex.Delete(id)
+	it, err := b.getResource(bleveIndex, id)
+	switch {
+	case errors.Is(err, ErrResourceNotFound):
+		return nil
+	case err != nil:
+		return err
+	}
+
+	batch := bleveIndex.NewBatch()
+	batch.Delete(id)
+	if it.Deleted && it.Type == uint64(storageProvider.ResourceType_RESOURCE_TYPE_CONTAINER) {
+		q := bleve.NewConjunctionQuery(
+			bleve.NewQueryStringQuery("RootID:"+escapeQuery(it.RootID)),
+			bleve.NewQueryStringQuery("Path:"+escapeQuery(it.Path+"/*")),
+			&query.BoolFieldQuery{Bool: true, FieldVal: "Deleted"},
+		)
+		req := bleve.NewSearchRequest(q)
+		req.Size = math.MaxInt
+		res, err := bleveIndex.Search(req)
+		if err != nil {
+			return err
+		}
+		for _, h := range res.Hits {
+			batch.Delete(h.ID)
+		}
+	}
+	return bleveIndex.Batch(batch)
 }
 
 // Optimize triggers a force merge of the bleve index segments into a single
