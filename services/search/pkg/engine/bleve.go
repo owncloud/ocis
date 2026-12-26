@@ -396,15 +396,18 @@ func (b *Bleve) Delete(id string) error {
 	}
 	defer closeFn()
 
-	return b.setDeleted(bleveIndex, id, true)
+	_, err = b.setDeleted(bleveIndex, id, true)
+	return err
 }
 
 // Restore is the counterpart to Delete.
-// It restores the resource which makes it available again.
-func (b *Bleve) Restore(id string) error {
+// It restores the resource which makes it available again, and returns the
+// ids of the entries under it that it restored too. Those are restored by
+// path, so one may belong to a resource that was purged meanwhile.
+func (b *Bleve) Restore(id string) ([]string, error) {
 	bleveIndex, closeFn, err := b.indexGetter.GetIndex()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer closeFn()
 
@@ -613,13 +616,17 @@ func (b *Bleve) updateEntity(bleveIndex bleve.Index, id string, mutateFunc func(
 	return it, bleveIndex.Index(it.ID, it)
 }
 
-func (b *Bleve) setDeleted(bleveIndex bleve.Index, id string, deleted bool) error {
+// setDeleted sets the deleted flag of a resource and, for a container, of
+// every entry indexed under its path. It returns the ids of those entries.
+func (b *Bleve) setDeleted(bleveIndex bleve.Index, id string, deleted bool) ([]string, error) {
 	it, err := b.updateEntity(bleveIndex, id, func(r *Resource) {
 		r.Deleted = deleted
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
+
+	var descendants []string
 
 	if it.Type == uint64(storageProvider.ResourceType_RESOURCE_TYPE_CONTAINER) {
 		q := bleve.NewConjunctionQuery(
@@ -631,7 +638,7 @@ func (b *Bleve) setDeleted(bleveIndex bleve.Index, id string, deleted bool) erro
 		bleveReq.Fields = []string{"*"}
 		res, err := bleveIndex.Search(bleveReq)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		for _, h := range res.Hits {
@@ -639,10 +646,11 @@ func (b *Bleve) setDeleted(bleveIndex bleve.Index, id string, deleted bool) erro
 				r.Deleted = deleted
 			})
 			if err != nil {
-				return err
+				return descendants, err
 			}
+			descendants = append(descendants, h.ID)
 		}
 	}
 
-	return nil
+	return descendants, nil
 }
