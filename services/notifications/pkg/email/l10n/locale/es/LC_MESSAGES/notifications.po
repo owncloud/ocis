@@ -5,15 +5,16 @@
 # 
 # Translators:
 # Martin <github@diemattels.at>, 2026
+# JUAN DAVID JARAMILLO ORTIZ <juanda097@protonmail.ch>, 2026
 # 
 #, fuzzy
 msgid ""
 msgstr ""
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: EMAIL\n"
-"POT-Creation-Date: 2026-12-07 02:17+0000\n"
+"POT-Creation-Date: 2026-12-27 02:15+0000\n"
 "PO-Revision-Date: 2026-01-02 10:10+0000\n"
-"Last-Translator: Martin <github@diemattels.at>, 2026\n"
+"Last-Translator: JUAN DAVID JARAMILLO ORTIZ <juanda097@protonmail.ch>, 2026\n"
 "Language-Team: Spanish (https://app.transifex.com/owncloud-org/teams/6149/es/)\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -94,9 +95,9 @@ msgid ""
 "\n"
 "Even though this membership has expired you still might have access through other shares and/or space memberships"
 msgstr ""
-"Tu membresía del space {SpaceName} ha caducado en {ExpiredAt}\n"
+"Tu membresía del espacio {SpaceName} ha caducado en {ExpiredAt}\n"
 "\n"
-"Aunque esta membresía ha caducado, aún puedes tener acceso a través de otras comparticiones y/o membresías al space"
+"Aunque esta membresía ha caducado, aún puedes tener acceso a través de otras comparticiones y/o membresías al espacio"
 
 #. ShareExpired email template, resolves via {{ .MessageBody }}
 #: pkg/email/templates.go:34
@@ -107,7 +108,7 @@ msgid ""
 msgstr ""
 "Tu compartición a {ShareFolder} ha caducado en {ExpiredAt}\n"
 "\n"
-"Aunque esta compartición ha sido anulada, aún puedes tener acceso a través de otras comparticiones y/o membresías al space."
+"Aunque esta compartición ha sido anulada, aún puedes tener acceso a través de otras comparticiones y/o membresías al espacio."
 
 #. ScienceMeshInviteTokenGeneratedWithoutShareLink email template, resolves
 #. via {{ .MessageBody }}
@@ -157,7 +158,7 @@ msgid ""
 msgstr ""
 "{ShareSharer} ha eliminado la compartición '{ShareFolder}' con usted.\n"
 "\n"
-"incluso habiendo eliminado esta compartición, usted podría tener acceso a través de otras comparticiones y/o membresías en spaces."
+"incluso habiendo eliminado esta compartición, usted podría tener acceso a través de otras comparticiones y/o membresías en espacios."
 
 #. ShareCreated email template, Subject field (resolves directly)
 #: pkg/email/templates.go:17

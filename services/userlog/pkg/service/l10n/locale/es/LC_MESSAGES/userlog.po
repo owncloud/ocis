@@ -6,15 +6,16 @@
 # Translators:
 # Martin <github@diemattels.at>, 2026
 # Joaquin Casarini <jcasarini@gmail.com>, 2026
+# JUAN DAVID JARAMILLO ORTIZ <juanda097@protonmail.ch>, 2026
 # 
 #, fuzzy
 msgid ""
 msgstr ""
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: EMAIL\n"
-"POT-Creation-Date: 2026-12-14 02:21+0000\n"
+"POT-Creation-Date: 2026-12-27 02:15+0000\n"
 "PO-Revision-Date: 2026-01-02 10:52+0000\n"
-"Last-Translator: Joaquin Casarini <jcasarini@gmail.com>, 2026\n"
+"Last-Translator: JUAN DAVID JARAMILLO ORTIZ <juanda097@protonmail.ch>, 2026\n"
 "Language-Team: Spanish (https://app.transifex.com/owncloud-org/teams/6149/es/)\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -24,7 +25,7 @@ msgstr ""
 
 #: pkg/service/templates.go:44
 msgid "Access to Space {space} lost"
-msgstr "Acceso al Space {space} perdido"
+msgstr "Acceso al espacio {space} perdido"
 
 #: pkg/service/templates.go:59
 msgid "Access to {resource} expired"
@@ -58,7 +59,7 @@ msgstr "Políticas forzadas"
 
 #: pkg/service/templates.go:28
 msgid "Removed from Space"
-msgstr "Eliminado del Space"
+msgstr "Eliminado del espacio"
 
 #: pkg/service/templates.go:48
 msgid "Resource shared"
@@ -74,19 +75,19 @@ msgstr "La compartición del recurso expiró"
 
 #: pkg/service/templates.go:38
 msgid "Space deleted"
-msgstr "Space eliminado"
+msgstr "Espacio eliminado"
 
 #: pkg/service/templates.go:33
 msgid "Space disabled"
-msgstr "Space deshabilitado"
+msgstr "Espacio deshabilitado"
 
 #: pkg/service/templates.go:23
 msgid "Space shared"
-msgstr "Space compartido"
+msgstr "Espacio compartido"
 
 #: pkg/service/templates.go:19
 msgid "The upload of {resource} could not be finalized. Please try again."
-msgstr ""
+msgstr "No se pudo finalizar la subida de {resource}. Inténtelo de nuevo."
 
 #: pkg/service/templates.go:18
 msgid "Upload failed"
@@ -103,19 +104,19 @@ msgstr ""
 
 #: pkg/service/templates.go:24
 msgid "{user} added you to Space {space}"
-msgstr "{user} te añadió al Space {space}"
+msgstr "{user} te añadió al espacio {space}"
 
 #: pkg/service/templates.go:39
 msgid "{user} deleted Space {space}"
-msgstr "{user} eliminó el Space {space}"
+msgstr "{user} eliminó el espacio {space}"
 
 #: pkg/service/templates.go:34
 msgid "{user} disabled Space {space}"
-msgstr "{user} deshabilitó el Space {space}"
+msgstr "{user} deshabilitó el espacio {space}"
 
 #: pkg/service/templates.go:29
 msgid "{user} removed you from Space {space}"
-msgstr "{user} te eliminó del Space {space}"
+msgstr "{user} te eliminó del espacio {space}"
 
 #: pkg/service/templates.go:49
 msgid "{user} shared {resource} with you"
