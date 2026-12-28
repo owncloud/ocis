@@ -333,28 +333,30 @@ class TusClient {
 
 	/**
 	 * Asks the server how many bytes it already has (HEAD request).
+	 * Returns null if no upload has been created for the current key yet.
+	 *
+	 * A failed request does not fall back to creating a new upload: the new one
+	 * would miss the chunks already sent, and the server error would be hidden.
 	 *
 	 * @return int|null
 	 * @throws GuzzleException
+	 * @throws RuntimeException
 	 */
 	public function sendHeadRequest(): ?int {
 		if (!isset($this->locations[$this->key])) {
 			return null;
 		}
-		try {
-			$response = $this->getClient()->request(
-				'HEAD',
-				$this->getUrl(),
-				[
-					'headers' => $this->headers,
-				],
-			);
-		} catch (ClientException) {
-			unset($this->locations[$this->key]);
-			return null;
-		}
+		$response = $this->getClient()->request(
+			'HEAD',
+			$this->getUrl(),
+			[
+				'headers' => $this->headers,
+			],
+		);
 		if ($response->getStatusCode() !== HttpResponse::HTTP_OK || !$response->hasHeader('Upload-Offset')) {
-			return null;
+			throw new RuntimeException(
+				"HEAD request returned status {$response->getStatusCode()} without a usable Upload-Offset",
+			);
 		}
 		return (int) $response->getHeaderLine('Upload-Offset');
 	}
