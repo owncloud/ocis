@@ -48,6 +48,28 @@ updates:
           - minor
           - patch
 
+  # pnpm workspace: point at the workspace root so the shared
+  # pnpm-lock.yaml is updated together with the package.json files.
+  - package-ecosystem: npm
+    directory: "/web"
+    schedule:
+      interval: weekly
+      day: sunday
+      time: '22:00'
+      timezone: Etc/UTC
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
   - package-ecosystem: docker
     directories:
       - "/"
