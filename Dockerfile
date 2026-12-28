@@ -28,7 +28,7 @@ COPY --from=generate /ocis /ocis
 WORKDIR /ocis/ocis
 RUN make ci-go-generate build ENABLE_VIPS=true
 
-FROM alpine:3.25.0
+FROM alpine:3.25.1
 
 RUN apk add --no-cache attr ca-certificates curl mailcap tree "vips>=8.18.5" \
     && echo 'hosts: files dns' >| /etc/nsswitch.conf

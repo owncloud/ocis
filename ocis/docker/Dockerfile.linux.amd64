@@ -1,4 +1,4 @@
-FROM amd64/alpine:3.25.0
+FROM amd64/alpine:3.25.1
 
 ARG VERSION=""
 ARG REVISION=""
