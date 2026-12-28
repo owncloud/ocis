@@ -16,7 +16,6 @@
       :multiple="multiple"
       class="oc-select"
       :class="{ 'oc-select-position-fixed': positionFixed }"
-      style="background: transparent"
       :dropdown-should-open="selectDropdownShouldOpen"
       :map-keydown="selectMapKeydown"
       v-bind="additionalAttributes"
@@ -466,6 +465,13 @@ defineExpose({ focus })
   .vs__actions {
     opacity: 0.3;
   }
+}
+
+// Two classes here, not one, so this rule's specificity (0,2,0) beats the shared
+// `.oc-input, .oc-select, .oc-textarea { background: … }` rule (0,1,0) in oc-form.scss,
+// regardless of which stylesheet the bundler places first.
+.v-select.oc-select {
+  background: transparent;
 }
 
 .oc-select {

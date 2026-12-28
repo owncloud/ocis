@@ -415,7 +415,9 @@ select.oc-form-width-xsmall { width: ($form-width-xsmall + 25px); }
  * 4. Set `color` for options in the select dropdown, because the inherited `color` might be too light.
  */
 
-.oc-select:not([multiple]):not([size]) {
+/* Scoped to the native element (`select.oc-select…`), not just the class: `OcSelect` (vue-select)
+ * also renders a root `<div class="oc-select">`, which these native-only rules must not match. */
+select.oc-select:not([multiple]):not([size]) {
   @include svg-fill($internal-form-select-image, "#000", $form-select-icon-color);
 
   -webkit-appearance: none;
@@ -425,16 +427,16 @@ select.oc-form-width-xsmall { width: ($form-width-xsmall + 25px); }
 }
 
 /* 3 */
-.oc-select:not([multiple]):not([size])::-ms-expand { display: none; }
+select.oc-select:not([multiple]):not([size])::-ms-expand { display: none; }
 
 /* 4 */
-.oc-select:not([multiple]):not([size]) option { color: $form-select-option-color; }
+select.oc-select:not([multiple]):not([size]) option { color: $form-select-option-color; }
 
 /*
  * Disabled
  */
 
-.oc-select:not([multiple]):not([size]):disabled { @include svg-fill($internal-form-select-image, "#000", $form-select-disabled-icon-color); }
+select.oc-select:not([multiple]):not([size]):disabled { @include svg-fill($internal-form-select-image, "#000", $form-select-disabled-icon-color); }
 
 
 /* Datalist
