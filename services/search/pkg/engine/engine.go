@@ -31,7 +31,11 @@ type Engine interface {
 	Lookup(id string) (*Resource, error)
 	Move(id string, parentid string, target string) error
 	Delete(id string) error
-	Restore(id string) error
+	// Restore marks the resource and the entries indexed under it as not
+	// deleted, and returns the ids of those entries (not the resource's own
+	// id). An entry under a restored folder can be one that no longer exists,
+	// so callers should check them.
+	Restore(id string) ([]string, error)
 	Purge(id string) error
 	DocCount() (uint64, error)
 	Optimize(ctx context.Context) error
