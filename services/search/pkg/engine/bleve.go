@@ -434,9 +434,18 @@ func (b *Bleve) Purge(id string) error {
 		return err
 	}
 
+	// Only trashed resources are purged. If the entry is not marked yet, this
+	// purge overtook its ItemTrashed event: mark the subtree now, the late event
+	// no longer finds the entry and cannot do it.
+	if !it.Deleted {
+		if _, err := b.setDeleted(bleveIndex, id, true); err != nil {
+			return err
+		}
+	}
+
 	batch := bleveIndex.NewBatch()
 	batch.Delete(id)
-	if it.Deleted && it.Type == uint64(storageProvider.ResourceType_RESOURCE_TYPE_CONTAINER) {
+	if it.Type == uint64(storageProvider.ResourceType_RESOURCE_TYPE_CONTAINER) {
 		q := bleve.NewConjunctionQuery(
 			bleve.NewQueryStringQuery("RootID:"+escapeQuery(it.RootID)),
 			bleve.NewQueryStringQuery("Path:"+escapeQuery(it.Path+"/*")),

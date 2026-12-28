@@ -474,6 +474,21 @@ var _ = Describe("Bleve", func() {
 			assertDocCount(rootResource.ID, `"`+childResource.Name+`"`, 0)
 		})
 
+		It("removes the whole folder when the purge is handled before the trash", func() {
+			Expect(eng.Upsert(parentResource.ID, parentResource)).To(Succeed())
+			Expect(eng.Upsert(childResource.ID, childResource)).To(Succeed())
+
+			// Events are handled concurrently: ItemPurged can overtake ItemTrashed.
+			Expect(eng.Purge(parentResource.ID)).To(Succeed())
+			Expect(eng.Delete(parentResource.ID)).To(MatchError(engine.ErrResourceNotFound))
+
+			for _, id := range []string{parentResource.ID, childResource.ID} {
+				doc, err := idx.Document(id)
+				Expect(err).ToNot(HaveOccurred())
+				Expect(doc).To(BeNil(), "entry %s should be gone", id)
+			}
+		})
+
 		It("keeps live entries that share the purged folder's path", func() {
 			Expect(eng.Upsert(parentResource.ID, parentResource)).To(Succeed())
 			Expect(eng.Upsert(childResource.ID, childResource)).To(Succeed())
