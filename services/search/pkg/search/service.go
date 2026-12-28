@@ -1055,8 +1055,47 @@ func (s *Service) RestoreItem(ctx context.Context, ref *provider.Reference) {
 		return
 	}
 
-	if err := s.engine.Restore(storagespace.FormatResourceID(stat.Info.Id)); err != nil {
+	restored, err := s.engine.Restore(storagespace.FormatResourceID(stat.Info.Id))
+	if err != nil {
 		s.logger.Error().Err(err).Msg("failed to restore the changed resource in the index")
+	}
+	s.purgeMissing(ctx2, restored)
+}
+
+// purgeMissing removes from the index the entries, among ids, whose resource
+// no longer exists. Restoring a folder restores every entry indexed under its
+// path, including those of resources purged from the trash meanwhile (for
+// instance by a purge that failed part-way); left alone they would show up in
+// search results again. An entry is removed only when the storage says it is
+// not found: on any other answer it is kept.
+func (s *Service) purgeMissing(ctx context.Context, ids []string) {
+	if len(ids) == 0 {
+		return
+	}
+	gatewayClient, err := s.gatewaySelector.Next()
+	if err != nil {
+		s.logger.Error().Err(err).Msg("could not check the restored entries: no gateway client")
+		return
+	}
+	purged := 0
+	for _, id := range ids {
+		rid, err := storagespace.ParseID(id)
+		if err != nil {
+			continue
+		}
+		res, err := gatewayClient.Stat(ctx, &provider.StatRequest{Ref: &provider.Reference{ResourceId: &rid}})
+		if err != nil || res.GetStatus().GetCode() != rpc.Code_CODE_NOT_FOUND {
+			continue
+		}
+		if err := s.engine.Purge(id); err != nil {
+			s.logger.Error().Err(err).Str("id", id).Msg("failed to purge a restored entry whose resource no longer exists")
+			continue
+		}
+		purged++
+	}
+	if purged > 0 {
+		s.logger.Info().Int("purged", purged).Int("checked", len(ids)).
+			Msg("purged restored index entries whose resources no longer exist")
 	}
 }
 
