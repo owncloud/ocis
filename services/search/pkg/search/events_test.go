@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 
 	userv1beta1 "github.com/cs3org/go-cs3apis/cs3/identity/user/v1beta1"
+	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
@@ -45,6 +46,8 @@ var _ = DescribeTable("events",
 		}, "2s").Should(Equal(len(mcks)))
 	},
 	Entry("ItemTrashed", []string{"TrashItem", "IndexSpace"}, events.ItemTrashed{}, false),
+	Entry("ItemPurged", []string{"PurgeItem"}, events.ItemPurged{ID: &provider.ResourceId{StorageId: "s", SpaceId: "s", OpaqueId: "purged"}}, false),
+	Entry("ItemPurged without ID (older reva)", []string{}, events.ItemPurged{}, false),
 	Entry("ItemMoved", []string{"MoveItem", "IndexSpace"}, events.ItemMoved{}, false),
 	Entry("ItemRestored", []string{"RestoreItem", "IndexSpace"}, events.ItemRestored{}, false),
 	Entry("ContainerCreated", []string{"IndexSpace"}, events.ContainerCreated{}, false),

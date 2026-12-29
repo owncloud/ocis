@@ -62,6 +62,7 @@ type Searcher interface {
 	Search(ctx context.Context, req *searchsvc.SearchRequest) (*searchsvc.SearchResponse, error)
 	IndexSpace(ctx context.Context, rID *provider.StorageSpaceId) error
 	TrashItem(ctx context.Context, rID *provider.ResourceId)
+	PurgeItem(ctx context.Context, rID *provider.ResourceId)
 	UpsertItem(ctx context.Context, ref *provider.Reference)
 	UpdateTags(ctx context.Context, ref *provider.Reference)
 	RestoreItem(ctx context.Context, ref *provider.Reference)
@@ -661,6 +662,14 @@ func (s *Service) TrashItem(_ context.Context, rID *provider.ResourceId) {
 	err := s.engine.Delete(storagespace.FormatResourceID(rID))
 	if err != nil {
 		s.logger.Error().Err(err).Interface("Id", rID).Msg("failed to remove item from index")
+	}
+}
+
+// PurgeItem removes a resource purged from the trash from the index, and with a
+// folder its trashed descendants.
+func (s *Service) PurgeItem(_ context.Context, rID *provider.ResourceId) {
+	if err := s.engine.Purge(storagespace.FormatResourceID(rID)); err != nil {
+		s.logger.Error().Err(err).Interface("Id", rID).Msg("failed to purge item from index")
 	}
 }
 

@@ -198,6 +198,40 @@ func (_c *Searcher_Search_Call) RunAndReturn(run func(context.Context, *v0.Searc
 	return _c
 }
 
+// PurgeItem provides a mock function with given fields: ctx, rID
+func (_m *Searcher) PurgeItem(ctx context.Context, rID *providerv1beta1.ResourceId) {
+	_m.Called(ctx, rID)
+}
+
+// Searcher_PurgeItem_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PurgeItem'
+type Searcher_PurgeItem_Call struct {
+	*mock.Call
+}
+
+// PurgeItem is a helper method to define mock.On call
+//   - ctx context.Context
+//   - rID *providerv1beta1.ResourceId
+func (_e *Searcher_Expecter) PurgeItem(ctx interface{}, rID interface{}) *Searcher_PurgeItem_Call {
+	return &Searcher_PurgeItem_Call{Call: _e.mock.On("PurgeItem", ctx, rID)}
+}
+
+func (_c *Searcher_PurgeItem_Call) Run(run func(ctx context.Context, rID *providerv1beta1.ResourceId)) *Searcher_PurgeItem_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(*providerv1beta1.ResourceId))
+	})
+	return _c
+}
+
+func (_c *Searcher_PurgeItem_Call) Return() *Searcher_PurgeItem_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *Searcher_PurgeItem_Call) RunAndReturn(run func(context.Context, *providerv1beta1.ResourceId)) *Searcher_PurgeItem_Call {
+	_c.Run(run)
+	return _c
+}
+
 // TrashItem provides a mock function with given fields: ctx, rID
 func (_m *Searcher) TrashItem(ctx context.Context, rID *providerv1beta1.ResourceId) {
 	_m.Called(ctx, rID)

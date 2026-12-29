@@ -18,6 +18,7 @@ import (
 func HandleEvents(s Searcher, bus events.Consumer, logger log.Logger, cfg *config.Config) error {
 	evts := []events.Unmarshaller{
 		events.ItemTrashed{},
+		events.ItemPurged{},
 		events.ItemRestored{},
 		events.ItemMoved{},
 		events.ContainerCreated{},
@@ -79,6 +80,11 @@ func HandleEvents(s Searcher, bus events.Consumer, logger log.Logger, cfg *confi
 					case events.ItemTrashed:
 						s.TrashItem(tracedEvCtx, ev.ID)
 						indexSpaceDebouncer.Debounce(tracedEvCtx, getSpaceID(ev.Ref))
+					case events.ItemPurged:
+						// Older reva versions publish no ID; then the entry stays until the next reindex.
+						if ev.ID != nil {
+							s.PurgeItem(tracedEvCtx, ev.ID)
+						}
 					case events.ItemMoved:
 						s.MoveItem(tracedEvCtx, ev.Ref)
 						indexSpaceDebouncer.Debounce(tracedEvCtx, getSpaceID(ev.Ref))
