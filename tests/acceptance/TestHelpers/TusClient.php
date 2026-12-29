@@ -52,7 +52,6 @@ class TusClient {
 	private string $apiPath = '/files';
 	private string $key = '';
 	private string $fileName = '';
-	private string $checksum = '';
 
 	/**
 	 * @var array
@@ -85,9 +84,6 @@ class TusClient {
 	 * @return string
 	 */
 	private function getUploadChecksumHeader(string $data): string {
-		if ($this->checksum !== '') {
-			return $this->checksumAlgorithm . ' ' . base64_encode($this->checksum);
-		}
 		$hash = hash($this->checksumAlgorithm, $data, true);
 		return $this->checksumAlgorithm . ' ' . base64_encode($hash);
 	}
@@ -220,19 +216,6 @@ class TusClient {
 	 */
 	public function setChecksumAlgorithm(string $algorithm): static {
 		$this->checksumAlgorithm = $algorithm;
-		return $this;
-	}
-
-	/**
-	 * Overrides the checksum sent in Upload-Checksum, instead of hashing the file.
-	 * The vaule is base64-encoded when the header is built.
-	 *
-	 * @param string $checksum
-	 *
-	 * @return $this
-	 */
-	public function setChecksum(string $checksum): static {
-		$this->checksum = $checksum;
 		return $this;
 	}
 
