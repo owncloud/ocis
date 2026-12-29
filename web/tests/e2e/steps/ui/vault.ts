@@ -2,6 +2,7 @@ import { expect } from '@playwright/test'
 import { getWorld } from '../../environment/world'
 import { config } from '../../config'
 import { VaultActions, VaultPage } from '../../support/objects/vault'
+import { setVaultAccessToken } from '../../support/api/token/vaultToken'
 
 /**
  * Switch user from Drive → Vault mode
@@ -38,6 +39,20 @@ export async function userIsInVaultMode({ stepUser }: { stepUser: string }): Pro
   const vaultPageUrl = `${config.baseUrl}/vault`
   await expect(page).toHaveURL((url) => url.href.startsWith(vaultPageUrl))
   await expect(vaultPage.vaultBreadcrumb).toBeVisible()
+}
+
+/**
+ * Store the vault access token (acr "advanced") issued after the OTP login
+ */
+export async function userStoresVaultAccessToken({
+  stepUser
+}: {
+  stepUser: string
+}): Promise<void> {
+  const world = getWorld()
+  const { page } = world.actorsEnvironment.getActor({ key: stepUser })
+  const user = world.usersEnvironment.getUser({ key: stepUser })
+  await setVaultAccessToken({ user, page })
 }
 
 /**
