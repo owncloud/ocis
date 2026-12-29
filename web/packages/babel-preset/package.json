@@ -15,6 +15,6 @@
         ".": "./index.js"
     },
     "dependencies": {
-        "@babel/helper-plugin-utils": "^7.28.6"
+        "@babel/helper-plugin-utils": "^7.29.17"
     }
 }

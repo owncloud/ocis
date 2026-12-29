@@ -8,12 +8,12 @@
     "test:unit": "NODE_OPTIONS=--unhandled-rejections=throw vitest"
   },
   "dependencies": {
-    "@codemirror/commands": "^6.8.1",
-    "@codemirror/language": "^6.11.3",
-    "@codemirror/state": "^6.5.2",
-    "@codemirror/view": "^6.38.2",
-    "dompurify": "^3.5.0",
-    "mermaid": "^12.3.0"
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.4",
+    "dompurify": "^3.5.2",
+    "mermaid": "^12.4.1"
   },
   "devDependencies": {
     "@ownclouders/web-test-helpers": "workspace:*"
