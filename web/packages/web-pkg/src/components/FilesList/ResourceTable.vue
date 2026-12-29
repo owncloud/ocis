@@ -201,26 +201,26 @@
     </template>
     <template #status="{ item }">
       <oc-icon
-        v-oc-tooltip="item.disabled ? $gettext('Disabled') : $gettext('Enabled')"
-        :name="item.disabled ? 'stop-circle' : 'play-circle'"
-        :accessible-label="`${item.disabled ? $pgettext(`used by screen reader to announce spaces's status`, 'Space is disabled') : $pgettext(`used by reader to announce spaces's status`, 'Space is enabled')}`"
+        v-oc-tooltip="isSpaceDisabled(item) ? $gettext('Disabled') : $gettext('Enabled')"
+        :name="isSpaceDisabled(item) ? 'stop-circle' : 'play-circle'"
+        :accessible-label="`${isSpaceDisabled(item) ? $pgettext(`used by screen reader to announce spaces's status`, 'Space is disabled') : $pgettext(`used by reader to announce spaces's status`, 'Space is enabled')}`"
         size="small"
         fill-type="line"
       />
     </template>
     <template #sdate="{ item }">
       <span
-        v-oc-tooltip="formatDate(item.sdate)"
+        v-oc-tooltip="formatDate(getShareDate(item))"
         tabindex="0"
-        v-text="formatDateRelative(item.sdate)"
+        v-text="formatDateRelative(getShareDate(item))"
       />
     </template>
     <template #ddate="{ item }">
       <p
-        v-oc-tooltip="formatDate(item.ddate)"
+        v-oc-tooltip="formatDate(getDeletionDate(item))"
         tabindex="0"
         class="oc-m-rm"
-        v-text="formatDateRelative(item.ddate)"
+        v-text="formatDateRelative(getDeletionDate(item))"
       />
     </template>
     <template #sharedBy="{ item }">
@@ -282,7 +282,7 @@
   </Teleport>
 </template>
 
-<script lang="ts" setup>
+<script lang="ts" setup generic="T extends Resource">
 import { computed, unref, ref, ComputedRef, ComponentPublicInstance, nextTick } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import {
@@ -370,8 +370,8 @@ interface GroupingSettings {
  * - syncEnabled: The sync status of the share
  */
 interface Props {
-  resources: Resource[]
-  resourceDomSelector?: (resource: Resource) => string
+  resources: T[]
+  resourceDomSelector?: (resource: T) => string
   arePathsDisplayed?: boolean
   selectedIds?: string[]
   hasActions?: boolean
@@ -504,10 +504,10 @@ const keepClickWithinTagsOverflow = (event: MouseEvent) => {
 
 const tagsOverflowExpanded = ref<Record<string, boolean>>({})
 
-const isTagsOverflowExpanded = (item: Resource) =>
+const isTagsOverflowExpanded = (item: T) =>
   unref(tagsOverflowExpanded)[resourceDomSelector(item)] === true
 
-const setTagsOverflowExpanded = (item: Resource, expanded: boolean) => {
+const setTagsOverflowExpanded = (item: T, expanded: boolean) => {
   tagsOverflowExpanded.value[resourceDomSelector(item)] = expanded
 }
 
@@ -913,7 +913,7 @@ async function fileDragged(file: Resource, event: DragEvent) {
 
   addSelectedResource(file)
 }
-function fileDropped(selector: HTMLElement, event: DragEvent) {
+function fileDropped(selector: string, event: DragEvent) {
   if (!unref(dragDrop)) {
     return
   }
@@ -940,8 +940,14 @@ async function setDragItem(item: Resource, event: DragEvent) {
   event.dataTransfer.dropEffect = 'move'
   event.dataTransfer.effectAllowed = resourceDrag.active?.canCopy ? 'copyMove' : 'move'
 }
-function dropRowStyling(selector: HTMLElement, leaving: boolean, event: DragEvent) {
-  const hasFilePayload = (event.dataTransfer?.types || []).some((e) => e === 'Files')
+function dropRowStyling(
+  selector: string,
+  leaving: boolean,
+  event: DragEvent | MouseEvent | FocusEvent
+) {
+  const hasFilePayload = (('dataTransfer' in event && event.dataTransfer?.types) || []).some(
+    (e) => e === 'Files'
+  )
   if (hasFilePayload) {
     return
   }
@@ -1001,7 +1007,7 @@ function rowMounted(resource: Resource, component: ComponentPublicInstance<unkno
    */
   emit('rowMounted', resource, component, unref(constants).ImageDimension.Thumbnail)
 }
-function fileClicked(data: [Resource, MouseEvent, boolean]) {
+function fileClicked(data: [Resource, MouseEvent, boolean?]) {
   /**
    * Triggered when the file row is clicked
    * @property {object} resource The resource for which the event is triggered
@@ -1049,6 +1055,16 @@ function fileClicked(data: [Resource, MouseEvent, boolean]) {
   resourcesStore.setLastSelectedId(resource.id)
 
   return emitSelect([resource.id])
+}
+// the status, sdate and ddate columns are only displayed for resources that have the respective property
+function isSpaceDisabled(resource: Resource) {
+  return (resource as SpaceResource).disabled
+}
+function getShareDate(resource: Resource) {
+  return (resource as IncomingShareResource).sdate
+}
+function getDeletionDate(resource: Resource) {
+  return (resource as TrashResource).ddate
 }
 function formatDate(date: string) {
   return formatDateFromJSDate(new Date(date), language.current)

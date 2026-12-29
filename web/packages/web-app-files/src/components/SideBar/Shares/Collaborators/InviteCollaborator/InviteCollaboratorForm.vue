@@ -591,9 +591,9 @@ function collaboratorRoleChanged(role: ShareRole) {
 function collaboratorExpiryChanged({
   expirationDate: newExpirationDate
 }: {
-  expirationDate: string
+  expirationDate: DateTime | null
 }) {
-  expirationDate.value = unref(newExpirationDate)
+  expirationDate.value = newExpirationDate?.toISO() ?? null
   ;(showMoreShareOptionsDropRef.value as InstanceType<typeof OcDrop>).hide()
 }
 

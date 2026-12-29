@@ -337,10 +337,14 @@ async function shareRoleChanged(role: ShareRole) {
   }
 }
 
-async function shareExpirationChanged({ expirationDateTime }: { expirationDateTime: string }) {
+async function shareExpirationChanged({
+  expirationDateTime
+}: {
+  expirationDateTime: DateTime | null
+}) {
   const role = share.role
   try {
-    await saveShareChanges({ role, expirationDateTime })
+    await saveShareChanges({ role, expirationDateTime: expirationDateTime?.toISO() ?? null })
   } catch (e) {
     console.error(e)
     showErrorMessage({

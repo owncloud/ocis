@@ -94,7 +94,7 @@
     "vitest-mock-extended": "3.1.0",
     "vue": "3.5.43",
     "vue-demi": "0.14.10",
-    "vue-tsc": "3.1.4",
+    "vue-tsc": "3.4.5",
     "vue3-gettext": "^4.0.1"
   },
   "engines": {

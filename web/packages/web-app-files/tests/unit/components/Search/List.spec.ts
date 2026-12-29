@@ -6,7 +6,11 @@ import { useResourcesViewDefaults } from '../../../../src/composables'
 import { useResourcesViewDefaultsMock } from '../../../../tests/mocks/useResourcesViewDefaultsMock'
 import { createRouter, createMemoryHistory } from 'vue-router'
 
-import { defaultComponentMocks, defaultPlugins } from '@ownclouders/web-test-helpers'
+import {
+  defaultComponentMocks,
+  defaultPlugins,
+  ComponentConstructor
+} from '@ownclouders/web-test-helpers'
 import { AppBar, ItemFilter, queryItemAsString, useResourcesStore } from '@ownclouders/web-pkg'
 import { ref } from 'vue'
 import { Resource } from '@ownclouders/web-client'
@@ -122,7 +126,9 @@ describe('List component', () => {
         await (wrapper.vm as any).loadAvailableTagsTask.last
         expect(wrapper.find(selectors.tagFilter).exists()).toBeTruthy()
         expect(
-          wrapper.findComponent<typeof ItemFilter>(selectors.tagFilter).props('items')
+          wrapper
+            .findComponent<ComponentConstructor<typeof ItemFilter>>(selectors.tagFilter)
+            .props('items')
         ).toEqual([{ label: tag, id: tag }])
       })
       it('should set initial filter when tags are given via query param', async () => {
@@ -176,7 +182,9 @@ describe('List component', () => {
 
         expect(wrapper.find(selectors.lastModifiedFilter).exists()).toBeTruthy()
         expect(
-          wrapper.findComponent<typeof ItemFilter>(selectors.lastModifiedFilter).props('items')
+          wrapper
+            .findComponent<ComponentConstructor<typeof ItemFilter>>(selectors.lastModifiedFilter)
+            .props('items')
         ).toEqual(expectation)
       })
       it('should set initial filter when last modified is given via query param', async () => {

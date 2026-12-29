@@ -24,7 +24,7 @@ interface Props {
   resource: Resource
 }
 interface Emits {
-  (e: 'update:currentContent', value: Event): void
+  (e: 'update:currentContent', value: string): void
 }
 const { applicationConfig, currentContent, isReadOnly, resource } = defineProps<Props>()
 

@@ -1,6 +1,7 @@
 import { App, Plugin, h } from 'vue'
 import { createGettext } from 'vue3-gettext'
 import DesignSystem from '../index'
+import type { ComponentInstanceType } from '../helpers'
 
 /**
  * Test helpers for mounting components that render design system components (`<oc-button>`,
@@ -21,9 +22,15 @@ import DesignSystem from '../index'
 export { mount, shallowMount, flushPromises, VueWrapper, RouterLinkStub } from '@vue/test-utils'
 export type { RouteLocation } from 'vue-router'
 
-type DefinedComponent = new (...args: any[]) => any
-export type ComponentProps<T extends DefinedComponent> = InstanceType<T>['$props']
-export type PartialComponentProps<T extends DefinedComponent> = Partial<ComponentProps<T>>
+export type ComponentProps<T> = ComponentInstanceType<T> extends { $props: infer P } ? P : never
+export type PartialComponentProps<T> = Partial<ComponentProps<T>>
+
+/**
+ * Constructor type of a component, to be used as type argument for `findComponent` with generic
+ * components (`<script setup generic="...">`), which `@vue/test-utils` can't resolve on its own.
+ * E.g. `wrapper.findComponent<ComponentConstructor<typeof OcTable>>('oc-table-stub')`.
+ */
+export type ComponentConstructor<T> = new () => ComponentInstanceType<T>
 
 export interface DesignSystemPluginsOptions {
   designSystem?: boolean

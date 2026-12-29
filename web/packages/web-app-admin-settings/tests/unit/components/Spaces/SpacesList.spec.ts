@@ -3,7 +3,8 @@ import {
   defaultComponentMocks,
   defaultPlugins,
   mount,
-  shallowMount
+  shallowMount,
+  ComponentConstructor
 } from '@ownclouders/web-test-helpers'
 import { SortDir, eventBus, queryItemAsString } from '@ownclouders/web-pkg'
 import { displayPositionedDropdown } from '@ownclouders/web-pkg'
@@ -96,7 +97,7 @@ describe('SpacesList', () => {
       await wrapper.vm.$nextTick()
       expect(
         (
-          wrapper.findComponent<typeof OcTable>(selectors.ocTableStub).props()
+          wrapper.findComponent<ComponentConstructor<typeof OcTable>>(selectors.ocTableStub).props()
             .data[0] as SpaceResource
         ).id
       ).toBe(spaceMocks[0].id)
@@ -104,7 +105,7 @@ describe('SpacesList', () => {
       await wrapper.vm.$nextTick()
       expect(
         (
-          wrapper.findComponent<typeof OcTable>(selectors.ocTableStub).props()
+          wrapper.findComponent<ComponentConstructor<typeof OcTable>>(selectors.ocTableStub).props()
             .data[0] as SpaceResource
         ).id
       ).toBe(spaceMocks[1].id)

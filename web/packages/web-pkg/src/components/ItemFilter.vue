@@ -28,7 +28,7 @@
                 }"
                 justify-content="space-between"
                 appearance="raw"
-                :data-test-value="item[displayNameAttribute as keyof Item]"
+                :data-test-value="item[displayNameAttribute as keyof T]"
                 @click="toggleItemSelection(item)"
               >
                 <div class="oc-flex oc-flex-middle oc-text-truncate">
@@ -61,8 +61,8 @@
   </div>
 </template>
 
-<script lang="ts" setup>
-import { nextTick, onMounted, ref, unref, watch } from 'vue'
+<script lang="ts" setup generic="T">
+import { nextTick, onMounted, Ref, ref, unref, watch } from 'vue'
 import Fuse, { FuseOptionKey } from 'fuse.js'
 import Mark from 'mark.js'
 import omit from 'lodash-es/omit'
@@ -70,23 +70,26 @@ import { useRoute, useRouteQuery, useRouter } from '../composables'
 import { defaultFuseOptions } from '../helpers'
 import { queryItemAsString } from '../composables/appDefaults'
 
-type Item = unknown
-
 interface Props {
   filterLabel: string
   filterName: string
   optionFilterLabel?: string
   showOptionFilter?: boolean
-  items: Item[]
+  items: T[]
   allowMultiple?: boolean
   idAttribute?: string
   displayNameAttribute?: string
-  filterableAttributes?: FuseOptionKey<Item>[]
+  filterableAttributes?: FuseOptionKey<T>[]
   closeOnClick?: boolean
 }
 
 interface Emits {
-  (e: 'selectionChange', value: Item[]): void
+  (e: 'selectionChange', value: T[]): void
+}
+
+interface Slots {
+  image?: (props: { item: T }) => unknown
+  item?: (props: { item: T }) => unknown
 }
 const {
   filterLabel,
@@ -101,19 +104,20 @@ const {
   closeOnClick = false
 } = defineProps<Props>()
 const emit = defineEmits<Emits>()
+defineSlots<Slots>()
 const router = useRouter()
 const currentRoute = useRoute()
 const filterInputRef = ref()
 const selectedItems = ref([])
-const displayedItems = ref(items)
+const displayedItems = ref(items) as Ref<T[]>
 const markInstance = ref(null)
 const itemFilterListRef = ref(null)
 
 const queryParam = `q_${filterName}`
 const currentRouteQuery = useRouteQuery(queryParam)
 
-const getId = (item: Item) => {
-  return item[idAttribute as keyof Item]
+const getId = (item: T) => {
+  return item[idAttribute as keyof T] as string
 }
 
 const setRouteQuery = () => {
@@ -132,11 +136,11 @@ const setRouteQuery = () => {
   })
 }
 
-const isItemSelected = (item: Item) => {
+const isItemSelected = (item: T) => {
   return !!unref(selectedItems).find((s) => getId(s) === getId(item))
 }
 
-const toggleItemSelection = async (item: Item) => {
+const toggleItemSelection = async (item: T) => {
   if (isItemSelected(item)) {
     selectedItems.value = unref(selectedItems).filter((s) => getId(s) !== getId(item))
   } else {
@@ -150,7 +154,7 @@ const toggleItemSelection = async (item: Item) => {
 }
 
 const filterTerm = ref()
-const filter = (items: Item[], filterTerm: string) => {
+const filter = (items: T[], filterTerm: string) => {
   if (!(filterTerm || '').trim()) {
     return items
   }
@@ -168,7 +172,7 @@ const clearFilter = () => {
   setRouteQuery()
 }
 
-const setDisplayedItems = (items: Item[]) => {
+const setDisplayedItems = (items: T[]) => {
   displayedItems.value = items
 }
 
