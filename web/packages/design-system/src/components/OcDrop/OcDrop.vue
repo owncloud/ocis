@@ -514,7 +514,6 @@ defineExpose({ show, hide, tippy: tippyInstance })
       drop-id="oc-drop"
       toggle="#my_submenu_parent"
       mode="click"
-      style="max-width: 200px"
     >
       <oc-list class="user-menu-list">
         <li>
@@ -536,7 +535,6 @@ defineExpose({ show, hide, tippy: tippyInstance })
             position="right-start"
             isNested
             closeOnClick
-            style="max-width: 200px"
           >
             <oc-list class="user-menu-list">
               <li>

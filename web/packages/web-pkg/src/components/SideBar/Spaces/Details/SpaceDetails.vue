@@ -15,7 +15,6 @@
     <div
       v-if="showShareIndicators && hasShares && !resource.disabled"
       class="oc-flex oc-flex-middle oc-space-details-sidebar-members oc-mb-s oc-text-small"
-      style="gap: 15px"
     >
       <oc-button
         v-if="hasMemberShares"
@@ -245,6 +244,10 @@ watch(
     max-height: 150px;
     object-fit: cover;
     width: 100%;
+  }
+
+  &-members {
+    gap: 15px;
   }
 }
 

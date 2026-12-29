@@ -82,7 +82,7 @@ exports[`account page > public link context > should render a limited view 1`] =
               <div options="[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object]" model-value="[object Object]">
                 <!--v-if-->
                 <!--v-if-->
-                <div dir="auto" class="v-select vs--single vs--searchable oc-select" style="background: transparent;">
+                <div dir="auto" class="v-select vs--single vs--searchable oc-select">
                   <div id="vs1__combobox" class="vs__dropdown-toggle">
                     <div class="vs__selected-options"><span class="vs__selected"><!--v-if--> English <!--v-if--></span><input class="vs__search" id="oc-select-1" aria-autocomplete="list" aria-controls="vs1__listbox" type="search" autocomplete="off" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-label="Language" value=""></div>
                     <div class="vs__actions"><button type="button" class="vs__clear" title="Clear Selected" aria-label="Clear Selected" style="display: none;"><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">
@@ -110,7 +110,7 @@ exports[`account page > public link context > should render a limited view 1`] =
                 <div model-value="[object Object]" options="[object Object],[object Object],[object Object]">
                   <!--v-if-->
                   <!--v-if-->
-                  <div dir="auto" class="v-select vs--single vs--searchable oc-select" style="background: transparent;">
+                  <div dir="auto" class="v-select vs--single vs--searchable oc-select">
                     <div id="vs2__combobox" class="vs__dropdown-toggle">
                       <div class="vs__selected-options"><span class="vs__selected"><!--v-if--> Auto (same as system) <!--v-if--></span><input class="vs__search" id="oc-select-2" aria-autocomplete="list" aria-controls="vs2__listbox" type="search" autocomplete="off" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-label="Theme" value=""></div>
                       <div class="vs__actions"><button type="button" class="vs__clear" title="Clear Selected" aria-label="Clear Selected" style="display: none;"><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">
