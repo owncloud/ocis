@@ -28,9 +28,9 @@ Feature: List upload sessions via CLI command
       | postprocessing | POSTPROCESSING_STEPS             | virusscan |
       | antivirus      | ANTIVIRUS_INFECTED_FILE_HANDLING | abort     |
     And user "Alice" has uploaded file "filesForUpload/filesWithVirus/eicar.com" to "/virusFile.txt"
-    And the config "POSTPROCESSING_DELAY" has been set to "10s" for "postprocessing" service
     # Polls --processing list until virusFile.txt is absent (30s timeout). Replaces fixed 2s wait.
     And the administrator has waited until the file "virusFile.txt" has finished processing
+    And the config "POSTPROCESSING_DELAY" has been set to "10s" for "postprocessing" service
     And user "Alice" has uploaded file with content "uploaded content" to "/file1.txt"
     And user "Alice" has uploaded file with content "uploaded content" to "/file2.txt"
     When the administrator lists all the upload sessions with flag "processing"
@@ -124,8 +124,8 @@ Feature: List upload sessions via CLI command
       | postprocessing | POSTPROCESSING_STEPS             | virusscan |
       | antivirus      | ANTIVIRUS_INFECTED_FILE_HANDLING | abort     |
     And user "Alice" has uploaded file "filesForUpload/filesWithVirus/eicar.com" to "/virusFile.txt"
-    And the config "POSTPROCESSING_DELAY" has been set to "10s" for "postprocessing" service
     And the administrator has waited until the file "virusFile.txt" has finished processing
+    And the config "POSTPROCESSING_DELAY" has been set to "10s" for "postprocessing" service
     And user "Alice" has uploaded file with content "upload content" to "/file1.txt"
     When the administrator cleans upload sessions with the following flags:
       | processing=false |
