@@ -24,6 +24,7 @@
 
 use Behat\Behat\Hook\Scope\BeforeStepScope;
 use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\Exception\RequestException;
 use rdx\behatvars\BehatVariablesContext;
 use Behat\Behat\Hook\Scope\BeforeScenarioScope;
 use Behat\Behat\Hook\Scope\AfterScenarioScope;
@@ -3104,5 +3105,88 @@ class FeatureContext extends BehatVariablesContext {
 	 */
 	public function getTestTimezone(): DateTimeZone {
 		return new DateTimeZone(\date_default_timezone_get());
+	}
+
+	/**
+	 * @When /^user "([^"]*)" sends HTTP method "([^"]*)" to URL "([^"]*)" with body "([^"]*)" and headers$/
+	 *
+	 * @param string $user
+	 * @param string $verb
+	 * @param string $url
+	 * @param string $body
+	 * @param TableNode $headersTable
+	 *
+	 * @return void
+	 * @throws GuzzleException
+	 * @throws JsonException
+	 * @throws Exception
+	 */
+	public function userSendsHTTPMethodToUrlWithBodyAndHeaders(
+		string $user,
+		string $verb,
+		string $url,
+		string $body,
+		TableNode $headersTable,
+	): void {
+		$this->verifyTableNodeColumns(
+			$headersTable,
+			['header', 'value'],
+		);
+
+		$user = $this->getActualUsername($user);
+		$this->setResponse(
+			$this->sendRawRequestWithBodyAndHeaders(
+				$user,
+				$this->getPasswordForUser($user),
+				$verb,
+				$url,
+				$body,
+				$headersTable,
+			),
+		);
+	}
+
+	/**
+	 * @param string $user
+	 * @param string $password
+	 * @param string $verb
+	 * @param string $url
+	 * @param string $body
+	 * @param TableNode $headersTable
+	 *
+	 * @return ResponseInterface
+	 * @throws GuzzleException
+	 * @throws Exception
+	 */
+	private function sendRawRequestWithBodyAndHeaders(
+		string $user,
+		string $password,
+		string $verb,
+		string $url,
+		string $body,
+		TableNode $headersTable,
+	): ResponseInterface {
+		$this->verifyTableNodeColumns(
+			$headersTable,
+			['header', 'value'],
+		);
+		$url = $this->substituteInLineCodes($url, $user);
+		$fullUrl = $this->getBaseUrl() . "/" . \ltrim(\str_replace($this->getBaseUrl(), "", $url), "/");
+
+		$headers = $this->guzzleClientHeaders;
+		foreach ($headersTable as $row) {
+			$headers[$row['header']] = $row['value'];
+		}
+		$client = HttpRequestHelper::createClient($user, $password);
+		$request = HttpRequestHelper::createRequest($fullUrl, $verb, $headers, $body);
+		try {
+			return $client->send($request);
+		} catch (RequestException $e) {
+			$response = $e->getResponse();
+			if ($response === null) {
+				throw $e;
+			}
+			return $response;
+		}
 	}
 }
