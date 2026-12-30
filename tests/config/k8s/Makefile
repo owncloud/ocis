@@ -38,7 +38,9 @@ prepare-charts:
 		--from-file=web-config.json=$(CHART_REPO)/web-config.json || true
 	kubectl create configmap -n $(DOMAIN) ocis-translations \
 		--from-file=de_LC_MESSAGES_notifications.po=../translations/de/LC_MESSAGES/notifications.po \
-		--from-file=es_LC_MESSAGES_notifications.po=../translations/es/LC_MESSAGES/notifications.po || true
+		--from-file=es_LC_MESSAGES_notifications.po=../translations/es/LC_MESSAGES/notifications.po \
+		--from-file=de_LC_MESSAGES_userlog.po=../translations/de/LC_MESSAGES/userlog.po \
+		--from-file=es_LC_MESSAGES_userlog.po=../translations/es/LC_MESSAGES/userlog.po || true
 
 .PHONY: deploy-ocis
 deploy-ocis:
