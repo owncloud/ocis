@@ -35,12 +35,23 @@ then
 	RED_COLOR=":"
 	GREEN_COLOR=":"
 	YELLOW_COLOR=":"
+	RESET_COLOR=":"
 else
 	COLORS_OPTION="--colors"
-	RED_COLOR="tput setaf 1"
-	GREEN_COLOR="tput setaf 2"
-	YELLOW_COLOR="tput setaf 3"
+	# Use ANSI escape codes directly.
+	RED_COLOR="printf \033[1;31m"
+	GREEN_COLOR="printf \033[1;32m"
+	YELLOW_COLOR="printf \033[1;33m"
+	RESET_COLOR="printf \033[0m"
 fi
+
+# Print one line in the given color. The color is set and reset on every line because
+# the GitHub Actions log viewer does not carry ANSI colors across lines.
+color_line() {
+	local color_cmd="$1"
+	shift
+	${color_cmd}; printf '%s' "$*"; ${RESET_COLOR}; printf '\n'
+}
 
 # The following environment variables can be specified:
 #
@@ -224,7 +235,7 @@ function run_behat_tests() {
 		# So exit the tests and do not lint expected failures when undefined steps exist.
 		if [[ ${SCENARIO_RESULTS} == *"undefined"* ]]
 		then
-			${RED_COLOR}; echo -e "Undefined steps: There were some undefined steps found."
+			color_line "${RED_COLOR}" "Undefined steps: There were some undefined steps found."
 			exit 1
 		fi
 		# If there were no scenarios in the requested suite or feature that match
@@ -655,26 +666,43 @@ then
 	echo "runsh: Exit code after checking expected failures: ${FINAL_EXIT_STATUS}"
 fi
 
+if [ "${UNEXPECTED_FAILURE}" = true ] || [ "${UNEXPECTED_SUCCESS}" = true ] || [ "${UNEXPECTED_BEHAT_EXIT_STATUS}" = true ]
+then
+	echo ""
+	color_line "${RED_COLOR}" "============================================================"
+	color_line "${RED_COLOR}" "runsh: THE TEST RUN FAILED - details below"
+	color_line "${RED_COLOR}" "============================================================"
+fi
+
 if [ "${UNEXPECTED_FAILURE}" = true ]
 then
-	${YELLOW_COLOR}; echo "runsh: Total unexpected failed scenarios throughout the test run:"
-	${RED_COLOR}; printf "%s\n" "${UNEXPECTED_FAILED_SCENARIOS[@]}"
+	color_line "${RED_COLOR}" "runsh: UNEXPECTED FAILURES - these scenarios failed and are NOT listed as expected failures:"
+	for scenario in "${UNEXPECTED_FAILED_SCENARIOS[@]}"
+	do
+		color_line "${RED_COLOR}" "  - ${scenario}"
+	done
 else
-	${GREEN_COLOR}; echo "runsh: There were no unexpected failures."
+	color_line "${GREEN_COLOR}" "runsh: There were no unexpected failures."
 fi
 
 if [ "${UNEXPECTED_SUCCESS}" = true ]
 then
-	${YELLOW_COLOR}; echo "runsh: Total unexpected passed scenarios throughout the test run:"
-	${RED_COLOR}; printf "%s\n" "${ACTUAL_UNEXPECTED_PASS[@]}"
+	color_line "${RED_COLOR}" "runsh: UNEXPECTED PASSES - these scenarios passed but are listed as expected failures (remove them from the expected-failures file):"
+	for scenario in "${ACTUAL_UNEXPECTED_PASS[@]}"
+	do
+		color_line "${RED_COLOR}" "  - ${scenario}"
+	done
 else
-	${GREEN_COLOR}; echo "runsh: There were no unexpected success."
+	color_line "${GREEN_COLOR}" "runsh: There were no unexpected success."
 fi
 
 if [ "${UNEXPECTED_BEHAT_EXIT_STATUS}" = true ]
 then
-	${YELLOW_COLOR}; echo "runsh: The following Behat test runs exited with non-zero status:"
-	${RED_COLOR}; printf "%s\n" "${UNEXPECTED_BEHAT_EXIT_STATUSES[@]}"
+	color_line "${YELLOW_COLOR}" "runsh: The following Behat test runs exited with non-zero status:"
+	for status in "${UNEXPECTED_BEHAT_EXIT_STATUSES[@]}"
+	do
+		color_line "${RED_COLOR}" "  - ${status}"
+	done
 fi
 
 exit ${FINAL_EXIT_STATUS}
