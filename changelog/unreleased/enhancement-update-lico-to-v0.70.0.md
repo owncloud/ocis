@@ -11,4 +11,5 @@ as `X-Requested-Audience`, `X-Requested-Scope`, `X-Requested-Flow` and
 `X-Requested-Prompt`. Only validated values stay in `X-Audience` and
 `X-Scope`. The backend service has to read the new headers.
 
+https://github.com/owncloud/ocis/pull/13881
 https://github.com/owncloud/ocis/pull/13859
