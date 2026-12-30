@@ -10,7 +10,7 @@
         <div id="shares-links" class="oc-flex oc-flex-middle oc-flex-wrap oc-mr-m">
           <span class="oc-mr-s" v-text="$gettext('Federated shares:')" />
           <oc-button
-            :aria-current="$gettext('Federated shares with me')"
+            :aria-label="$gettext('Federated shares with me')"
             appearance="raw"
             class="oc-p-s oc-mr-s"
             @click="toSharedWithMe"
@@ -19,7 +19,7 @@
             <span v-text="$gettext('with me')" />
           </oc-button>
           <oc-button
-            :aria-current="$gettext('Federated shares with me')"
+            :aria-label="$gettext('Federated shares with others')"
             appearance="raw"
             class="oc-p-s"
             @click="toSharedWithOthers"

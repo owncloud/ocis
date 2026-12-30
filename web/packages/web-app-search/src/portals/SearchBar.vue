@@ -113,7 +113,6 @@
                 :key="providerSearchResultValue.id"
                 role="option"
                 :aria-selected="isPreviewElementActive(providerSearchResultValue.id)"
-                :aria-label="getAriaLabelForResult(providerSearchResultValue)"
                 :data-search-id="providerSearchResultValue.id"
                 :class="{
                   active: isPreviewElementActive(providerSearchResultValue.id)
@@ -286,18 +285,6 @@ function getTextFromActivePreview() {
   }
 
   return unref(originalTerm)
-}
-
-function getAriaLabelForResult(providerSearchResultValue: any) {
-  const name = providerSearchResultValue?.data?.name
-  if (name) {
-    return name
-  }
-  const title = providerSearchResultValue?.data?.title || providerSearchResultValue?.title
-  if (title) {
-    return title
-  }
-  return providerSearchResultValue?.id.toString() ?? ''
 }
 
 function onKeyUpUp() {

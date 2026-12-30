@@ -54,7 +54,7 @@
         </div>
         <oc-button
           v-if="memberCount"
-          :aria-label="$gettext('Open context menu and show members')"
+          :aria-label="`${memberCountString}. ${$gettext('Open context menu and show members')}`"
           appearance="raw"
           @click="openSideBarSharePanel"
         >

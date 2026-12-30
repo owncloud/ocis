@@ -6,8 +6,8 @@
       v-oc-tooltip="$gettext('My Account')"
       class="oc-topbar-personal"
       appearance="raw"
-      :aria-label="$gettext('My Account')"
     >
+      <span class="oc-invisible-sr" v-text="$gettext('My Account')" />
       <avatar-image
         v-if="onPremisesSamAccountName"
         class="oc-topbar-avatar oc-topbar-personal-avatar oc-flex-inline oc-flex-center oc-flex-middle"

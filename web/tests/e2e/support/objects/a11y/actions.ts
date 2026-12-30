@@ -82,6 +82,17 @@ export const selectors = {
 }
 
 const a11yRuleTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice']
+// rules that are experimental (off by default) in older axe-core versions but enabled by default in newer ones
+const a11yEnabledRules = ['label-content-name-mismatch']
+
+// AxeBuilder#disableRules replaces any previously configured rule options,
+// so enabled and disabled rules are passed together via AxeBuilder#options
+const getRuleOptions = (disabledRules: string[] = []) => ({
+  rules: {
+    ...Object.fromEntries(a11yEnabledRules.map((rule) => [rule, { enabled: true }])),
+    ...Object.fromEntries(disabledRules.map((rule) => [rule, { enabled: false }]))
+  }
+})
 // decide which tags should be included in the default configuration of axebuilder
 
 export const analyzeAccessibilityConformityViolations = async (args: {
@@ -95,11 +106,10 @@ export const analyzeAccessibilityConformityViolations = async (args: {
 
   const { page, include, disabledRules } = args
 
-  const axeBuilder = new AxeBuilder({ page }).withTags(a11yRuleTags).include(include)
-
-  if (disabledRules?.length) {
-    axeBuilder.disableRules(disabledRules)
-  }
+  const axeBuilder = new AxeBuilder({ page })
+    .options(getRuleOptions(disabledRules))
+    .withTags(a11yRuleTags)
+    .include(include)
 
   const a11yResult = await axeBuilder.analyze()
 
@@ -124,7 +134,10 @@ export const analyzeAccessibilityConformityViolationsWithExclusions = async (arg
 
   const { page, include, exclude } = args
 
-  const axeBuilder = new AxeBuilder({ page }).withTags(a11yRuleTags).include(include)
+  const axeBuilder = new AxeBuilder({ page })
+    .options(getRuleOptions())
+    .withTags(a11yRuleTags)
+    .include(include)
 
   if (typeof exclude == 'string') {
     // excluding single selector
