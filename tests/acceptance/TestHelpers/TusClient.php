@@ -52,7 +52,6 @@ class TusClient {
 	private string $apiPath = '/files';
 	private string $key = '';
 	private string $fileName = '';
-	private string $checksum = '';
 
 	/**
 	 * @var array
@@ -80,16 +79,12 @@ class TusClient {
 	/**
 	 * Builds the Upload-Checksum header value: "<algorithm> <base64 or raw digest>"
 	 *
+	 * @param string $data
+	 *
 	 * @return string
 	 */
-	private function getUploadChecksumHeader(): string {
-		if ($this->checksum !== '') {
-			return $this->checksumAlgorithm . ' ' . base64_encode($this->checksum);
-		}
-		$hash = hash_file($this->checksumAlgorithm, $this->filePath, true);
-		if ($hash === false) {
-			throw new RuntimeException("Cannot checksum file: $this->filePath");
-		}
+	private function getUploadChecksumHeader(string $data): string {
+		$hash = hash($this->checksumAlgorithm, $data, true);
 		return $this->checksumAlgorithm . ' ' . base64_encode($hash);
 	}
 
@@ -225,19 +220,6 @@ class TusClient {
 	}
 
 	/**
-	 * Overrides the checksum sent in Upload-Checksum, instead of hashing the file.
-	 * The vaule is base64-encoded when the header is built.
-	 *
-	 * @param string $checksum
-	 *
-	 * @return $this
-	 */
-	public function setChecksum(string $checksum): static {
-		$this->checksum = $checksum;
-		return $this;
-	}
-
-	/**
 	 * Sets the local file to upload and the name it should get on the server.
 	 * Also, records the file name in the upload metadata.
 	 *
@@ -271,16 +253,19 @@ class TusClient {
 	 */
 	public function createWithUploadRR(string $key, int $bytes = -1): ResponseInterface {
 		$bytes = $bytes < 0 ? $this->fileSize : $bytes;
-		$headers = $this->headers + [
-			'Upload-Length' => $this->fileSize,
-			'Upload-Key' => $key,
-			'Upload-Checksum' => $this->getUploadChecksumHeader(),
-			'Upload-Metadata' => $this->getUploadMetadataHeader(),
-		];
+
 		$data = '';
 		if ($bytes > 0) {
 			$data = $this->getData(0, $bytes);
+		}
 
+		$headers = $this->headers + [
+			'Upload-Length' => $this->fileSize,
+			'Upload-Key' => $key,
+			'Upload-Checksum' => $this->getUploadChecksumHeader($data),
+			'Upload-Metadata' => $this->getUploadMetadataHeader(),
+		];
+		if ($bytes > 0) {
 			$headers += [
 				'Content-Type' => 'application/offset+octet-stream',
 				'Content-Length' => \strlen($data),
@@ -332,7 +317,7 @@ class TusClient {
 		$headers = $this->headers + [
 			'Content-Type' => 'application/offset+octet-stream',
 			'Content-Length' => \strlen($data),
-			'Upload-Checksum' => $this->getUploadChecksumHeader(),
+			'Upload-Checksum' => $this->getUploadChecksumHeader($data),
 			'Upload-Offset' => $offset,
 		];
 
