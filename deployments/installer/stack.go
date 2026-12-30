@@ -52,9 +52,10 @@ type Route struct {
 	Exclude    string // regular expression of paths the proxy does not forward
 }
 
-// collaboraRESTPaths matches the Collabora conversion and document structure
-// endpoints. oCIS does not use them, so the proxy does not forward them.
-const collaboraRESTPaths = `^/(cool|lool)/(convert-to|extract-link-targets|extract-document-structure|transform-document-structure|get-thumbnail)`
+// collaboraRESTPaths matches the Collabora conversion, document structure and
+// search result rendering endpoints. oCIS does not use them, so the proxy does
+// not forward them.
+const collaboraRESTPaths = `^/(cool|lool)/(convert-to|extract-link-targets|extract-document-structure|transform-document-structure|get-thumbnail|render-search-result)`
 
 // NetDef is a docker network.
 type NetDef struct {

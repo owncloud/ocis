@@ -47,6 +47,7 @@ func TestCollaboraRESTPathsNotForwarded(t *testing.T) {
 		"/cool/extract-document-structure":       true,
 		"/cool/transform-document-structure":     true,
 		"/cool/get-thumbnail":                    true,
+		"/cool/render-search-result":             true,
 		"/hosting/discovery":                     false,
 		"/browser/dist/cool.html":                false,
 		"/cool/https%3A%2F%2Fwopi/ws":            false,
