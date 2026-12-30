@@ -98,5 +98,86 @@ test.describe(
 
       await ui.userClosesFileViewer({ stepUser: 'Alice' })
     })
+
+    test('Drive and Vault project space files appear only in their own mode in search results', async () => {
+      await api.usersHaveBeenCreated({ stepUser: 'Admin', users: ['Alice'] })
+      await api.userHasAssignedRolesToUsers({
+        stepUser: 'Admin',
+        users: [{ id: 'Alice', role: 'Space Admin' }]
+      })
+
+      await ui.userLogsIn({ stepUser: 'Alice' })
+
+      await api.userHasCreatedProjectSpaces({
+        stepUser: 'Alice',
+        spaces: [{ name: 'team', id: 'team.1' }]
+      })
+      await ui.userNavigatesToSpace({ stepUser: 'Alice', space: 'team.1' })
+      await ui.userCreatesResources({
+        stepUser: 'Alice',
+        resources: [
+          {
+            name: 'drive-search-file.txt',
+            type: 'txtFile',
+            content: 'This is the Drive test file.'
+          }
+        ]
+      })
+
+      await userEntersVault('Alice')
+
+      await ui.userNavigatesToSpacesPage({ stepUser: 'Alice' })
+      await ui.userCreatesProjectSpaces({
+        stepUser: 'Alice',
+        spaces: [{ name: 'team', id: 'team.2' }]
+      })
+
+      await ui.userNavigatesToSpace({ stepUser: 'Alice', space: 'team.2' })
+      await ui.userCreatesResources({
+        stepUser: 'Alice',
+        resources: [
+          {
+            name: 'vault-search-file.txt',
+            type: 'txtFile',
+            content: 'This is the Vault test file.'
+          }
+        ]
+      })
+
+      await ui.userSearchesGloballyWithFilter({
+        stepUser: 'Alice',
+        keyword: 'search-file',
+        filter: searchScope.allFiles
+      })
+      await ui.userShouldSeeResources({
+        listType: resourcePage.searchList,
+        stepUser: 'Alice',
+        resources: ['vault-search-file.txt']
+      })
+      await ui.userShouldNotSeeTheResources({
+        listType: resourcePage.searchList,
+        stepUser: 'Alice',
+        resources: ['drive-search-file.txt']
+      })
+
+      await ui.userSwitchesToDriveMode({ stepUser: 'Alice' })
+      await ui.userIsInDriveMode({ stepUser: 'Alice' })
+
+      await ui.userSearchesGloballyWithFilter({
+        stepUser: 'Alice',
+        keyword: 'search-file',
+        filter: searchScope.allFiles
+      })
+      await ui.userShouldSeeResources({
+        listType: resourcePage.searchList,
+        stepUser: 'Alice',
+        resources: ['drive-search-file.txt']
+      })
+      await ui.userShouldNotSeeTheResources({
+        listType: resourcePage.searchList,
+        stepUser: 'Alice',
+        resources: ['vault-search-file.txt']
+      })
+    })
   }
 )
