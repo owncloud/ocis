@@ -66,8 +66,10 @@ services:
         fi
         if [ ! -f /keys/proof_key ]; then
           openssl genrsa -out /keys/proof_key 2048
-          chmod 644 /keys/proof_key
         fi
+        # only the user Collabora runs as (uid 1001 in the collabora/code image) may read the key
+        chown 1001:1001 /keys/proof_key
+        chmod 600 /keys/proof_key
     volumes:
       - ${COLLABORA_CONFIG_DIR:-./config/collabora}:/keys
 
@@ -100,7 +102,8 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.collabora.entrypoints=https"
-      - "traefik.http.routers.collabora.rule=Host(`${COLLABORA_DOMAIN:-collabora.owncloud.test}`)"
+      # oCIS does not use the conversion, document structure and search result rendering endpoints of Collabora, so the proxy does not forward them
+      - "traefik.http.routers.collabora.rule=Host(`${COLLABORA_DOMAIN:-collabora.owncloud.test}`) && !PathRegexp(`^/(cool|lool)/(convert-to|extract-link-targets|extract-document-structure|transform-document-structure|get-thumbnail|render-search-result)`)"
       - "traefik.http.routers.collabora.tls.certresolver=http"
       - "traefik.http.routers.collabora.service=collabora"
       - "traefik.http.services.collabora.loadbalancer.server.port=9980"

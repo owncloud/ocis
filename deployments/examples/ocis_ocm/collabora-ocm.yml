@@ -57,12 +57,37 @@ services:
       driver: ${LOG_DRIVER:-local}
     restart: always
 
+  # Since collabora/code 26.x, the image ships without a shell (no /bin/bash, no /bin/sh) and
+  # without the "coolconfig" helper that used to generate the WOPI proof key on startup.
+  # This one-shot container generates and persists that key on the host before "collabora-ocm" starts.
+  collabora-ocm-proof-key-init:
+    image: alpine/openssl:latest
+    user: root
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -e /keys/proof_key ] && ! openssl rsa -in /keys/proof_key -check -noout >/dev/null 2>&1; then
+          echo "/keys/proof_key is missing, not a regular file, or invalid; regenerating" >&2
+          rm -rf /keys/proof_key
+        fi
+        if [ ! -f /keys/proof_key ]; then
+          openssl genrsa -out /keys/proof_key 2048
+        fi
+        # only the user Collabora runs as (uid 1001 in the collabora/code image) may read the key
+        chown 1001:1001 /keys/proof_key
+        chmod 600 /keys/proof_key
+    volumes:
+      - ./config/collabora:/keys
+
   collabora-ocm:
-    image: collabora/code:24.04.12.3.1
+    image: collabora/code:26.04.3.1.1
     # Collabora only needs to talk to the proxy (which forwards to the collaboration service), so it
     # lives on a dedicated, internal network and is not attached to the network shared with other services.
     networks:
       collabora-ocm-net:
+    depends_on:
+      collabora-ocm-proof-key-init:
+        condition: service_completed_successfully
     environment:
       aliasgroup1: https://${WOPISERVER_OCM_DOMAIN:-wopiserver.ocm.owncloud.test}:443
       DONT_GEN_SSL_CERT: "YES"
@@ -78,21 +103,22 @@ services:
     volumes:
       # hardened configuration, restricts the hosts Collabora is allowed to talk to
       - ./config/coolwsd/coolwsd.xml:/etc/coolwsd/coolwsd.xml:ro
+      - ./config/collabora/proof_key:/etc/coolwsd/proof_key:ro
     cap_add:
       - MKNOD
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.collabora-ocm.entrypoints=https"
-      - "traefik.http.routers.collabora-ocm.rule=Host(`${COLLABORA_OCM_DOMAIN:-collabora.ocm.owncloud.test}`)"
+      # oCIS does not use the conversion, document structure and search result rendering endpoints of Collabora, so the proxy does not forward them
+      - "traefik.http.routers.collabora-ocm.rule=Host(`${COLLABORA_OCM_DOMAIN:-collabora.ocm.owncloud.test}`) && !PathRegexp(`^/(cool|lool)/(convert-to|extract-link-targets|extract-document-structure|transform-document-structure|get-thumbnail|render-search-result)`)"
       - "traefik.http.routers.collabora-ocm.tls.certresolver=http"
       - "traefik.http.routers.collabora-ocm.service=collabora-ocm"
       - "traefik.http.services.collabora-ocm.loadbalancer.server.port=9980"
     logging:
       driver: ${LOG_DRIVER:-local}
     restart: always
-    command: ["bash", "-c", "coolconfig generate-proof-key ; /start-collabora-online.sh"]
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:9980/hosting/discovery" ]
+      test: ["CMD", "/usr/bin/coolwsd", "--probe"]
 
 networks:
   collabora-ocm-net:

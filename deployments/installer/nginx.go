@@ -15,16 +15,17 @@ func RenderNginx(s *Settings, dir string) string {
 	type site struct {
 		name          string
 		public, local int
+		exclude       string // regular expression of paths that are not forwarded
 	}
-	sites := []site{{"oCIS", s.HTTPSPort, localOcisPort}}
+	sites := []site{{"oCIS", s.HTTPSPort, localOcisPort, ""}}
 	switch s.Office {
 	case OfficeCollabora:
-		sites = append(sites, site{"Collabora", s.CollaboraPort, localCollaboraPort})
+		sites = append(sites, site{"Collabora", s.CollaboraPort, localCollaboraPort, collaboraRESTPaths})
 	case OfficeOnlyOffice:
-		sites = append(sites, site{"OnlyOffice", s.OnlyOfficePort, localOnlyOfficePort})
+		sites = append(sites, site{"OnlyOffice", s.OnlyOfficePort, localOnlyOfficePort, ""})
 	}
 	if s.Keycloak {
-		sites = append(sites, site{"Keycloak", s.KeycloakPort, localKeycloakPort})
+		sites = append(sites, site{"Keycloak", s.KeycloakPort, localKeycloakPort, ""})
 	}
 
 	cert := "/etc/letsencrypt/live/" + s.Domain
@@ -73,7 +74,7 @@ server {
     proxy_request_buffering off;
     proxy_read_timeout 3600s;
     proxy_send_timeout 3600s;
-
+%s
     location / {
         proxy_pass http://127.0.0.1:%d;
         proxy_http_version 1.1;
@@ -86,7 +87,7 @@ server {
         proxy_set_header Connection $ocis_connection_upgrade;
     }
 }
-`, st.name, st.public, st.public, s.Domain, cert, cert, st.local)
+`, st.name, st.public, st.public, s.Domain, cert, cert, excludeLocation(st.exclude), st.local)
 	}
 	if s.HTTPSPort == 443 {
 		fmt.Fprintf(&b, `
@@ -101,4 +102,13 @@ server {
 `, s.Domain)
 	}
 	return b.String()
+}
+
+// excludeLocation is an nginx location that answers paths matching re with
+// 404 instead of forwarding them.
+func excludeLocation(re string) string {
+	if re == "" {
+		return ""
+	}
+	return "\n    location ~ \"" + re + "\" { return 404; }\n"
 }

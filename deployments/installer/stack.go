@@ -49,7 +49,13 @@ type Route struct {
 	TargetPort int
 	Network    string // docker network name Traefik uses to reach Target
 	Headers    []KV
+	Exclude    string // regular expression of paths the proxy does not forward
 }
+
+// collaboraRESTPaths matches the Collabora conversion, document structure and
+// search result rendering endpoints. oCIS does not use them, so the proxy does
+// not forward them.
+const collaboraRESTPaths = `^/(cool|lool)/(convert-to|extract-link-targets|extract-document-structure|transform-document-structure|get-thumbnail|render-search-result)`
 
 // NetDef is a docker network.
 type NetDef struct {
@@ -250,7 +256,7 @@ func BuildStack(s *Settings, project string) *Stack {
 	case OfficeCollabora:
 		st.Networks = append(st.Networks, NetDef{Key: netCollabora, Internal: true})
 		traefik.Networks = append(traefik.Networks, NetRef{Key: netCollabora})
-		st.Routes = append(st.Routes, Route{Name: "collabora", EntryPoint: "collabora", Port: s.CollaboraPort, Target: "collabora", TargetPort: 9980, Network: st.netName(netCollabora)})
+		st.Routes = append(st.Routes, Route{Name: "collabora", EntryPoint: "collabora", Port: s.CollaboraPort, Target: "collabora", TargetPort: 9980, Network: st.netName(netCollabora), Exclude: collaboraRESTPaths})
 		st.Services = append(st.Services,
 			collaborationService(s, "collaboration", "CollaboraOnline", "Collabora", s.CollaboraURL(), s.CollaboraURL()+"/favicon.ico", insecure,
 				[]NetRef{{Key: netOcis}, {Key: netCollabora}}, "collabora"),
@@ -493,11 +499,15 @@ func (st *Stack) service(name string) *Service {
 
 // rule matches the requests a route serves. With Let's Encrypt the domain
 // must be named so Traefik knows which certificate to request.
-func routeRule(s *Settings) string {
+func routeRule(s *Settings, r Route) string {
+	rule := "PathPrefix(`/`)"
 	if s.TLS == TLSLetsEncrypt {
-		return "Host(`" + s.Domain + "`)"
+		rule = "Host(`" + s.Domain + "`)"
 	}
-	return "PathPrefix(`/`)"
+	if r.Exclude != "" {
+		rule += " && !PathRegexp(`" + r.Exclude + "`)"
+	}
+	return rule
 }
 
 func routeLabels(s *Settings, r Route) []string {
@@ -506,7 +516,7 @@ func routeLabels(s *Settings, r Route) []string {
 		"traefik.enable=true",
 		"traefik.docker.network=" + r.Network,
 		p + ".entrypoints=" + r.EntryPoint,
-		p + ".rule=" + routeRule(s),
+		p + ".rule=" + routeRule(s, r),
 		p + ".service=" + r.Name,
 		p + ".tls=true",
 	}
