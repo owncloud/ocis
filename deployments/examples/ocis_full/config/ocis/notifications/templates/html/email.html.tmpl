@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>ownCloud</title>
+<style>.cta a{color:#041E42;font-weight:700;text-decoration:underline}</style>
+</head>
+<body style="margin:0;padding:0;background-color:#F4F6F9;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F4F6F9;">
+<tr><td align="center" style="padding:24px 12px;background-color:#F4F6F9;">
+<table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:600px;word-wrap:break-word;word-break:break-word;background-color:#FFFFFF;border:1px solid #E2E6ED;">
+<tr><td style="padding:24px 32px 12px 32px;background-color:#FFFFFF;border-bottom:4px solid #E56F35;font-family:'Source Sans 3','Source Sans Pro',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;color:#041E42;"><img src="cid:owncloud-logo.png" alt="ownCloud - a Kiteworks Company" width="180" style="display:block;border:0;width:180px;max-width:100%;height:auto;"></td></tr>
+<tr><td style="padding:28px 32px 0 32px;background-color:#FFFFFF;font-family:'Source Sans 3','Source Sans Pro',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:20px;line-height:1.3;font-weight:700;color:#041E42;">{{ .Greeting }}</td></tr>
+<tr><td style="padding:12px 32px 0 32px;background-color:#FFFFFF;font-family:'Source Sans 3','Source Sans Pro',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#55606C;">{{ .MessageBody }}</td></tr>
+{{- if .CallToAction }}
+<tr><td style="padding:24px 32px 0 32px;background-color:#FFFFFF;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td class="cta" style="padding:16px 20px;background-color:#F4F6F9;border-left:4px solid #E56F35;font-family:'Source Sans 3','Source Sans Pro',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#041E42;">{{ .CallToAction }}</td></tr></table></td></tr>
+{{- end }}
+<tr><td style="padding:32px 0 0 0;background-color:#FFFFFF;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td style="padding:20px 32px;background-color:#041E42;border-bottom:6px solid #E56F35;font-family:'Source Sans 3','Source Sans Pro',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#FFFFFF;">ownCloud - a Kiteworks Company. Open Source. Original. Yours.</td></tr></table></td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

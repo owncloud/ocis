@@ -52,6 +52,8 @@ jobs:
               .github/workflows/*) DOCS_ONLY=false; break ;;
               # LDAP seed and schemas mounted by the external LDAP acceptance tests
               deployments/examples/ocis_ldap/config/ldap/*) DOCS_ONLY=false; break ;;
+              # Branded email templates rendered by the notifications unit tests
+              deployments/examples/ocis_full/config/ocis/notifications/*) DOCS_ONLY=false; break ;;
               .github/*|.vscode/*|changelog/*|docs/*|deployments/*) ;;
               */CHANGELOG.md|*/CONTRIBUTING.md|*/README.md|CHANGELOG.md|CONTRIBUTING.md|LICENSE|README.md) ;;
               *) DOCS_ONLY=false; break ;;

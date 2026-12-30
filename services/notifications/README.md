@@ -46,6 +46,17 @@ Custom email templates referenced via `NOTIFICATIONS_EMAIL_TEMPLATE_PATH` must a
 The `templates/html` subfolder contains a default HTML template provided by ocis. When using a custom HTML template, hosted images can either be linked with standard HTML code like ```<img src="https://raw.githubusercontent.com/owncloud/core/master/core/img/logo-mail.gif" alt="logo-mail"/>``` or embedded as a CID source ```<img src="cid:logo-mail.gif" alt="logo-mail"/>```. In the latter case, image files must be located in the `templates/html/img` subfolder. Supported embedded image types are png, jpeg, and gif.
 Consider that embedding images via a CID resource may not be fully supported in all email web clients.
 
+### Limits of custom templates
+
+Limitations that come from how templates are processed:
+
+-   Templates are parsed with `html/template`, which removes HTML comments. Outlook conditional comments (`<!--[if mso]>`) therefore cannot be used.
+-   Only `{{ .Greeting }}`, `{{ .MessageBody }}` and `{{ .CallToAction }}` are available. Grouped mails have no call to action.
+-   Every png, jpeg and gif in `templates/html/img/` is attached to every mail, and the folder must exist.
+-   Inline images must be written as `<img src="cid:<file name>">` with double quotes. The mail library rewrites exactly this pattern to the generated Content-ID of the attached file.
+
+For a complete branded template set, see the [ocis_full example](https://github.com/owncloud/ocis/tree/master/deployments/examples/ocis_full#branded-email-template).
+
 ## Sending Grouped Emails
 
 The `notification` service can initiate sending emails based on events stored in the configured store that are grouped into a `daily` or `weekly` bucket. These groups contain events that get populated e.g. when the user configures `daily` or `weekly` email notifications in his personal settings in the web UI. If a user does not define any of the named groups for notification events, no event is stored.
