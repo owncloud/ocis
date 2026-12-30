@@ -75,8 +75,8 @@ importers:
         version: 3.18.6
     devDependencies:
       '@axe-core/playwright':
-        specifier: ^4.14.1
-        version: 4.14.1(playwright-core@1.66.1)
+        specifier: 4.12.1
+        version: 4.12.1(playwright-core@1.66.1)
       '@babel/core':
         specifier: 7.29.21
         version: 7.29.21
@@ -144,8 +144,8 @@ importers:
         specifier: 2.6.0
         version: 2.6.0(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@5.9.3))
       axe-core:
-        specifier: ^4.14.1
-        version: 4.14.1
+        specifier: 4.12.1
+        version: 4.12.1
       browserslist-to-esbuild:
         specifier: ^2.1.1
         version: 2.1.1(browserslist@4.28.7)
@@ -1366,9 +1366,8 @@ packages:
   '@asamuzakjp/nwsapi@2.3.9':
     resolution: {integrity: sha512-n8GuYSrI9bF7FFZ/SjhwevlHc8xaVlb/7HmHelnc/PZXBD2ZR49NnN9sMMuDdEGPeeRQ5d0hqlSlEpgCX3Wl0Q==}
 
-  '@axe-core/playwright@4.14.1':
-    resolution: {integrity: sha512-cSN1ijrWLnlOof22sPN4RtWGSoPpt7GzOVyOKomyhnPsy1fPNoRdBiJAUziuCRs8KoK50kKufiMUFt7itAuwOg==}
-    engines: {node: '>=22.12.0'}
+  '@axe-core/playwright@4.12.1':
+    resolution: {integrity: sha512-rMd7xriptqKpP+w5265i4Hdkv2X5kbu6uiBi/B2I7uf3hieRBM3qDCfaKPtxfiYb2mKXfF+yLODJwIx+Jv1GDw==}
     peerDependencies:
       playwright-core: '>= 1.0.0'
 
@@ -4179,8 +4178,8 @@ packages:
     resolution: {integrity: sha512-zJAaP9zxTcvTHRlejau3ZOY4V7SRpiByf3/dxx2uyKxxor19tpmpV2QRsTKikckwhaPmr2dVpxxMr7jOCYVp5g==}
     engines: {node: '>=6.0.0'}
 
-  axe-core@4.14.1:
-    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
+  axe-core@4.12.1:
+    resolution: {integrity: sha512-s7iGf5GaVMxEG0ENN9x+xTr7GFZCb1ZP/1uATUpCEK2X78nDB3RwbtFCo9pGAf9ru+VwoQ464DkaLEeRM08wJA==}
     engines: {node: '>=4'}
 
   babel-core@7.0.0-bridge.0:
@@ -8321,9 +8320,9 @@ snapshots:
 
   '@asamuzakjp/nwsapi@2.3.9': {}
 
-  '@axe-core/playwright@4.14.1(playwright-core@1.66.1)':
+  '@axe-core/playwright@4.12.1(playwright-core@1.66.1)':
     dependencies:
-      axe-core: 4.14.1
+      axe-core: 4.12.1
       playwright-core: 1.66.1
 
   '@babel/code-frame@7.29.20':
@@ -11641,7 +11640,7 @@ snapshots:
 
   await-to-js@3.0.0: {}
 
-  axe-core@4.14.1: {}
+  axe-core@4.12.1: {}
 
   babel-core@7.0.0-bridge.0(@babel/core@7.29.21):
     dependencies:
