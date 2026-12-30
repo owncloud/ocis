@@ -122,6 +122,7 @@ func TestSearchErrorResponse(t *testing.T) {
 	}{
 		{"bad request", merrors.BadRequest("search", "empty query provided"), http.StatusBadRequest, "empty query provided"},
 		{"forbidden", merrors.Forbidden("search", "vault search requires multi-factor authentication"), http.StatusForbidden, "vault search requires multi-factor authentication"},
+		{"not found", merrors.NotFound("search", "space not found"), http.StatusNotFound, "space not found"},
 		{"anything else", merrors.InternalServerError("search", "boom"), http.StatusInternalServerError, "could not get search results"},
 	}
 	for _, tt := range tests {

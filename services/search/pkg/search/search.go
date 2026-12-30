@@ -11,9 +11,11 @@ import (
 	rpc "github.com/cs3org/go-cs3apis/cs3/rpc/v1beta1"
 	provider "github.com/cs3org/go-cs3apis/cs3/storage/provider/v1beta1"
 	"github.com/owncloud/reva/v2/pkg/conversions"
+	revactx "github.com/owncloud/reva/v2/pkg/ctx"
 	"github.com/owncloud/reva/v2/pkg/rgrpc/todo/pool"
 	"github.com/owncloud/reva/v2/pkg/storage/utils/grants"
 	"github.com/owncloud/reva/v2/pkg/utils"
+	"google.golang.org/grpc/metadata"
 
 	"github.com/owncloud/ocis/v2/ocis-pkg/log"
 	searchmsg "github.com/owncloud/ocis/v2/protogen/gen/ocis/messages/search/v0"
@@ -97,7 +99,17 @@ func getAuthContext(ctx context.Context, serviceAccountID string, gatewaySelecto
 		return nil, err
 	}
 
-	return utils.GetServiceUserContextWithContext(ctx, gatewayClient, serviceAccountID, secret)
+	token, err := utils.GetServiceUserToken(ctx, gatewayClient, serviceAccountID, secret)
+	if err != nil {
+		return nil, err
+	}
+
+	// Replace the token instead of appending it: the context of a search request already carries the
+	// token of the searching user, and the first token in the metadata is the one that is used.
+	md, _ := metadata.FromOutgoingContext(ctx)
+	md = md.Copy()
+	md.Set(revactx.TokenHeader, token)
+	return metadata.NewOutgoingContext(ctx, md), nil
 }
 
 func statResource(ctx context.Context, ref *provider.Reference, gatewaySelector pool.Selectable[gateway.GatewayAPIClient]) (*provider.StatResponse, error) {
