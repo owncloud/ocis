@@ -37,6 +37,7 @@ type webForm struct {
 	Search             bool   `json:"search"`
 	Antivirus          bool   `json:"antivirus"`
 	Vault              bool   `json:"vault"`
+	Extensions         bool   `json:"extensions"`
 	Mail               bool   `json:"mail"`
 	SMTPHost           string `json:"smtpHost"`
 	SMTPPort           int    `json:"smtpPort"`
@@ -59,7 +60,7 @@ type webForm struct {
 func formFromSettings(s *Settings) webForm {
 	f := webForm{
 		Runtime: s.Runtime, Access: "local", Channel: s.Channel, Domain: s.Domain, Email: s.Email, Office: s.Office,
-		Search: s.Search, Antivirus: s.Antivirus, Vault: s.Vault,
+		Search: s.Search, Antivirus: s.Antivirus, Vault: s.Vault, Extensions: s.Extensions,
 		Mail: s.SMTPHost != "", SMTPHost: s.SMTPHost, SMTPPort: s.SMTPPort, SMTPEncryption: s.SMTPEncryption,
 		SMTPSender: s.SMTPSender, SMTPUsername: s.SMTPUsername,
 		AccountEditLink: s.AccountEditLink, Proxy: s.Proxy, DataDir: s.DataDir,
@@ -89,7 +90,7 @@ func (f webForm) apply(base Settings, existing bool) Settings {
 		s.TLS = TLSExternal
 	}
 	s.Domain, s.Email, s.Office = f.Domain, f.Email, f.Office
-	s.Search, s.Antivirus = f.Search, f.Antivirus
+	s.Search, s.Antivirus, s.Extensions = f.Search, f.Antivirus, f.Extensions
 	s.setVault(f.Vault, existing)
 	if s.Runtime == RuntimeBinary { // these need Docker; the page hides them
 		s.Office, s.Search, s.Antivirus, s.Vault, s.Keycloak = OfficeNone, false, false, false, false
@@ -156,6 +157,11 @@ type WebWizard struct {
 	once     sync.Once
 	mu       sync.Mutex
 	current  *job
+
+	state      installState // the installation when the wizard started
+	extOnce    sync.Once    // the App Store extensions check runs once
+	extSupport string
+	extVersion string
 }
 
 // NewWebWizard prepares a setup page for inst.
@@ -164,7 +170,7 @@ func NewWebWizard(inst *Installation, base Settings, opt ApplyOptions, echo Logg
 	if _, err := rand.Read(b); err != nil {
 		panic(err)
 	}
-	return &WebWizard{inst: inst, base: base, existing: inst.Existing, token: hex.EncodeToString(b), opt: opt, echo: echo, finish: make(chan struct{})}
+	return &WebWizard{inst: inst, base: base, existing: inst.Existing, state: inst.state(), token: hex.EncodeToString(b), opt: opt, echo: echo, finish: make(chan struct{})}
 }
 
 const cookieName = "ocis_setup"
@@ -223,6 +229,7 @@ func (w *WebWizard) Handler() http.Handler {
 		})
 	}
 	api("GET /api/state", w.handleState)
+	api("GET /api/extensions", w.handleExtensions)
 	api("POST /api/check", w.handleCheck)
 	api("POST /api/install", w.handleInstall)
 	api("GET /api/progress", w.handleProgress)
@@ -315,6 +322,19 @@ func (w *WebWizard) handleState(rw http.ResponseWriter, _ *http.Request) {
 		"os":                 runtime.GOOS,
 		"dataDirResolved":    resolveDataDir(w.inst.Dir, &base),
 	})
+}
+
+// handleExtensions tells whether the stable version supports App Store
+// extensions. The page asks for it in the background: the check can take a
+// while without internet.
+func (w *WebWizard) handleExtensions(rw http.ResponseWriter, _ *http.Request) {
+	w.extOnce.Do(func() {
+		// not the request's context: a closed tab must not leave "unknown" behind
+		s, _ := w.getBase() // a finished install changes it
+		s.Channel = ChannelStable
+		w.extSupport, w.extVersion = w.inst.stableExtensionsSupport(context.Background(), w.state, &s)
+	})
+	writeJSON(rw, http.StatusOK, map[string]any{"support": w.extSupport, "version": w.extVersion})
 }
 
 func (w *WebWizard) handleCheck(rw http.ResponseWriter, r *http.Request) {

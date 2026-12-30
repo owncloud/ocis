@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -57,6 +58,24 @@ type Installation struct {
 	Env      *EnvFile
 	Existing bool
 	Settings Settings
+
+	relMu    sync.Mutex
+	releases []release // the oCIS release list, fetched once per run
+}
+
+// stableReleases fetches the oCIS release list once per run. It only uses
+// the list, so it is safe while Apply changes the installation.
+func (inst *Installation) stableReleases(ctx context.Context) ([]release, error) {
+	inst.relMu.Lock()
+	defer inst.relMu.Unlock()
+	if inst.releases != nil {
+		return inst.releases, nil
+	}
+	rs, err := fetchReleases(ctx)
+	if err == nil {
+		inst.releases = rs
+	}
+	return rs, err
 }
 
 // OpenInstallation loads dir, or returns defaults when nothing is installed yet.
@@ -525,7 +544,7 @@ func (inst *Installation) resolveVersion(ctx context.Context, s *Settings, prev 
 	if !update && exact && inst.Existing && prev.Channel == s.Channel {
 		return nil
 	}
-	releases, err := fetchReleases(ctx)
+	releases, err := inst.stableReleases(ctx)
 	if err != nil {
 		if exact {
 			log("Could not check for oCIS versions (%v) - keeping %s", err, current)

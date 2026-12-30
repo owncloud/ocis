@@ -178,6 +178,7 @@ to close the setup page.
 | Full-text search | Search inside documents, not only file names (Apache Tika) | ~1 GB |
 | Antivirus | Scan uploads with ClamAV; infected files are deleted | ~1.5 GB |
 | Vault | Extra-protected storage that needs multi-factor login. Adds Keycloak for login. | ~1 GB |
+| App Store extensions | Admins can install web extensions from the App Store. Needs an oCIS version that supports it, see [oCIS versions](#ocis-versions). | – |
 | Email notifications | Send emails, e.g. about shares, through an existing mail server (SMTP) | – |
 | Account edit link | Where the "Edit" button on the account page leads. Set automatically to Keycloak's account page with Vault. | – |
 
@@ -553,6 +554,13 @@ Good to know:
   require migration steps. When one is available, `update` says so. To
   switch, read the release notes, then change `OCIS_DOCKER_TAG` (with Docker)
   or `OCIS_BINARY_VERSION` (without Docker) in `.env` and run `apply`.
+- **App Store extensions** need an oCIS version that supports them. When you
+  switch them on, the installer checks whether the stable version it runs has
+  them and tells you if not. The setting is still saved and takes effect once
+  oCIS runs a version that has them; as `update` stays on the same major
+  version, this can mean moving to a new major version by hand (see above).
+  Latest already has them. With extensions on, the installer's CSP also
+  allows the draw.io editor (`https://embed.diagrams.net/`) to be embedded.
 - **No way back:** oCIS cannot go back to an older version. The development
   build is always ahead of the newest stable release (it reports e.g.
   `9.0.0+be71fb46`), so after using Latest, switching to Stable is refused

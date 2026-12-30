@@ -123,6 +123,9 @@ func binaryEnv(s *Settings, p binaryPaths) []KV {
 			KV{"NOTIFICATIONS_SMTP_ENCRYPTION", s.SMTPEncryption},
 		)
 	}
+	if s.Extensions {
+		env = append(env, KV{extensionsEnvKey, "true"})
+	}
 	if link := s.EditLink(); link != "" {
 		env = append(env, KV{"WEB_OPTION_ACCOUNT_EDIT_LINK_HREF", link})
 	}

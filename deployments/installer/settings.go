@@ -61,6 +61,7 @@ type Settings struct {
 	Keycloak       bool
 	KeycloakPort   int
 	Vault          bool
+	Extensions     bool // admins install web extensions from the App Store
 
 	SMTPHost       string
 	SMTPPort       int
@@ -152,6 +153,7 @@ func (s *Settings) fields() []envField {
 		{key: "KEYCLOAK", flag: &s.Keycloak, comment: "Use Keycloak for login (required for VAULT)."},
 		{key: "KEYCLOAK_PORT", num: &s.KeycloakPort},
 		{key: "VAULT", flag: &s.Vault, comment: "Vault: an extra-protected storage area that needs multi-factor login."},
+		{key: "EXTENSIONS", flag: &s.Extensions, comment: "Let admins install web extensions from the App Store. Only takes effect with\nan oCIS version that supports it."},
 		{key: "SMTP_HOST", str: &s.SMTPHost, comment: "Email notifications. Leave SMTP_HOST empty to disable."},
 		{key: "SMTP_PORT", num: &s.SMTPPort},
 		{key: "SMTP_SENDER", str: &s.SMTPSender},
