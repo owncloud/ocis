@@ -162,7 +162,7 @@ const shareLabel = computed(() => {
   }
 })
 const openSharesPanelHint = computed(() => {
-  return $gettext('Open share panel')
+  return `${$gettext('Show')}. ${$gettext('Open share panel')}`
 })
 const openSharesPanelLinkHint = computed(() => {
   return $gettext('Open link list in share panel')
