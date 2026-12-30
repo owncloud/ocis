@@ -54,6 +54,7 @@ func (g Webdav) Search(w http.ResponseWriter, r *http.Request) {
 	req := &searchsvc.SearchRequest{
 		Query:    rep.SearchFiles.Search.Pattern,
 		PageSize: int32(rep.SearchFiles.Search.Limit),
+		Ref:      searchRefFromPath(r.URL.Path),
 	}
 
 	rsp, err := g.searchClient.Search(ctx, req)
@@ -66,6 +67,37 @@ func (g Webdav) Search(w http.ResponseWriter, r *http.Request) {
 	g.sendSearchResponse(rsp, w, r)
 }
 
+// searchRefFromPath returns the reference a search on the given spaces path is limited to.
+// A search on the spaces root (or on a non-spaces endpoint) is not limited and returns nil.
+func searchRefFromPath(p string) *searchmsg.Reference {
+	var rel string
+	switch {
+	case strings.HasPrefix(p, "/remote.php/dav/spaces/"):
+		rel = strings.TrimPrefix(p, "/remote.php/dav/spaces/")
+	case strings.HasPrefix(p, "/dav/spaces/"):
+		rel = strings.TrimPrefix(p, "/dav/spaces/")
+	default:
+		return nil
+	}
+	rel = strings.Trim(rel, "/")
+	if rel == "" {
+		return nil
+	}
+
+	ref, err := storagespace.ParseReference(rel)
+	if err != nil {
+		return nil
+	}
+	return &searchmsg.Reference{
+		ResourceId: &searchmsg.ResourceID{
+			StorageId: ref.GetResourceId().GetStorageId(),
+			SpaceId:   ref.GetResourceId().GetSpaceId(),
+			OpaqueId:  ref.GetResourceId().GetOpaqueId(),
+		},
+		Path: ref.GetPath(),
+	}
+}
+
 // searchErrorResponse maps an error from the search service to the WebDAV error to send
 func searchErrorResponse(err error) *errResponse {
 	e := merrors.Parse(err.Error())
@@ -74,6 +106,8 @@ func searchErrorResponse(err error) *errResponse {
 		return errBadRequest(e.Detail)
 	case http.StatusForbidden:
 		return errPermissionDenied(e.Detail)
+	case http.StatusNotFound:
+		return errNotFound(e.Detail)
 	default:
 		return errInternalError("could not get search results")
 	}
