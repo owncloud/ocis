@@ -20,7 +20,9 @@ The collaboration service requires the target document server (ONLYOFFICE, Colla
 * The gateway service.
 * The app-registry service.
 
-If any of the named services above have not been started or are not reachable, the collaboration service won't start. For the binary or the docker release of Infinite Scale, check with the `ocis list` command if they have been started. If not, you must start them manually upfront before starting the collaboration service.
+If the document server is not reachable, the collaboration service won't start. For the binary or the docker release of Infinite Scale, check with the `ocis list` command if the Infinite Scale services have been started.
+
+The collaboration service registers itself as app provider in the app-registry. The app-registry keeps registrations in memory only, so every `COLLABORATION_CS3API_APP_REGISTRATION_INTERVAL` (defaults to `30s`) the collaboration service checks that it is still registered and registers again if it is not. This restores the `open in app` action after Infinite Scale restarted, without restarting the collaboration service. If the gateway or the app-registry is not reachable, the collaboration service logs a warning and tries again on the next interval. Set the interval to `0` to register only once at startup; the collaboration service then exits if the registration fails. The app-registry identifies app providers of a file type by their name, so each collaboration service connected to the same Infinite Scale instance must use a unique `COLLABORATION_APP_NAME`.
 
 ## WOPI Configuration
 

@@ -67,6 +67,7 @@ func DefaultConfig() *config.Config {
 			DataGateway: config.DataGateway{
 				Insecure: false,
 			},
+			AppRegistrationInterval: 30 * time.Second,
 		},
 	}
 }
