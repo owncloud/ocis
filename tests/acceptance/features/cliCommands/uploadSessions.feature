@@ -10,6 +10,8 @@ Feature: List upload sessions via CLI command
 
   Scenario: list all upload sessions
     Given user "Alice" has uploaded file with content "uploaded content" to "/file0.txt"
+    # restarting oCIS while an upload is in postprocessing loses the in-flight event (OCISDEV-1935)
+    And the administrator has waited until the file "file0.txt" has finished processing
     And the config "POSTPROCESSING_DELAY" has been set to "10s" for "postprocessing" service
     And user "Alice" has uploaded file with content "uploaded content" to "/file1.txt"
     And user "Alice" has uploaded file with content "uploaded content" to "/file2.txt"
@@ -28,9 +30,9 @@ Feature: List upload sessions via CLI command
       | postprocessing | POSTPROCESSING_STEPS             | virusscan |
       | antivirus      | ANTIVIRUS_INFECTED_FILE_HANDLING | abort     |
     And user "Alice" has uploaded file "filesForUpload/filesWithVirus/eicar.com" to "/virusFile.txt"
-    And the config "POSTPROCESSING_DELAY" has been set to "10s" for "postprocessing" service
-    # Polls --processing list until virusFile.txt is absent (30s timeout). Replaces fixed 2s wait.
+    # restarting oCIS while an upload is in postprocessing loses the in-flight event (OCISDEV-1935)
     And the administrator has waited until the file "virusFile.txt" has finished processing
+    And the config "POSTPROCESSING_DELAY" has been set to "10s" for "postprocessing" service
     And user "Alice" has uploaded file with content "uploaded content" to "/file1.txt"
     And user "Alice" has uploaded file with content "uploaded content" to "/file2.txt"
     When the administrator lists all the upload sessions with flag "processing"
@@ -124,8 +126,9 @@ Feature: List upload sessions via CLI command
       | postprocessing | POSTPROCESSING_STEPS             | virusscan |
       | antivirus      | ANTIVIRUS_INFECTED_FILE_HANDLING | abort     |
     And user "Alice" has uploaded file "filesForUpload/filesWithVirus/eicar.com" to "/virusFile.txt"
-    And the config "POSTPROCESSING_DELAY" has been set to "10s" for "postprocessing" service
+    # restarting oCIS while an upload is in postprocessing loses the in-flight event (OCISDEV-1935)
     And the administrator has waited until the file "virusFile.txt" has finished processing
+    And the config "POSTPROCESSING_DELAY" has been set to "10s" for "postprocessing" service
     And user "Alice" has uploaded file with content "upload content" to "/file1.txt"
     When the administrator cleans upload sessions with the following flags:
       | processing=false |
