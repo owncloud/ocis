@@ -6,7 +6,8 @@ import {
   defaultPlugins,
   mount,
   shallowMount,
-  useAppDefaultsMock
+  useAppDefaultsMock,
+  ComponentConstructor
 } from '@ownclouders/web-test-helpers'
 import { ClientService, queryItemAsString } from '@ownclouders/web-pkg'
 import { Group, User } from '@ownclouders/web-client/graph/generated'
@@ -188,7 +189,7 @@ describe('Users view', () => {
         await (wrapper.vm as any).loadResourcesTask.last
         expect(clientService.graphAuthenticated.users.listUsers).toHaveBeenCalledTimes(1)
         wrapper
-          .findComponent<typeof ItemFilter>(selectors.itemFilterGroupsStub)
+          .findComponent<ComponentConstructor<typeof ItemFilter>>(selectors.itemFilterGroupsStub)
           .vm.$emit('selectionChange', [{ id: '1' }])
         await wrapper.vm.$nextTick()
         expect(clientService.graphAuthenticated.users.listUsers).toHaveBeenCalledTimes(2)
@@ -228,7 +229,7 @@ describe('Users view', () => {
         await (wrapper.vm as any).loadResourcesTask.last
         expect(clientService.graphAuthenticated.users.listUsers).toHaveBeenCalledTimes(1)
         wrapper
-          .findComponent<typeof ItemFilter>(selectors.itemFilterRolesStub)
+          .findComponent<ComponentConstructor<typeof ItemFilter>>(selectors.itemFilterRolesStub)
           .vm.$emit('selectionChange', [{ id: '1' }])
         await wrapper.vm.$nextTick()
         expect(clientService.graphAuthenticated.users.listUsers).toHaveBeenCalledTimes(2)

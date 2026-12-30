@@ -10,6 +10,7 @@ import {
 } from '@ownclouders/design-system/testing'
 import type {
   RouteLocation,
+  ComponentConstructor,
   ComponentProps,
   PartialComponentProps
 } from '@ownclouders/design-system/testing'
@@ -19,7 +20,7 @@ import { defaultPlugins, DefaultPluginsOptions } from './defaultPlugins'
 // package sits below this one and cannot import from it. Re-exported here so consumers get the
 // full set from a single entrypoint.
 export { mount, shallowMount, flushPromises, VueWrapper, RouterLinkStub, routerLinkStubPlugin }
-export type { RouteLocation, ComponentProps, PartialComponentProps }
+export type { RouteLocation, ComponentConstructor, ComponentProps, PartialComponentProps }
 
 export const getComposableWrapper = <T>(
   setup: (...args: any[]) => T,

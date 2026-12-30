@@ -78,7 +78,7 @@ interface Props {
   linkShare: LinkShare
 }
 interface Emits {
-  (e: 'removePublicLink', linkShare: LinkShare): void
+  (e: 'removePublicLink', payload: { link: LinkShare }): void
   (e: 'updateLink', payload: { linkShare: LinkShare; options?: { type?: SharingLinkType } }): void
   (e: 'showPasswordModal'): void
 }

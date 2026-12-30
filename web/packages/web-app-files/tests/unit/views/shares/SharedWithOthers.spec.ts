@@ -2,7 +2,7 @@ import SharedWithOthers from '../../../../src/views/shares/SharedWithOthers.vue'
 import { useResourcesViewDefaults } from '../../../../src/composables'
 import { useResourcesViewDefaultsMock } from '../../../../tests/mocks/useResourcesViewDefaultsMock'
 import { ref } from 'vue'
-import { defaultStubs, RouteLocation } from '@ownclouders/web-test-helpers'
+import { defaultStubs, RouteLocation, ComponentConstructor } from '@ownclouders/web-test-helpers'
 import { mock, mockDeep } from 'vitest-mock-extended'
 import { IncomingShareResource } from '@ownclouders/web-client'
 import { defaultPlugins, mount, defaultComponentMocks } from '@ownclouders/web-test-helpers'
@@ -49,7 +49,9 @@ describe('SharedWithOthers view', () => {
       expect(wrapper.find('.no-content-message').exists()).toBeFalsy()
       expect(wrapper.find('resource-table-stub').exists()).toBeTruthy()
       expect(
-        wrapper.findComponent<typeof ResourceTable>('resource-table-stub').props().resources.length
+        wrapper
+          .findComponent<ComponentConstructor<typeof ResourceTable>>('resource-table-stub')
+          .props().resources.length
       ).toEqual(mockedFiles.length)
     })
   })

@@ -10,7 +10,8 @@ import {
   mount,
   defaultComponentMocks,
   defaultStubs,
-  RouteLocation
+  RouteLocation,
+  ComponentConstructor
 } from '@ownclouders/web-test-helpers'
 
 vi.mock('../../../../src/composables')
@@ -60,7 +61,9 @@ describe('SharedViaLink view', () => {
       expect(wrapper.find('.no-content-message').exists()).toBeFalsy()
       expect(wrapper.find('resource-table-stub').exists()).toBeTruthy()
       expect(
-        wrapper.findComponent<typeof ResourceTable>('resource-table-stub').props().resources.length
+        wrapper
+          .findComponent<ComponentConstructor<typeof ResourceTable>>('resource-table-stub')
+          .props().resources.length
       ).toEqual(mockedFiles.length)
     })
   })

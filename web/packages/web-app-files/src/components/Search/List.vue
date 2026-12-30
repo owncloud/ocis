@@ -198,6 +198,7 @@ import {
 } from '../../composables/keyboardActions'
 import { extractDomSelector } from '@ownclouders/web-client'
 import { storeToRefs } from 'pinia'
+import { ComponentInstanceType } from '@ownclouders/design-system/helpers'
 
 const sanitizeHighlights = (html: string) =>
   DOMPurify.sanitize(html, { ALLOWED_TAGS: ['mark', 'em', 'strong'], ALLOWED_ATTR: [] })
@@ -240,7 +241,7 @@ const searchTermQuery = useRouteQuery('term')
 const scopeQuery = useRouteQuery('scope')
 const doUseScope = useRouteQuery('useScope')
 
-const resourcesView = useResourcesViewDefaults<Resource, any, any[]>()
+const resourcesView = useResourcesViewDefaults<SearchResource, any, any[]>()
 const {
   isSideBarOpen,
   sideBarActivePanel,
@@ -267,8 +268,8 @@ const searchTerm = computed(() => {
 })
 
 const availableTags = ref<Tag[]>([])
-const tagFilter = ref<InstanceType<typeof ItemFilter> | null>(null)
-const mediaTypeFilter = ref<InstanceType<typeof ItemFilter> | null>()
+const tagFilter = ref<ComponentInstanceType<typeof ItemFilter> | null>(null)
+const mediaTypeFilter = ref<ComponentInstanceType<typeof ItemFilter> | null>()
 const tagParam = useRouteQuery('q_tags')
 const lastModifiedParam = useRouteQuery('q_lastModified')
 const mediaTypeParam = useRouteQuery('q_mediaType')
@@ -307,7 +308,7 @@ const lastModifiedTranslations: Record<string, string> = {
   'last year': $gettext('last year')
 }
 
-const lastModifiedFilter = ref<InstanceType<typeof ItemFilter> | null>()
+const lastModifiedFilter = ref<ComponentInstanceType<typeof ItemFilter> | null>()
 const availableLastModifiedValues = ref<LastModifiedKeyword[]>(
   capabilityStore.searchLastMofifiedDate.keywords?.map((k: string) => ({
     id: k,
@@ -355,7 +356,7 @@ const doSearch = (manuallyUpdateFilterChip = false) => {
     isVault: unref(route).params?.scope === 'vault'
   })
 
-  const updateFilter = (v: Ref<InstanceType<typeof ItemFilter>>) => {
+  const updateFilter = (v: Ref<ComponentInstanceType<typeof ItemFilter>>) => {
     if (manuallyUpdateFilterChip && unref(v)) {
       /**
        * Handles edge cases where a filter is not being applied via the filter directly,
@@ -409,7 +410,7 @@ const searchTermScopeOptions = computed(() => [
   }
 ])
 
-const resourceDomSelector = ({ id, remoteItemId }: Resource) => {
+const resourceDomSelector = ({ id, remoteItemId }: SearchResource) => {
   let selectorStr = id.toString()
   if (remoteItemId) {
     selectorStr += remoteItemId

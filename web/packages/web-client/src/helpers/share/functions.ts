@@ -44,7 +44,7 @@ export const getShareResourceRoles = ({
   driveItem: DriveItem
   graphRoles: Record<string, ShareRole>
 }) => {
-  return driveItem.remoteItem?.permissions.reduce<UnifiedRoleDefinition[]>((acc, permission) => {
+  return driveItem.remoteItem?.permissions.reduce<ShareRole[]>((acc, permission) => {
     permission.roles?.forEach((roleId) => {
       const role = graphRoles[roleId]
       if (role && !acc.some(({ id }) => id === role.id)) {

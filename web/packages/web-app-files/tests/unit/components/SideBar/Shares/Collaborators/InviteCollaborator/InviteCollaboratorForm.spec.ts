@@ -1,5 +1,6 @@
 import { mock } from 'vitest-mock-extended'
 import { DateTime } from 'luxon'
+import { defineComponent } from 'vue'
 import InviteCollaboratorForm from '../../../../../../../src/components/SideBar/Shares/Collaborators/InviteCollaborator/InviteCollaboratorForm.vue'
 import {
   defaultComponentMocks,
@@ -18,6 +19,7 @@ import {
 } from '@ownclouders/web-client'
 import { Group, User } from '@ownclouders/web-client/graph/generated'
 import { OcButton } from '@ownclouders/design-system/components'
+import ExpirationDatepicker from '../../../../../../../src/components/SideBar/Shares/Collaborators/InviteCollaborator/ExpirationDatepicker.vue'
 import RoleDropdown from '../../../../../../../src/components/SideBar/Shares/Collaborators/RoleDropdown.vue'
 import { ShareRoleType } from '../../../../../../../src/components/SideBar/Shares/Collaborators/InviteCollaborator/InviteCollaboratorForm.vue'
 
@@ -355,6 +357,35 @@ describe('InviteCollaboratorForm', () => {
 
       expect(addShare).toHaveBeenCalled()
     })
+    it.each([
+      {
+        name: 'set',
+        expirationDate: DateTime.fromISO('2030-01-01T12:00:00.000Z', { setZone: true })
+      },
+      { name: 'cleared', expirationDate: null }
+    ])('sends the $name expiration date as ISO string', async ({ expirationDate }) => {
+      const { wrapper } = getWrapper({ renderDrop: true })
+      wrapper.vm.selectedCollaborators = [
+        mock<CollaboratorAutoCompleteItem>({ shareType: ShareTypes.user.value })
+      ]
+      wrapper.findComponent(ExpirationDatepicker).vm.$emit('optionChange', {
+        expirationDate
+      })
+
+      const { addShare } = useSharesStore()
+      vi.mocked(addShare).mockResolvedValue(undefined)
+
+      await wrapper.vm.$nextTick()
+      await wrapper.vm.share()
+
+      expect(addShare).toHaveBeenCalledWith(
+        expect.objectContaining({
+          options: expect.objectContaining({
+            expirationDateTime: expirationDate ? expirationDate.toISO() : null
+          })
+        })
+      )
+    })
     it.todo('resets focus upon selecting an invitee')
   })
   describe('role dropdown icon', () => {
@@ -402,7 +433,8 @@ function getWrapper({
   existingCollaborators = [],
   externalShareRoles = [],
   user = mock<User>({ id: '1' }),
-  capabilities = { files_sharing: { federation: { incoming: true, outgoing: true } } }
+  capabilities = { files_sharing: { federation: { incoming: true, outgoing: true } } },
+  renderDrop = false
 }: {
   storageId?: string
   resource?: Resource
@@ -412,6 +444,7 @@ function getWrapper({
   externalShareRoles?: ShareRole[]
   user?: User
   capabilities?: Record<string, unknown>
+  renderDrop?: boolean
 } = {}) {
   const mocks = defaultComponentMocks({
     currentRoute: mock<RouteLocation>({ params: { storageId } })
@@ -443,7 +476,18 @@ function getWrapper({
           availableInternalShareRoles: [mock<ShareRole>()]
         },
         mocks,
-        stubs: { OcSelect: false, VueSelect: false }
+        stubs: {
+          OcSelect: false,
+          VueSelect: false,
+          ...(renderDrop && {
+            OcDrop: defineComponent({
+              methods: { hide: vi.fn() },
+              template: '<div><slot /></div>'
+            }),
+            OcButton: defineComponent({ template: '<button><slot /></button>' }),
+            OcList: defineComponent({ template: '<ul><slot /></ul>' })
+          })
+        }
       }
     }) as VueWrapper<any, any>
   }

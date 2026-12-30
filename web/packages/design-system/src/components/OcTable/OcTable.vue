@@ -75,13 +75,17 @@
         @contextmenu="
           $emit(
             constants.EVENT_TROW_CONTEXTMENU,
-            ($refs[`row-${trIndex}`] as HTMLElement[])[0],
+            ($refs[`row-${trIndex}`] as ComponentPublicInstance[])[0],
             $event,
             item
           )
         "
         @vue:mounted="
-          $emit(constants.EVENT_TROW_MOUNTED, item, ($refs[`row-${trIndex}`] as HTMLElement[])[0])
+          $emit(
+            constants.EVENT_TROW_MOUNTED,
+            item,
+            ($refs[`row-${trIndex}`] as ComponentPublicInstance[])[0]
+          )
         "
         @dragstart="dragStart(item, $event)"
         @drop="dropRowEvent(domElementSelector(item), $event)"
@@ -117,16 +121,61 @@
     </tfoot>
   </table>
 </template>
-<script lang="ts" setup>
+<script lang="ts" setup generic="T extends Item">
+import type { ComponentPublicInstance } from 'vue'
+import type { FieldType, Item } from '../../helpers'
 import OcThead from '../OcTableHeader/OcTableHeader.vue'
 import OcTbody from '../OcTableBody/OcTableBody.vue'
 import OcTr from '../OcTableRow/OcTableRow.vue'
 import OcTd from '../OcTableCellData/OcTableCellData.vue'
 import OcTh from '../OcTableCellHead/OcTableCellHead.vue'
 import OcButton from '../OcButton/OcButton.vue'
-import { getSizeClass, Item, FieldType } from '../../helpers'
+import { getSizeClass } from '../../helpers'
 import { computed, unref } from 'vue'
 import { useGettext } from 'vue3-gettext'
+
+export interface Props<T extends Item> {
+  data: T[]
+  idKey?: string
+  itemDomSelector?: (item: T) => string
+  fields: FieldType[]
+  hasHeader?: boolean
+  sticky?: boolean
+  hover?: boolean
+  highlighted?: string | string[]
+  disabled?: Array<string | number>
+  headerPosition?: number
+  paddingX?: 'xsmall' | 'small' | 'medium' | 'large' | 'xlarge'
+  dragDrop?: boolean
+  selection?: T[]
+  lazy?: boolean
+  sortDir?: 'asc' | 'desc'
+  sortBy?: string
+  caption?: string
+  captionVisible?: boolean
+  hasIconsColumn?: boolean
+}
+
+export interface Emits<T extends Item> {
+  (e: 'itemDropped', selector: string, event: DragEvent): void
+  (e: 'itemDragged', item: T, event: DragEvent): void
+  (e: 'rowMounted', item: T, row: ComponentPublicInstance): void
+  (e: 'theadClicked', event: MouseEvent): void
+  (e: 'highlight', args: [T, MouseEvent]): void
+  (e: 'contextmenuClicked', row: ComponentPublicInstance, event: MouseEvent, item: T): void
+  (e: 'itemVisible', item: T): void
+  (e: 'sort', sort: { sortBy: string; sortDir: 'asc' | 'desc' }): void
+  (e: 'dropRowStyling', selector: string, leaving: boolean, event: DropRowStylingEvent): void
+}
+
+export type DropRowStylingEvent = DragEvent | MouseEvent | FocusEvent
+
+export interface Slots<T extends Item> {
+  // data cell slots are named after the field and receive the row item,
+  // header slots are named after the field + 'Header' and receive no item
+  [name: string]: (props: { item?: T }) => unknown
+  footer?: () => unknown
+}
 
 /**
  * @component OcTable
@@ -208,39 +257,6 @@ import {
 const SORT_DIRECTION_ASC = 'asc' as const
 const SORT_DIRECTION_DESC = 'desc' as const
 
-interface Props {
-  data: Item[]
-  idKey?: string
-  itemDomSelector?: (item: Item) => string
-  fields: FieldType[]
-  hasHeader?: boolean
-  sticky?: boolean
-  hover?: boolean
-  highlighted?: string | string[]
-  disabled?: Array<string | number>
-  headerPosition?: number
-  paddingX?: 'xsmall' | 'small' | 'medium' | 'large' | 'xlarge'
-  dragDrop?: boolean
-  selection?: Item[]
-  lazy?: boolean
-  sortDir?: 'asc' | 'desc'
-  sortBy?: string
-  caption?: string
-  captionVisible?: boolean
-  hasIconsColumn?: boolean
-}
-
-interface Emits {
-  (e: 'itemDropped', selector: string, event: DragEvent): void
-  (e: 'itemDragged', item: Item, event: DragEvent): void
-  (e: 'rowMounted', item: Item, element: HTMLElement): void
-  (e: 'theadClicked', event: MouseEvent): void
-  (e: 'highlight', args: [Item, MouseEvent]): void
-  (e: 'contextmenuClicked', element: HTMLElement, event: MouseEvent, item: Item): void
-  (e: 'itemVisible', item: Item): void
-  (e: 'sort', sort: { sortBy: string; sortDir: 'asc' | 'desc' }): void
-  (e: 'dropRowStyling', selector: string, leaving: boolean, event: DragEvent): void
-}
 defineOptions({
   name: 'OcTable',
   status: 'ready',
@@ -266,12 +282,13 @@ const {
   caption = '',
   captionVisible = true,
   hasIconsColumn = false
-} = defineProps<Props>()
+} = defineProps<Props<T>>()
 
-const emit = defineEmits<Emits>()
+const emit = defineEmits<Emits<T>>()
+defineSlots<Slots<T>>()
 
 const { $pgettext } = useGettext()
-const domElementSelector = (item: Item) => {
+const domElementSelector = (item: T) => {
   if (itemDomSelector) {
     return itemDomSelector(item)
   }
@@ -290,13 +307,13 @@ const isTableSortable = computed(() => fields.some((field) => field.sortable))
 function dragOver(event: DragEvent) {
   event.preventDefault()
 }
-function dragStart(item: Item, event: DragEvent) {
+function dragStart(item: T, event: DragEvent) {
   emit(EVENT_ITEM_DRAGGED, item, event)
 }
 function dropRowEvent(selector: string, event: DragEvent) {
   emit(EVENT_ITEM_DROPPED, selector, event)
 }
-function dropRowStyling(selector: string, leaving: boolean, event: DragEvent) {
+function dropRowStyling(selector: string, leaving: boolean, event: DropRowStylingEvent) {
   emit('dropRowStyling', selector, leaving, event)
 }
 function isFieldTypeSlot(field: FieldType) {
@@ -336,7 +353,7 @@ function extractThProps(field: FieldType, index: number) {
 
   return props
 }
-function extractTbodyTrProps(item: Item, index: number) {
+function extractTbodyTrProps(item: T, index: number) {
   return {
     ...(lazy && { lazy: { colspan: fullColspan.value } }),
     class: [

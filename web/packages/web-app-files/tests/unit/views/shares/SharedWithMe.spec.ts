@@ -10,7 +10,7 @@ import {
 } from '@ownclouders/web-pkg'
 import { useResourcesViewDefaultsMock } from '../../../../tests/mocks/useResourcesViewDefaultsMock'
 import { ref } from 'vue'
-import { defaultStubs, RouteLocation } from '@ownclouders/web-test-helpers'
+import { defaultStubs, RouteLocation, ComponentConstructor } from '@ownclouders/web-test-helpers'
 import { useSortMock } from '../../../../tests/mocks/useSortMock'
 import { mock } from 'vitest-mock-extended'
 import { defaultPlugins, mount, defaultComponentMocks } from '@ownclouders/web-test-helpers'
@@ -96,7 +96,7 @@ describe('SharedWithMe view', () => {
           ]
         })
         const filterItems = wrapper
-          .findComponent<typeof ItemFilter>('.share-type-filter')
+          .findComponent<ComponentConstructor<typeof ItemFilter>>('.share-type-filter')
           .props('items') as ShareType[]
 
         expect(wrapper.find('.share-type-filter').exists()).toBeTruthy()
@@ -121,7 +121,7 @@ describe('SharedWithMe view', () => {
           ]
         })
         const filterItems = wrapper
-          .findComponent<typeof ItemFilter>('.shared-by-filter')
+          .findComponent<ComponentConstructor<typeof ItemFilter>>('.shared-by-filter')
           .props('items')
         expect(wrapper.find('.shared-by-filter').exists()).toBeTruthy()
         expect(filterItems).toEqual([collaborator1, collaborator2])

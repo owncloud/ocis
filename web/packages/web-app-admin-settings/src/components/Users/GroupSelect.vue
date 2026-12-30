@@ -47,7 +47,7 @@ interface Props {
   groupOptions: Group[]
 }
 interface Emits {
-  (e: 'selectedOptionChange', value: Group): void
+  (e: 'selectedOptionChange', value: Group[]): void
 }
 
 const props = defineProps<Props>()

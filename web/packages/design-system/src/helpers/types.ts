@@ -1,8 +1,20 @@
+import type { ComponentPublicInstance } from 'vue'
 import { RouteLocationRaw } from 'vue-router'
 import type * as components from '../components'
 
+/**
+ * Instance type of a component, like `InstanceType<typeof Component>`, but also supporting generic
+ * components (`<script setup generic="...">`). Those are typed as functions instead of constructors,
+ * their type parameters resolve to their constraints.
+ */
+export type ComponentInstanceType<C> = C extends abstract new (...args: any) => infer I
+  ? I
+  : C extends (props: infer P, ctx: any, expose: (exposed: infer E) => void, ...args: any) => any
+    ? ComponentPublicInstance<NonNullable<P>, NonNullable<E>>
+    : never
+
 export type OcComponents = {
-  [K in keyof typeof components]: InstanceType<(typeof components)[K]>
+  [K in keyof typeof components]: ComponentInstanceType<(typeof components)[K]>
 }
 
 export interface ContextualHelperDataListItem {

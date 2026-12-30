@@ -11,7 +11,7 @@
 <script lang="ts" setup>
 import { CachedFile } from '../../helpers/types'
 import { onMounted, ref, watch, unref, nextTick } from 'vue'
-import type { PanzoomObject, PanzoomOptions } from '@panzoom/panzoom'
+import type { PanzoomEventDetail, PanzoomObject, PanzoomOptions } from '@panzoom/panzoom'
 import Panzoom from '@panzoom/panzoom'
 
 interface Props {
@@ -22,7 +22,7 @@ interface Props {
   currentImagePositionY: number
 }
 interface Emits {
-  (e: 'panZoomChange', event: Event): void
+  (e: 'panZoomChange', event: CustomEvent<PanzoomEventDetail>): void
 }
 const {
   file,
@@ -35,7 +35,7 @@ const emit = defineEmits<Emits>()
 const img = ref<HTMLElement | null>()
 const panzoom = ref<PanzoomObject>()
 
-const onPanZoomChange = (event: Event) => {
+const onPanZoomChange = (event: CustomEvent<PanzoomEventDetail>) => {
   emit('panZoomChange', event)
 }
 

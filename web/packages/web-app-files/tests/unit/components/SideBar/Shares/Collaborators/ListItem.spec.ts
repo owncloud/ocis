@@ -19,6 +19,7 @@ import { mock } from 'vitest-mock-extended'
 import { Mock } from 'vitest'
 import { Resource, SpaceResource } from '@ownclouders/web-client'
 import { RouteLocationNamedRaw } from 'vue-router'
+import { DateTime } from 'luxon'
 
 const selectors = {
   userAvatarImage: 'avatar-image-stub.files-collaborators-collaborator-indicator',
@@ -192,6 +193,31 @@ describe('Collaborator ListItem component', () => {
         })
       const sharesStore = useSharesStore()
       expect(sharesStore.updateShare).toHaveBeenCalled()
+    })
+    it('passes a set expiration date on as ISO string', () => {
+      const { wrapper } = createWrapper()
+      const expirationDateTime = DateTime.fromISO('2030-01-01T12:00:00.000Z', { setZone: true })
+      wrapper
+        .findComponent<typeof EditDropdown>('edit-dropdown-stub')
+        .vm.$emit('expirationDateChanged', { expirationDateTime })
+      const sharesStore = useSharesStore()
+      expect(sharesStore.updateShare).toHaveBeenCalledWith(
+        expect.objectContaining({
+          options: expect.objectContaining({ expirationDateTime: expirationDateTime.toISO() })
+        })
+      )
+    })
+    it('passes null on when the expiration date is cleared', () => {
+      const { wrapper } = createWrapper()
+      wrapper
+        .findComponent<typeof EditDropdown>('edit-dropdown-stub')
+        .vm.$emit('expirationDateChanged', { expirationDateTime: null })
+      const sharesStore = useSharesStore()
+      expect(sharesStore.updateShare).toHaveBeenCalledWith(
+        expect.objectContaining({
+          options: expect.objectContaining({ expirationDateTime: null })
+        })
+      )
     })
     it('shows a message on error', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined)
