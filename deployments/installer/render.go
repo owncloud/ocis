@@ -185,7 +185,7 @@ func RenderTraefikDynamic(st *Stack) string {
 	b.WriteString(generatedHeader)
 	b.WriteString("http:\n  routers:\n")
 	for _, r := range st.Routes {
-		fmt.Fprintf(&b, "    %s:\n      entryPoints: [%s]\n      rule: %s\n      service: %s\n", r.Name, r.EntryPoint, q(routeRule(s)), r.Name)
+		fmt.Fprintf(&b, "    %s:\n      entryPoints: [%s]\n      rule: %s\n      service: %s\n", r.Name, r.EntryPoint, q(routeRule(s, r)), r.Name)
 		if s.TLS == TLSLetsEncrypt {
 			b.WriteString("      tls:\n        certResolver: letsencrypt\n")
 		} else {
