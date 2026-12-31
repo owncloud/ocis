@@ -1,0 +1,214 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+# 
+# Translators:
+# Martin <github@diemattels.at>, 2026
+# Sunchai Paejaroenchai, 2026
+# 
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: EMAIL\n"
+"POT-Creation-Date: 2026-12-31 02:15+0000\n"
+"PO-Revision-Date: 2026-01-02 10:10+0000\n"
+"Last-Translator: Sunchai Paejaroenchai, 2026\n"
+"Language-Team: Thai (Thailand) (https://app.transifex.com/owncloud-org/teams/6149/th_TH/)\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: th_TH\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. EditorLite
+#. UnifiedRole EditorLite, Role DisplayName (resolves directly)
+#. FileEditor
+#. UnifiedRole FileEditor, Role DisplayName (resolves directly)
+#. Editor without Versions without Trashbin
+#. UnifiedRole SpaceEditorWithoutVersionsWithoutTrashbin, Role DisplayName
+#. (resolves directly)
+#: pkg/unifiedrole/roles.go:140 pkg/unifiedrole/roles.go:174
+#: pkg/unifiedrole/roles.go:224
+msgid "Can edit"
+msgstr "แก้ไขได้"
+
+#. FileEditor + ListGrants
+#. UnifiedRole FileEditorListGrants, Role DisplayName (resolves directly)
+#: pkg/unifiedrole/roles.go:182
+msgid "Can edit and show invitees"
+msgstr "แก้ไขได้และแสดงผู้ได้รับเชิญได้"
+
+#. Editor
+#. UnifiedRole Editor, Role DisplayName (resolves directly)
+#. Editor without Versions
+#. UnifiedRole SpaceEditorWithoutVersions, Role DisplayName (resolves
+#. directly)
+#: pkg/unifiedrole/roles.go:148 pkg/unifiedrole/roles.go:208
+msgid "Can edit with trashbin"
+msgstr "แก้ไขได้พร้อมถังขยะ"
+
+#. Editor + ListGrants
+#. UnifiedRole EditorListGrants, Role DisplayName (resolves directly)
+#: pkg/unifiedrole/roles.go:156
+msgid "Can edit with trashbin and show invitees"
+msgstr "แก้ไขได้พร้อมถังขยะ และแสดงผู้ได้รับเชิญได้"
+
+#. Editor + ListGrants + Version
+#. UnifiedRole EditorListGrantsWithVersions, Role DisplayName (resolves
+#. directly)
+#: pkg/unifiedrole/roles.go:164
+msgid "Can edit with trashbin, versions and show invitees"
+msgstr "แก้ไขได้พร้อมถังขยะ เวอร์ชัน และแสดงผู้ได้รับเชิญได้"
+
+#. Editor without Trashbin
+#. UnifiedRole SpaceEditorWithoutTrashbin, Role DisplayName (resolves
+#. directly)
+#: pkg/unifiedrole/roles.go:216
+msgid "Can edit with versions"
+msgstr "แก้ไขได้พร้อมเวอร์ชัน"
+
+#. FileEditor + ListGrants + Versions
+#. UnifiedRole FileEditorListGrantsWithVersions, Role DisplayName (resolves
+#. directly)
+#: pkg/unifiedrole/roles.go:190
+msgid "Can edit with versions and show invitees"
+msgstr "แก้ไขได้พร้อมเวอร์ชัน และแสดงผู้ได้รับเชิญได้"
+
+#. Editor
+#. UnifiedRole SpaceEditor, Role DisplayName (resolves directly)
+#: pkg/unifiedrole/roles.go:232
+msgid "Can edit with versions and trash bin"
+msgstr "แก้ไขได้พร้อมเวอร์ชันและถังขยะ"
+
+#. Manager
+#. UnifiedRole Manager, Role DisplayName (resolves directly)
+#: pkg/unifiedrole/roles.go:240
+msgid "Can manage"
+msgstr "จัดการได้"
+
+#. Viewer
+#. UnifiedRole Viewer, Role DisplayName (resolves directly)
+#. Viewer
+#. UnifiedRole SpaceViewer, Role DisplayName (resolves directly)
+#: pkg/unifiedrole/roles.go:114 pkg/unifiedrole/roles.go:200
+msgid "Can view"
+msgstr "ดูได้"
+
+#. SecureViewer
+#. UnifiedRole SecureViewer, Role DisplayName (resolves directly)
+#: pkg/unifiedrole/roles.go:106
+msgid "Can view (secure)"
+msgstr "ดูได้ (ปลอดภัย)"
+
+#. Viewer + ListGrants
+#. UnifiedRole ViewerListGrants, Role DisplayName (resolves directly)
+#: pkg/unifiedrole/roles.go:122
+msgid "Can view and show invitees"
+msgstr "ดูได้และแสดงผู้ได้รับเชิญได้"
+
+#. Denial
+#. UnifiedRole FullDenial, Role DisplayName (resolves directly)
+#: pkg/unifiedrole/roles.go:132
+msgid "Cannot access"
+msgstr "เข้าถึงไม่ได้"
+
+#. UnifiedRole FullDenial, Role Description (resolves directly)
+#: pkg/unifiedrole/roles.go:134
+msgid "Deny all access."
+msgstr "ปฏิเสธการเข้าถึงทั้งหมด"
+
+#. default description for new spaces
+#: pkg/service/v0/spacetemplates.go:33
+msgid "Here you can add a description for this Space."
+msgstr "ที่นี่คุณสามารถเพิ่มคำอธิบายสำหรับสเปซนี้ได้"
+
+#. UnifiedRole Viewer, Role Description (resolves directly)
+#. UnifiedRole SpaceViewer, Role Description (resolves directly)
+#: pkg/unifiedrole/roles.go:116 pkg/unifiedrole/roles.go:202
+msgid "View and download."
+msgstr "ดูและดาวน์โหลด"
+
+#. UnifiedRole SecureViewer, Role Description (resolves directly)
+#: pkg/unifiedrole/roles.go:108
+msgid "View only documents, images and PDFs. Watermarks will be applied."
+msgstr "ดูได้เฉพาะเอกสาร รูปภาพ และ PDF เท่านั้น จะมีการใส่ลายน้ำ"
+
+#. UnifiedRole ViewerListGrants, Role Description (resolves directly)
+#: pkg/unifiedrole/roles.go:124
+msgid "View, download and show all invited people."
+msgstr "ดู ดาวน์โหลด และแสดงผู้ที่ได้รับเชิญทั้งหมด"
+
+#. UnifiedRole FileEditor, Role Description (resolves directly)
+#: pkg/unifiedrole/roles.go:176
+msgid "View, download, upload and edit."
+msgstr "ดู ดาวน์โหลด อัปโหลด และแก้ไข"
+
+#. UnifiedRole EditorLite, Role Description (resolves directly)
+#: pkg/unifiedrole/roles.go:142
+msgid "View, download, upload, edit and add."
+msgstr "ดู ดาวน์โหลด อัปโหลด แก้ไข และเพิ่ม"
+
+#. UnifiedRole FileEditorListGrants, Role Description (resolves directly)
+#: pkg/unifiedrole/roles.go:184
+msgid "View, download, upload, edit and show all invited people."
+msgstr "ดู ดาวน์โหลด อัปโหลด แก้ไข และแสดงผู้ที่ได้รับเชิญทั้งหมด"
+
+#. UnifiedRole Editor, Role Description (resolves directly)
+#. UnifiedRole SpaceEditorWithoutVersionsWithoutTrashbin, Role Description
+#. (resolves directly)
+#: pkg/unifiedrole/roles.go:150 pkg/unifiedrole/roles.go:226
+msgid "View, download, upload, edit, add and delete."
+msgstr "ดู ดาวน์โหลด อัปโหลด แก้ไข เพิ่ม และลบ"
+
+#. UnifiedRole SpaceEditorWithoutTrashbin, Role Description (resolves
+#. directly)
+#: pkg/unifiedrole/roles.go:218
+msgid "View, download, upload, edit, add and show all versions."
+msgstr "ดู ดาวน์โหลด อัปโหลด แก้ไข เพิ่ม และแสดงเวอร์ชันทั้งหมด"
+
+#. UnifiedRole SpaceEditorWithoutVersions, Role Description (resolves
+#. directly)
+#: pkg/unifiedrole/roles.go:210
+msgid "View, download, upload, edit, add, delete and restore from trash bin."
+msgstr "ดู ดาวน์โหลด อัปโหลด แก้ไข เพิ่ม ลบ และคืนค่าจากถังขยะ"
+
+#. UnifiedRole EditorListGrants Editor, Role Description (resolves directly)
+#: pkg/unifiedrole/roles.go:158
+msgid "View, download, upload, edit, add, delete and show all invited people."
+msgstr "ดู ดาวน์โหลด อัปโหลด แก้ไข เพิ่ม ลบ และแสดงผู้ที่ได้รับเชิญทั้งหมด"
+
+#. UnifiedRole SpaceEditor, Role Description (resolves directly)
+#: pkg/unifiedrole/roles.go:234
+msgid ""
+"View, download, upload, edit, add, delete, show all versions and restore "
+"from trash bin."
+msgstr ""
+"ดู ดาวน์โหลด อัปโหลด แก้ไข เพิ่ม ลบ แสดงเวอร์ชันทั้งหมด และคืนค่าจากถังขยะ"
+
+#. UnifiedRole Manager, Role Description (resolves directly)
+#: pkg/unifiedrole/roles.go:242
+msgid ""
+"View, download, upload, edit, add, delete, show all versions, restore from "
+"trash bin, empty the trash bin and manage members."
+msgstr ""
+"ดู ดาวน์โหลด อัปโหลด แก้ไข เพิ่ม ลบ แสดงเวอร์ชันทั้งหมด คืนค่าจากถังขยะ "
+"ล้างถังขยะ และจัดการสมาชิก"
+
+#. UnifiedRole EditorListGrantsWithVersions, Role Description (resolves
+#. directly)
+#: pkg/unifiedrole/roles.go:166
+msgid ""
+"View, download, upload, edit, delete, show all versions and all invited "
+"people."
+msgstr ""
+"ดู ดาวน์โหลด อัปโหลด แก้ไข ลบ แสดงเวอร์ชันทั้งหมดและผู้ที่ได้รับเชิญทั้งหมด"
+
+#. UnifiedRole FileEditorListGrantsWithVersions, Role Description (resolves
+#. directly)
+#: pkg/unifiedrole/roles.go:192
+msgid ""
+"View, download, upload, edit, show all versions and all invited people."
+msgstr ""
+"ดู ดาวน์โหลด อัปโหลด แก้ไข แสดงเวอร์ชันทั้งหมดและผู้ที่ได้รับเชิญทั้งหมด"
