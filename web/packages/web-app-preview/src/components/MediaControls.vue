@@ -68,7 +68,7 @@
             class="preview-controls-image-original-size oc-ml-s oc-mr-s"
             appearance="raw-inverse"
             variation="brand"
-            :aria-label="$gettext('Show the image at its normal size')"
+            :aria-label="`${currentZoomDisplayValue}. ${$gettext('Show the image at its normal size')}`"
             @click="$emit('setZoom', 1)"
           >
             <span v-text="currentZoomDisplayValue" />

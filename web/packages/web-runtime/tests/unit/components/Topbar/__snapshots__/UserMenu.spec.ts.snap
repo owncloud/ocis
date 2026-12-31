@@ -2,7 +2,7 @@
 
 exports[`User Menu component > when no quota and email is set > the user menu does not contain a quota 1`] = `
 "<nav data-v-0550d31b="" aria-label="Account menu">
-  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw" aria-label="My Account">
+  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw"><span data-v-0550d31b="" class="oc-invisible-sr">My Account</span>
     <avatar-image-stub data-v-0550d31b="" class="oc-topbar-avatar oc-topbar-personal-avatar oc-flex-inline oc-flex-center oc-flex-middle" width="32" userid="einstein" user-name="Albert Einstein"></avatar-image-stub>
   </oc-button-stub>
   <oc-drop-stub data-v-0550d31b="" drop-id="account-info-container" toggle="#_userMenuButton" mode="click" close-on-click="" padding-size="small" class="oc-overflow-hidden">
@@ -30,7 +30,7 @@ exports[`User Menu component > when no quota and email is set > the user menu do
 
 exports[`User Menu component > when no quota and no email is set > the user menu does not contain a quota 1`] = `
 "<nav data-v-0550d31b="" aria-label="Account menu">
-  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw" aria-label="My Account">
+  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw"><span data-v-0550d31b="" class="oc-invisible-sr">My Account</span>
     <avatar-image-stub data-v-0550d31b="" class="oc-topbar-avatar oc-topbar-personal-avatar oc-flex-inline oc-flex-center oc-flex-middle" width="32" userid="einstein" user-name="Albert Einstein"></avatar-image-stub>
   </oc-button-stub>
   <oc-drop-stub data-v-0550d31b="" drop-id="account-info-container" toggle="#_userMenuButton" mode="click" close-on-click="" padding-size="small" class="oc-overflow-hidden">
@@ -58,7 +58,7 @@ exports[`User Menu component > when no quota and no email is set > the user menu
 
 exports[`User Menu component > when quota and no email is set > renders a navigation without email 1`] = `
 "<nav data-v-0550d31b="" aria-label="Account menu">
-  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw" aria-label="My Account">
+  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw"><span data-v-0550d31b="" class="oc-invisible-sr">My Account</span>
     <avatar-image-stub data-v-0550d31b="" class="oc-topbar-avatar oc-topbar-personal-avatar oc-flex-inline oc-flex-center oc-flex-middle" width="32" userid="einstein" user-name="Albert Einstein"></avatar-image-stub>
   </oc-button-stub>
   <oc-drop-stub data-v-0550d31b="" drop-id="account-info-container" toggle="#_userMenuButton" mode="click" close-on-click="" padding-size="small" class="oc-overflow-hidden">
@@ -92,7 +92,7 @@ exports[`User Menu component > when quota and no email is set > renders a naviga
 
 exports[`User Menu component > when quota is above 80% and below 90% > renders a warning quota progress bar 1`] = `
 "<nav data-v-0550d31b="" aria-label="Account menu">
-  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw" aria-label="My Account">
+  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw"><span data-v-0550d31b="" class="oc-invisible-sr">My Account</span>
     <avatar-image-stub data-v-0550d31b="" class="oc-topbar-avatar oc-topbar-personal-avatar oc-flex-inline oc-flex-center oc-flex-middle" width="32" userid="einstein" user-name="Albert Einstein"></avatar-image-stub>
   </oc-button-stub>
   <oc-drop-stub data-v-0550d31b="" drop-id="account-info-container" toggle="#_userMenuButton" mode="click" close-on-click="" padding-size="small" class="oc-overflow-hidden">
@@ -126,7 +126,7 @@ exports[`User Menu component > when quota is above 80% and below 90% > renders a
 
 exports[`User Menu component > when quota is above 90% > renders a danger quota progress bar 1`] = `
 "<nav data-v-0550d31b="" aria-label="Account menu">
-  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw" aria-label="My Account">
+  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw"><span data-v-0550d31b="" class="oc-invisible-sr">My Account</span>
     <avatar-image-stub data-v-0550d31b="" class="oc-topbar-avatar oc-topbar-personal-avatar oc-flex-inline oc-flex-center oc-flex-middle" width="32" userid="einstein" user-name="Albert Einstein"></avatar-image-stub>
   </oc-button-stub>
   <oc-drop-stub data-v-0550d31b="" drop-id="account-info-container" toggle="#_userMenuButton" mode="click" close-on-click="" padding-size="small" class="oc-overflow-hidden">
@@ -160,7 +160,7 @@ exports[`User Menu component > when quota is above 90% > renders a danger quota 
 
 exports[`User Menu component > when quota is below 80% > renders a primary quota progress bar 1`] = `
 "<nav data-v-0550d31b="" aria-label="Account menu">
-  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw" aria-label="My Account">
+  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw"><span data-v-0550d31b="" class="oc-invisible-sr">My Account</span>
     <avatar-image-stub data-v-0550d31b="" class="oc-topbar-avatar oc-topbar-personal-avatar oc-flex-inline oc-flex-center oc-flex-middle" width="32" userid="einstein" user-name="Albert Einstein"></avatar-image-stub>
   </oc-button-stub>
   <oc-drop-stub data-v-0550d31b="" drop-id="account-info-container" toggle="#_userMenuButton" mode="click" close-on-click="" padding-size="small" class="oc-overflow-hidden">
@@ -194,7 +194,7 @@ exports[`User Menu component > when quota is below 80% > renders a primary quota
 
 exports[`User Menu component > when quota is not defined > renders no percentag of total and no progress bar 1`] = `
 "<nav data-v-0550d31b="" aria-label="Account menu">
-  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw" aria-label="My Account">
+  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw"><span data-v-0550d31b="" class="oc-invisible-sr">My Account</span>
     <avatar-image-stub data-v-0550d31b="" class="oc-topbar-avatar oc-topbar-personal-avatar oc-flex-inline oc-flex-center oc-flex-middle" width="32" userid="einstein" user-name="Albert Einstein"></avatar-image-stub>
   </oc-button-stub>
   <oc-drop-stub data-v-0550d31b="" drop-id="account-info-container" toggle="#_userMenuButton" mode="click" close-on-click="" padding-size="small" class="oc-overflow-hidden">
@@ -228,7 +228,7 @@ exports[`User Menu component > when quota is not defined > renders no percentag 
 
 exports[`User Menu component > when quota is unlimited > renders no percentag of total and no progress bar 1`] = `
 "<nav data-v-0550d31b="" aria-label="Account menu">
-  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw" aria-label="My Account">
+  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw"><span data-v-0550d31b="" class="oc-invisible-sr">My Account</span>
     <avatar-image-stub data-v-0550d31b="" class="oc-topbar-avatar oc-topbar-personal-avatar oc-flex-inline oc-flex-center oc-flex-middle" width="32" userid="einstein" user-name="Albert Einstein"></avatar-image-stub>
   </oc-button-stub>
   <oc-drop-stub data-v-0550d31b="" drop-id="account-info-container" toggle="#_userMenuButton" mode="click" close-on-click="" padding-size="small" class="oc-overflow-hidden">
@@ -262,7 +262,7 @@ exports[`User Menu component > when quota is unlimited > renders no percentag of
 
 exports[`User Menu component > when user is not logged in > renders a navigation with login button 1`] = `
 "<nav data-v-0550d31b="" aria-label="Account menu">
-  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw" aria-label="My Account">
+  <oc-button-stub data-v-0550d31b="" id="_userMenuButton" class="oc-topbar-personal" appearance="raw"><span data-v-0550d31b="" class="oc-invisible-sr">My Account</span>
     <div data-v-0550d31b="" data-test-item-name="User Menu login" aria-hidden="true" focusable="false" class="oc-topbar-avatar oc-topbar-unauthenticated-avatar oc-flex-inline oc-flex-center oc-flex-middle"><span class="oc-avatar-item" style="background-color: var(--oc-color-swatch-brand-contrast); --icon-color: var(--oc-color-swatch-brand-default); --width: 32px;"><oc-icon-stub name="user" filltype="line" accessiblelabel="" type="span" size="small" variation="passive" color=""></oc-icon-stub></span></div>
   </oc-button-stub>
   <oc-drop-stub data-v-0550d31b="" drop-id="account-info-container" toggle="#_userMenuButton" mode="click" close-on-click="" padding-size="small" class="oc-overflow-hidden">

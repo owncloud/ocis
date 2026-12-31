@@ -6,6 +6,7 @@
       v-bind="componentProps"
       :class="[action.class, 'action-menu-item', 'oc-py-s', 'oc-px-m', 'oc-width-1-1']"
       :aria-label="ariaLabel"
+      :aria-description="ariaDescription"
       data-testid="action-handler"
       :size="size"
       justify-content="left"
@@ -98,16 +99,18 @@ const componentType = computed<string>(() => {
   return 'button'
 })
 
-const ariaLabel = computed<string | null>(() => {
+// only needed if the visible label is hidden (hideLabel, or squashed via hasLimitedScreenSpace).
+// Otherwise the accessible name is derived from the visible content, which keeps it in sync with
+// what sighted users see (including shortcut hints).
+const ariaLabel = computed<string | undefined>(() => {
+  return action.hideLabel || hasLimitedScreenSpace ? action.label(actionOptions) : undefined
+})
+
+const ariaDescription = computed<string | undefined>(() => {
   if (componentProps.value.disabled && action.disabledTooltip) {
     return action.disabledTooltip(actionOptions)
   }
-
-  if (hasLimitedScreenSpace) {
-    return action.label(actionOptions)
-  }
-
-  return ''
+  return undefined
 })
 const componentProps = computed(() => {
   const properties = {

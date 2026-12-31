@@ -99,7 +99,8 @@
           v-oc-tooltip="hideButtonLabels ? $gettext('New Folder') : ''"
           appearance="filled"
           variation="primary"
-          :aria-label="newButtonAriaLabel"
+          :aria-label="hideButtonLabels ? $gettext('New Folder') : undefined"
+          :aria-description="newButtonTooltip || undefined"
           :disabled="uploadOrFileCreationBlocked"
           @click="createNewFolderAction"
         >

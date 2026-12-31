@@ -9,7 +9,7 @@ exports[`Details SideBar Panel > displays the details side panel 1`] = `
     <oc-button-stub data-v-9b5d3526="" type="button" disabled="false" size="medium" arialabel="Open member list in share panel" submit="button" variation="passive" appearance="raw" justifycontent="center" gapsize="medium" showspinner="false"></oc-button-stub>
     <!--v-if-->
     <p data-v-9b5d3526="">This space has 1 member.</p>
-    <oc-button-stub data-v-9b5d3526="" type="button" disabled="false" size="small" arialabel="Open share panel" submit="button" variation="passive" appearance="raw" justifycontent="center" gapsize="medium" showspinner="false"></oc-button-stub>
+    <oc-button-stub data-v-9b5d3526="" type="button" disabled="false" size="small" arialabel="Show. Open share panel" submit="button" variation="passive" appearance="raw" justifycontent="center" gapsize="medium" showspinner="false"></oc-button-stub>
   </div>
   <table data-v-9b5d3526="" class="details-table oc-width-1-1" aria-label="Overview of the information about the selected space">
     <colgroup data-v-9b5d3526="">

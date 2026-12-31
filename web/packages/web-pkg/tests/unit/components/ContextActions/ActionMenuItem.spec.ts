@@ -54,14 +54,30 @@ describe('ActionMenuItem component', () => {
     expect(wrapper.find(selectors.label).exists()).toBeTruthy()
     expect(wrapper.find(selectors.label).text()).toBe(action.label())
   })
-  it('renders a tooltip for a disabled action', () => {
+  it('renders the tooltip of a disabled action as description', () => {
     const action = { ...fileActions.download, disabledTooltip: () => 'Foo', isDisabled: () => true }
     const { wrapper } = getWrapper(action)
 
-    expect(wrapper.find(`.${fileActions.download.class}`).attributes().arialabel).toBe(
-      action.disabledTooltip()
+    const button = wrapper.find(`.${fileActions.download.class}`)
+    expect(button.attributes()['aria-description']).toBe(action.disabledTooltip())
+    expect(button.attributes().disabled).toBeTruthy()
+  })
+  it('does not set an aria-label that could differ from the visible label', () => {
+    const { wrapper } = getWrapper(fileActions.download)
+    expect(wrapper.find(selectors.handler).attributes().arialabel).toBeUndefined()
+  })
+  it('sets the label as aria-label if the label is hidden', () => {
+    const action = { ...fileActions.download, hideLabel: true }
+    const { wrapper } = getWrapper(action)
+    expect(wrapper.find(selectors.handler).attributes().arialabel).toBe(action.label())
+  })
+  it('sets the label as aria-label if screen space is limited', () => {
+    const { wrapper } = getWrapper(fileActions.download, shallowMount, {
+      hasLimitedScreenSpace: true
+    })
+    expect(wrapper.find(selectors.handler).attributes().arialabel).toBe(
+      fileActions.download.label()
     )
-    expect(wrapper.find(`.${fileActions.download.class}`).attributes().disabled).toBeTruthy()
   })
   describe('component is of type oc-button', () => {
     it('calls the action handler on button click', async () => {
@@ -99,13 +115,14 @@ describe('ActionMenuItem component', () => {
   })
 })
 
-function getWrapper(action: FileAction, mountType = shallowMount) {
+function getWrapper(action: FileAction, mountType = shallowMount, props = {}) {
   return {
     wrapper: mountType(ActionMenuItem, {
       props: {
         action,
         actionOptions: {},
-        items: []
+        items: [],
+        ...props
       },
       global: {
         renderStubDefaultSlot: true,
