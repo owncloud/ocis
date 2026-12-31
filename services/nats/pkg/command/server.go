@@ -75,6 +75,14 @@ func Server(cfg *config.Config) *cli.Command {
 					Certificates: []tls.Certificate{crt},
 				}
 			}
+			// parser.Validate stops the start in this case unless NATS_ALLOW_NO_AUTH is true.
+			if cfg.Nats.AuthUsername == "" && !parser.IsLoopbackHost(cfg.Nats.Host) {
+				logger.Warn().
+					Str("host", cfg.Nats.Host).
+					Msg("the NATS server accepts clients without authentication, because NATS_ALLOW_NO_AUTH is true. " +
+						"Set OCIS_NATS_AUTH_USERNAME and OCIS_NATS_AUTH_PASSWORD")
+			}
+
 			natsServer, err := nats.NewNATSServer(
 				logging.NewLogWrapper(logger),
 				nats.Host(cfg.Nats.Host),
@@ -83,6 +91,7 @@ func Server(cfg *config.Config) *cli.Command {
 				nats.StoreDir(cfg.Nats.StoreDir),
 				nats.TLSConfig(tlsConf),
 				nats.AllowNonTLS(!cfg.Nats.EnableTLS),
+				nats.Auth(cfg.Nats.AuthUsername, cfg.Nats.AuthPassword),
 			)
 			if err != nil {
 				return err

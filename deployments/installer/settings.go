@@ -80,6 +80,7 @@ type Settings struct {
 	OnlyOfficeSecret       string
 	KeycloakAdminPassword  string
 	KeycloakDBPassword     string
+	NatsAuthPassword       string
 
 	Channel       string // ChannelStable or ChannelLatest
 	OcisVersion   string // binary runtime: "latest" or a version like 8.2.4
@@ -166,6 +167,7 @@ func (s *Settings) fields() []envField {
 		{key: "ONLYOFFICE_SECRET", str: &s.OnlyOfficeSecret},
 		{key: "KEYCLOAK_ADMIN_PASSWORD", str: &s.KeycloakAdminPassword},
 		{key: "KEYCLOAK_DB_PASSWORD", str: &s.KeycloakDBPassword},
+		{key: "NATS_AUTH_PASSWORD", str: &s.NatsAuthPassword},
 		{key: "OCIS_CHANNEL", str: &s.Channel, comment: "Which oCIS versions to install and update to: 'stable' (newest tested release;\nupdates stay on the same major version) or 'latest' (daily development build\nof the main branch, owncloud/ocis-rolling - for testing only, needs Docker)."},
 		{key: "OCIS_BINARY_VERSION", str: &s.OcisVersion, comment: "Without Docker: oCIS version to download ('latest' or e.g. 8.2.4)."},
 		{key: "OCIS_DOCKER_IMAGE", str: &s.OcisImage, comment: "Image versions. 'ocis-installer update' pulls new images for these tags."},
@@ -522,7 +524,7 @@ func (s *Settings) EditLink() string {
 
 // FillSecrets generates any secret that is still empty.
 func (s *Settings) FillSecrets() {
-	for _, p := range []*string{&s.AdminPassword, &s.CollaboraAdminPassword, &s.OnlyOfficeSecret, &s.KeycloakAdminPassword, &s.KeycloakDBPassword} {
+	for _, p := range []*string{&s.AdminPassword, &s.CollaboraAdminPassword, &s.OnlyOfficeSecret, &s.KeycloakAdminPassword, &s.KeycloakDBPassword, &s.NatsAuthPassword} {
 		if *p == "" {
 			*p = randomPassword(24)
 		}

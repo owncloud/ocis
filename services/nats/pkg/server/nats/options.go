@@ -50,3 +50,17 @@ func AllowNonTLS(v bool) NatsOption {
 		o.AllowNonTLS = v
 	}
 }
+
+// Auth sets the username and the password that the nats server requires from
+// each client. The nats server requires authentication only when the username
+// is set. It ignores a password without a username. parser.Validate stops the
+// start when only one of the two values is set.
+func Auth(username, password string) NatsOption {
+	return func(o *nserver.Options) {
+		if username == "" {
+			return
+		}
+		o.Username = username
+		o.Password = password
+	}
+}

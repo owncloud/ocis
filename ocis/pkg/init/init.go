@@ -12,7 +12,9 @@ import (
 
 const (
 	configFilename = "ocis.yaml"
-	passwordLength = 32
+	// natsAuthUsername is the NATS username that `ocis init` writes to the ocis.yaml file
+	natsAuthUsername = "ocis"
+	passwordLength   = 32
 )
 
 var (
@@ -68,7 +70,9 @@ func CreateConfig(insecure, forceOverwrite, diff bool, configPath, adminPassword
 		idmServicePassword, idpServicePassword, ocisAdminServicePassword, revaServicePassword string
 		tokenManagerJwtSecret, collaborationWOPISecret, machineAuthAPIKey, systemUserAPIKey   string
 		revaTransferSecret, thumbnailsTransferSecret, serviceAccountSecret                    string
+		natsAuthPassword                                                                      string
 	)
+	natsAuthUser := natsAuthUsername
 
 	if diff {
 		systemUserID = oldCfg.SystemUserID
@@ -94,6 +98,17 @@ func CreateConfig(insecure, forceOverwrite, diff bool, configPath, adminPassword
 		revaTransferSecret = oldCfg.TransferSecret
 		thumbnailsTransferSecret = oldCfg.Thumbnails.Thumbnail.TransferSecret
 		serviceAccountSecret = oldCfg.Graph.ServiceAccount.ServiceAccountSecret
+		// an ocis.yaml file of an older version has no NATS credentials
+		if oldCfg.NatsAuth.Username != "" {
+			natsAuthUser = oldCfg.NatsAuth.Username
+		}
+		natsAuthPassword = oldCfg.NatsAuth.Password
+		if natsAuthPassword == "" {
+			natsAuthPassword, err = generators.GenerateRandomPassword(passwordLength)
+			if err != nil {
+				return fmt.Errorf("could not generate random password for the nats service: %s", err)
+			}
+		}
 	} else {
 		systemUserID = uuid.Must(uuid.NewV4()).String()
 		adminUserID = uuid.Must(uuid.NewV4()).String()
@@ -149,6 +164,10 @@ func CreateConfig(insecure, forceOverwrite, diff bool, configPath, adminPassword
 		if err != nil {
 			return fmt.Errorf("could not generate random password for thumbnailsTransferSecret: %s", err)
 		}
+		natsAuthPassword, err = generators.GenerateRandomPassword(passwordLength)
+		if err != nil {
+			return fmt.Errorf("could not generate random password for the nats service: %s", err)
+		}
 	}
 
 	serviceAccount := ServiceAccount{
@@ -165,6 +184,10 @@ func CreateConfig(insecure, forceOverwrite, diff bool, configPath, adminPassword
 		TransferSecret:    revaTransferSecret,
 		SystemUserID:      systemUserID,
 		AdminUserID:       adminUserID,
+		NatsAuth: NatsAuth{
+			Username: natsAuthUser,
+			Password: natsAuthPassword,
+		},
 		Idm: IdmService{
 			ServiceUserPasswords: ServiceUserPasswordsSettings{
 				AdminPassword: ocisAdminServicePassword,

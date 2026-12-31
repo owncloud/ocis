@@ -259,8 +259,12 @@ func (n *storeregistry) storeOptions(opts registry.Options) []store.Option {
 	return storeoptions
 }
 
+// getAuth returns the username and the password for the registry. When the registry
+// has no other NATS credentials, they come from OCIS_NATS_AUTH_USERNAME and
+// OCIS_NATS_AUTH_PASSWORD, like for every other NATS client.
 func getAuth() (string, string) {
-	return os.Getenv(_registryUsernameEnv), os.Getenv(_registryPasswordEnv)
+	cfg := decodeCredsScope()
+	return cfg.AuthUsername, cfg.AuthPassword
 }
 
 // credentialsOption returns the nats.Option for the JWT credentials of the registry.
@@ -298,9 +302,15 @@ type credsScope struct {
 // getCreds returns the path and the content of the NATS .creds file for the registry,
 // applying the same global/service-specific precedence as every other service config.
 func getCreds() (string, string) {
+	cfg := decodeCredsScope()
+	return cfg.CredsFile, cfg.Creds
+}
+
+// decodeCredsScope reads the NATS credentials of the registry from the environment.
+func decodeCredsScope() credsScope {
 	var cfg credsScope
 	_ = envdecode.Decode(&cfg) // the only possible error is "no env var is set"; an empty result is correct then
-	return cfg.CredsFile, cfg.Creds
+	return cfg
 }
 
 var (

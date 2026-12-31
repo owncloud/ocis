@@ -22,6 +22,8 @@ services:
       OCIS_EVENTS_ENDPOINT: ocis:9233
       OCIS_CACHE_STORE_NODES: ocis:9233
       MICRO_REGISTRY_ADDRESS: ocis:9233
+      OCIS_NATS_AUTH_USERNAME: "${NATS_AUTH_USERNAME:-${NATS_AUTH_PASSWORD:+ocis}}"
+      OCIS_NATS_AUTH_PASSWORD: "${NATS_AUTH_PASSWORD}"
       # configure vault mode for the storage users service
       STORAGE_USERS_ENABLE_VAULT_MODE: true
       STORAGE_USERS_SERVICE_NAME: storage-users-vault

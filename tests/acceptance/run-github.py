@@ -438,6 +438,12 @@ def run(cmd: list, env: dict = None, check: bool = True):
 
 
 def main() -> int:
+    # The nats service listens on 0.0.0.0, so it requires authentication.
+    # All ocis processes of the test get the credentials from the environment.
+    os.environ.update({
+        "OCIS_NATS_AUTH_USERNAME": "ocis",
+        "OCIS_NATS_AUTH_PASSWORD": "some-nats-password",
+    })
     behat_suites_raw = os.environ.get("BEHAT_SUITES", "").strip()
     if not behat_suites_raw:
         print("BEHAT_SUITES is required", file=sys.stderr)
