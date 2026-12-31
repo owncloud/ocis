@@ -1,0 +1,124 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+# 
+# Translators:
+# Sunchai Paejaroenchai, 2026
+# 
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: EMAIL\n"
+"POT-Creation-Date: 2026-12-31 02:15+0000\n"
+"PO-Revision-Date: 2026-01-02 10:52+0000\n"
+"Last-Translator: Sunchai Paejaroenchai, 2026\n"
+"Language-Team: Thai (Thailand) (https://app.transifex.com/owncloud-org/teams/6149/th_TH/)\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: th_TH\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: pkg/service/templates.go:44
+msgid "Access to Space {space} lost"
+msgstr "สูญเสียสิทธิ์เข้าถึงสเปซ {space}"
+
+#: pkg/service/templates.go:59
+msgid "Access to {resource} expired"
+msgstr "สิทธิ์เข้าถึง {resource} หมดอายุ"
+
+#: pkg/service/templates.go:64
+msgid ""
+"Attention! The instance will be shut down and deprovisioned on {date}. "
+"Download all your data before that date as no access past that date is "
+"possible."
+msgstr ""
+"โปรดทราบ อินสแตนซ์จะถูกปิดและยกเลิกการจัดเตรียมในวันที่ {date} "
+"โปรดดาวน์โหลดข้อมูลทั้งหมดของคุณก่อนวันดังกล่าว "
+"เนื่องจากจะไม่สามารถเข้าถึงได้หลังจากนั้น"
+
+#: pkg/service/templates.go:14
+msgid "File {resource} was deleted because it violates the policies"
+msgstr "ไฟล์ {resource} ถูกลบเนื่องจากละเมิดนโยบาย"
+
+#: pkg/service/templates.go:63
+msgid "Instance will be shut down and deprovisioned"
+msgstr "อินสแตนซ์จะถูกปิดและยกเลิกการจัดเตรียม"
+
+#: pkg/service/templates.go:43
+msgid "Membership expired"
+msgstr "การเป็นสมาชิกหมดอายุ"
+
+#: pkg/service/templates.go:13
+msgid "Policies enforced"
+msgstr "บังคับใช้นโยบายแล้ว"
+
+#: pkg/service/templates.go:28
+msgid "Removed from Space"
+msgstr "ถูกนำออกจากสเปซ"
+
+#: pkg/service/templates.go:48
+msgid "Resource shared"
+msgstr "แชร์ทรัพยากรแล้ว"
+
+#: pkg/service/templates.go:53
+msgid "Resource unshared"
+msgstr "ยกเลิกการแชร์ทรัพยากรแล้ว"
+
+#: pkg/service/templates.go:58
+msgid "Share expired"
+msgstr "การแชร์หมดอายุ"
+
+#: pkg/service/templates.go:38
+msgid "Space deleted"
+msgstr "สเปซถูกลบ"
+
+#: pkg/service/templates.go:33
+msgid "Space disabled"
+msgstr "สเปซถูกปิดใช้งาน"
+
+#: pkg/service/templates.go:23
+msgid "Space shared"
+msgstr "สเปซถูกแชร์"
+
+#: pkg/service/templates.go:19
+msgid "The upload of {resource} could not be finalized. Please try again."
+msgstr "ไม่สามารถดำเนินการอัปโหลด {resource} ให้เสร็จสิ้นได้ โปรดลองอีกครั้ง"
+
+#: pkg/service/templates.go:18
+msgid "Upload failed"
+msgstr "อัปโหลดล้มเหลว"
+
+#: pkg/service/templates.go:8
+msgid "Virus found"
+msgstr "พบไวรัส"
+
+#: pkg/service/templates.go:9
+msgid "Virus found in {resource}. Upload not possible. Virus: {virus}"
+msgstr "พบไวรัสใน {resource} ไม่สามารถอัปโหลดได้ ไวรัส: {virus}"
+
+#: pkg/service/templates.go:24
+msgid "{user} added you to Space {space}"
+msgstr "{user} เพิ่มคุณไปยังสเปซ {space}"
+
+#: pkg/service/templates.go:39
+msgid "{user} deleted Space {space}"
+msgstr "{user} ลบสเปซ {space}"
+
+#: pkg/service/templates.go:34
+msgid "{user} disabled Space {space}"
+msgstr "{user} ปิดใช้งานสเปซ {space}"
+
+#: pkg/service/templates.go:29
+msgid "{user} removed you from Space {space}"
+msgstr "{user} นำคุณออกจากสเปซ {space}"
+
+#: pkg/service/templates.go:49
+msgid "{user} shared {resource} with you"
+msgstr "{user} แชร์ {resource} กับคุณ"
+
+#: pkg/service/templates.go:54
+msgid "{user} unshared {resource} with you"
+msgstr "{user} ยกเลิกการแชร์ {resource} กับคุณ"
