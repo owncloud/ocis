@@ -57,3 +57,8 @@ export const quotaType = {
   used: 'used',
   total: 'total'
 } as const
+
+export const storageMode = {
+  drive: 'drive',
+  vault: 'vault'
+} as const

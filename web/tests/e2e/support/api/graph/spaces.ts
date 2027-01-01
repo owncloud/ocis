@@ -15,15 +15,17 @@ interface DrivesResponse {
 export const getSpaceIdBySpaceName = async ({
   user,
   spaceType,
-  spaceName
+  spaceName,
+  vault
 }: {
   user: User
   spaceType: string
   spaceName?: string
+  vault?: boolean
 }): Promise<string> => {
   const response = await request({
     method: 'GET',
-    path: join('graph', 'v1.0', 'me', 'drives'),
+    path: join(...(vault ? ['vault'] : []), 'graph', 'v1.0', 'me', 'drives'),
     user: user
   })
   checkResponseStatus(response, 'Failed while fetching spaces')

@@ -54,10 +54,12 @@ export async function userHasCreatedFolders({
 
 export async function userHasCreatedFiles({
   stepUser,
-  files
+  files,
+  vault = false
 }: {
   stepUser: string
   files: { pathToFile: string; content: string; mtimeDeltaDays?: string }[]
+  vault?: boolean
 }): Promise<void> {
   const world = getWorld()
   const user = world.usersEnvironment.getUser({ key: stepUser })
@@ -66,7 +68,8 @@ export async function userHasCreatedFiles({
       user,
       pathToFile: file.pathToFile,
       content: file.content,
-      mtimeDeltaDays: file.mtimeDeltaDays
+      mtimeDeltaDays: file.mtimeDeltaDays,
+      vault
     })
   }
 }

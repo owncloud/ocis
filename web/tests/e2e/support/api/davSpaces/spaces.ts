@@ -81,16 +81,24 @@ export const uploadFileInPersonalSpace = async ({
   user,
   pathToFile,
   content,
-  mtimeDeltaDays
+  mtimeDeltaDays,
+  vault
 }: {
   user: User
   pathToFile: string
   content: string | Buffer
   mtimeDeltaDays?: string
+  vault?: boolean
 }): Promise<void> => {
   const webDavEndPathToRoot =
-    'spaces/' + (await getSpaceIdBySpaceName({ user, spaceType: 'personal' }))
-  await createFile({ user, pathToFile, content, webDavEndPathToRoot, mtimeDeltaDays })
+    'spaces/' + (await getSpaceIdBySpaceName({ user, spaceType: 'personal', vault }))
+  await createFile({
+    user,
+    pathToFile,
+    content,
+    webDavEndPathToRoot,
+    mtimeDeltaDays
+  })
 }
 
 export const createFolderInsideSpaceBySpaceName = async ({
