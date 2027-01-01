@@ -57,6 +57,21 @@ jobs:
           echo "COLLABORA_ADMIN_USER=admin" >> "$GITHUB_ENV"
           echo "COLLABORA_ADMIN_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
 
+      - name: Publish container ports on loopback only
+        run: |
+          set -e
+
+          # Some runner VMs already listen on 127.0.0.2:443, which makes publishing
+          # 0.0.0.0:443 fail (https://github.com/actions/runner-images/issues/15496).
+          # The tests only use 127.0.0.1, so publish there by default.
+          sudo ss -ltnp '( sport = :80 or sport = :443 )'
+
+          CONFIG=/etc/docker/daemon.json
+          sudo test -f "$CONFIG" || echo '{}' | sudo tee "$CONFIG" > /dev/null
+          sudo jq '."default-network-opts".bridge."com.docker.network.bridge.host_binding_ipv4" = "127.0.0.1"' "$CONFIG" > "$RUNNER_TEMP/daemon.json"
+          sudo cp "$RUNNER_TEMP/daemon.json" "$CONFIG"
+          sudo systemctl restart docker
+
       - name: Run compose stack
         working-directory: deployments/examples/${{ matrix.example }}
         run: |
