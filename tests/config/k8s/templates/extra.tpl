@@ -8,7 +8,7 @@
   mountPath: /etc/ocis/fontsMap.json
   subPath: fontsMap.json
 {{- end -}}
-{{- if eq .appName "notifications" }}
+{{- if or (eq .appName "notifications") (eq .appName "userlog") }}
 - name: ocis-translations
   mountPath: /etc/ocis/translations
 {{- end -}}
@@ -31,7 +31,7 @@
   configMap:
     name: ocis-fonts-map
 {{- end -}}
-{{- if eq .appName "notifications" }}
+{{- if or (eq .appName "notifications") (eq .appName "userlog") }}
 - name: ocis-translations
   configMap:
     name: ocis-translations
@@ -40,6 +40,10 @@
         path: de/LC_MESSAGES/notifications.po
       - key: es_LC_MESSAGES_notifications.po
         path: es/LC_MESSAGES/notifications.po
+      - key: de_LC_MESSAGES_userlog.po
+        path: de/LC_MESSAGES/userlog.po
+      - key: es_LC_MESSAGES_userlog.po
+        path: es/LC_MESSAGES/userlog.po
 {{- end -}}
 {{- if and (eq .appName "web") (not .Values.features.vault.enabled) }}
 - name: ocis-web-config
@@ -65,7 +69,7 @@
 - name: ANTIVIRUS_CLAMAV_SOCKET
   value: "tcp://clamav:3310"
 {{- end -}}
-{{- if eq .appName "notifications" }}
+{{- if or (eq .appName "notifications") (eq .appName "userlog") }}
 - name: OCIS_TRANSLATION_PATH
   value: /etc/ocis/translations
 {{- end -}}

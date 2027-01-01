@@ -7,10 +7,10 @@ msgstr "Virus encontrado en {resource}. La subida no ha sido posible. Virus: {vi
 
 # User Log
 msgid "Space shared"
-msgstr "Space compartido"
+msgstr "Espacio compartido"
 
 msgid "{user} added you to Space {space}"
-msgstr "{user} te añadió al Space {space}"
+msgstr "{user} te añadió al espacio {space}"
 
 msgid "Instance will be shut down and deprovisioned"
 msgstr "La instancia se cerrará y se desaprovisionará"

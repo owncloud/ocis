@@ -193,9 +193,9 @@ Feature: Notification
       }
       """
     Examples:
-      | language | subject           | message                                                         |
-      | de       | Space freigegeben | Alice Hansen hat Sie zu Space notification checking hinzugefügt |
-      | es       | Space compartido  | Alice Hansen te añadió al Space notification checking           |
+      | language | subject            | message                                                         |
+      | de       | Space freigegeben  | Alice Hansen hat Sie zu Space notification checking hinzugefügt |
+      | es       | Espacio compartido | Alice Hansen te añadió al espacio notification checking         |
 
 
   Scenario: in-app notifications related to space get deleted when the sharer deletes that resource
@@ -272,9 +272,9 @@ Feature: Notification
       | shareWith | group1 |
       | role      | viewer |
     Then the HTTP status code should be "200"
-    And user "David" should get a notification with subject "Space compartido" and message:
-      | message                                   |
-      | Alice Hansen te añadió al Space new-space|
+    And user "David" should get a notification with subject "Espacio compartido" and message:
+      | message                                     |
+      | Alice Hansen te añadió al espacio new-space |
     And user "Carol" should get a notification with subject "Space freigegeben" and message:
       | message                                             |
       | Alice Hansen hat Sie zu Space new-space hinzugefügt |
