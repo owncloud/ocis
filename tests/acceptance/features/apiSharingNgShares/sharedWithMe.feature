@@ -4159,10 +4159,10 @@ Feature: an user gets the resources shared to them
     Given user "Alice" has uploaded file with content "hello" to "textfile0.txt"
     And user "Alice" has sent the following resource share invitation:
       | resource        | textfile0.txt |
-      | space           | Personal     |
-      | sharee          | Brian        |
-      | shareType       | user         |
-      | permissionsRole | Viewer       |
+      | space           | Personal      |
+      | sharee          | Brian         |
+      | shareType       | user          |
+      | permissionsRole | Viewer        |
     And the user "Admin" has disabled user "Alice"
     When user "Brian" lists the shares shared with him using the Graph API
     Then the HTTP status code should be "200"
@@ -5511,3 +5511,149 @@ Feature: an user gets the resources shared to them
       | new              |
       # spaces endpoint can pass sometimes (flaky)
       # | spaces           |
+
+  @env-config
+  Scenario: sharee lists received shares when stat times out (returns degraded drive items)
+    Given the config "GRAPH_RECEIVED_SHARES_STAT_TIMEOUT" has been set to "1ns" for "graph" service
+    And user "Alice" has uploaded file with content "hello" to "textfile0.txt"
+    And user "Alice" has created folder "folder0"
+    And user "Alice" has sent the following resource share invitation:
+      | resource        | textfile0.txt |
+      | space           | Personal      |
+      | sharee          | Brian         |
+      | shareType       | user          |
+      | permissionsRole | Viewer        |
+    And user "Alice" has sent the following resource share invitation:
+      | resource        | folder0  |
+      | space           | Personal |
+      | sharee          | Brian    |
+      | shareType       | user     |
+      | permissionsRole | Viewer   |
+    When user "Brian" lists the shares shared with him using the Graph API
+    Then the HTTP status code should be "200"
+    And the JSON data of the response should match
+      """
+      {
+        "type": "object",
+        "required": ["value"],
+        "properties": {
+          "value": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "uniqueItems": true,
+            "allOf": [
+              { "contains": { "type": "object", "required": ["name"], "properties": { "name": { "const": "textfile0.txt" } } } },
+              { "contains": { "type": "object", "required": ["name"], "properties": { "name": { "const": "folder0" } } } }
+            ],
+            "items": {
+              "type": "object",
+              "required": ["id", "name", "remoteItem"],
+              "not": {
+                "anyOf": [
+                  { "required": ["eTag"] },
+                  { "required": ["file"] },
+                  { "required": ["folder"] },
+                  { "required": ["size"] }
+                ]
+              },
+              "properties": {
+                "remoteItem": {
+                  "type": "object",
+                  "required": ["id", "permissions"],
+                  "properties": {
+                    "permissions": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 1,
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "@libre.graph.permissions.actions", "grantedToV2", "createdDateTime"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      """
+
+
+  Scenario: sharee lists only the shared folder when the shared file is deleted
+    Given user "Alice" has uploaded file with content "hello" to "textfile0.txt"
+    And user "Alice" has created folder "folder0"
+    And user "Alice" has sent the following resource share invitation:
+      | resource        | textfile0.txt |
+      | space           | Personal      |
+      | sharee          | Brian         |
+      | shareType       | user          |
+      | permissionsRole | Viewer        |
+    And user "Alice" has sent the following resource share invitation:
+      | resource        | folder0  |
+      | space           | Personal |
+      | sharee          | Brian    |
+      | shareType       | user     |
+      | permissionsRole | Viewer   |
+    And user "Alice" has deleted file "textfile0.txt"
+    When user "Brian" lists the shares shared with him using the Graph API
+    Then the HTTP status code should be "200"
+    And the JSON data of the response should match
+      """
+      {
+        "type": "object",
+        "required": ["value"],
+        "properties": {
+          "value": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["id", "name", "eTag", "folder", "remoteItem"],
+              "properties": {
+                "name": { "const": "folder0" }
+              }
+            }
+          }
+        }
+      }
+      """
+
+
+  Scenario: no shares are listed when both the shared file and folder are deleted
+    Given user "Alice" has uploaded file with content "hello" to "textfile0.txt"
+    And user "Alice" has created folder "folder0"
+    And user "Alice" has sent the following resource share invitation:
+      | resource        | textfile0.txt |
+      | space           | Personal      |
+      | sharee          | Brian         |
+      | shareType       | user          |
+      | permissionsRole | Viewer        |
+    And user "Alice" has sent the following resource share invitation:
+      | resource        | folder0  |
+      | space           | Personal |
+      | sharee          | Brian    |
+      | shareType       | user     |
+      | permissionsRole | Viewer   |
+    And user "Alice" has deleted file "textfile0.txt"
+    And user "Alice" has deleted folder "folder0"
+    When user "Brian" lists the shares shared with him using the Graph API
+    Then the HTTP status code should be "200"
+    And the JSON data of the response should match
+      """
+      {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 0
+          }
+        }
+      }
+      """
