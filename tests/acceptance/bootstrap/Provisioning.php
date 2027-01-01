@@ -1248,6 +1248,22 @@ trait Provisioning {
 	}
 
 	/**
+	 * @param string $user
+	 * @param string $role
+	 *
+	 * @return void
+	 * @throws JsonException
+	 */
+	public function updateUserRoleInCreatedKeycloakUsersList(
+		string $user,
+		string $role,
+	): void {
+		$user = $this->getActualUsername($user);
+		$normalizedUsername = $this->normalizeUsername($user);
+		$this->createdKeycloakUsers[$normalizedUsername]["role"] = $role;
+	}
+
+	/**
 	 * remember the password of a user that already exists so that you can use
 	 * ordinary test steps after changing their password.
 	 *

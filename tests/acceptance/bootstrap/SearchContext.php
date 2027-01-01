@@ -52,6 +52,7 @@ class SearchContext implements Context {
 	 * @param string|null $scopeType
 	 * @param string|null $scope
 	 * @param string|null $spaceName
+	 * @param string|null $additionalPattern
 	 * @param TableNode|null $properties
 	 *
 	 * @return ResponseInterface
@@ -64,6 +65,7 @@ class SearchContext implements Context {
 		?string $scopeType = null,
 		?string $scope = null,
 		?string $spaceName = null,
+		?string $additionalPattern = null,
 		?TableNode $properties = null,
 	): ResponseInterface {
 		$search = fn (): ResponseInterface => $this->searchFiles(
@@ -74,6 +76,7 @@ class SearchContext implements Context {
 			$scopeType,
 			$scope,
 			$spaceName,
+			$additionalPattern,
 			$properties,
 		);
 
@@ -122,6 +125,7 @@ class SearchContext implements Context {
 	 * @param string|null $scopeType
 	 * @param string|null $scope
 	 * @param string|null $spaceName
+	 * @param string|null $additionalPattern
 	 * @param TableNode|null $properties
 	 *
 	 * @return ResponseInterface
@@ -135,6 +139,7 @@ class SearchContext implements Context {
 		?string $scopeType = null,
 		?string $scope = null,
 		?string $spaceName = null,
+		?string $additionalPattern = null,
 		?TableNode $properties = null,
 	): ResponseInterface {
 		$user = $this->featureContext->getActualUsername($user);
@@ -171,8 +176,11 @@ class SearchContext implements Context {
 				$pattern .= " scope:$resourceID";
 			}
 		}
-		// Search inside vault uses 'vault:true' query token
-		if ($isVault) {
+
+		if ($additionalPattern) {
+			$pattern .= " AND $additionalPattern";
+		} elseif ($isVault) {
+			// Search inside vault uses 'vault:true' query token
 			$pattern .= " AND vault:true";
 		}
 		$body .= "<oc:pattern>$pattern</oc:pattern>\n";
@@ -239,7 +247,7 @@ class SearchContext implements Context {
 		?string $limit = null,
 		?TableNode $properties = null,
 	): void {
-		$response = $this->searchWithRetry($user, $pattern, false, $limit, null, null, null, $properties);
+		$response = $this->searchWithRetry($user, $pattern, false, $limit, properties: $properties);
 		$this->featureContext->setResponse($response);
 	}
 
@@ -255,7 +263,24 @@ class SearchContext implements Context {
 		string $user,
 		string $pattern,
 	): void {
-		$response = $this->searchWithRetry($user, $pattern, true);
+		// Search inside vault uses 'vault:true' query token
+		$response = $this->searchWithRetry($user, $pattern, true, additionalPattern: "vault:true");
+		$this->featureContext->setResponse($response);
+	}
+
+	/**
+	 * @When /^user "([^"]*)" searches for "([^"]*)" with vault:false token using the WebDAV API$/
+	 *
+	 * @param string $user
+	 * @param string $pattern
+	 *
+	 * @return void
+	 */
+	public function userSearchesWithVaultFalseTokenUsingWebDavAPI(
+		string $user,
+		string $pattern,
+	): void {
+		$response = $this->searchWithRetry($user, $pattern, true, additionalPattern: "vault:false");
 		$this->featureContext->setResponse($response);
 	}
 

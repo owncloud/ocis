@@ -1984,6 +1984,8 @@ class GraphContext implements Context {
 				__METHOD__
 				. "\nExpected status code '204' but got '" . $response->getStatusCode() . "'",
 			);
+
+			$this->featureContext->updateUserRoleInCreatedKeycloakUsersList($user, $role);
 		} else {
 			$userId = $this->featureContext->getAttributeOfCreatedUser($user, 'id') ?: $user;
 			if (empty($this->appEntity)) {
