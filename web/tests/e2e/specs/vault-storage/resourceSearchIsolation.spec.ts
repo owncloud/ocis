@@ -13,8 +13,11 @@ test.describe(
   'Resource search isolation between Drive and Vault',
   { tag: '@predefined-users' },
   () => {
-    test('Drive and Vault files appear only in their own mode in search results', async () => {
+    test.beforeEach(async () => {
       await api.usersHaveBeenCreated({ stepUser: 'Admin', users: ['Alice'] })
+    })
+
+    test('Drive and Vault files appear only in their own mode in search results', async () => {
       await api.userHasAssignedRolesToUsers({
         stepUser: 'Admin',
         users: [{ id: 'Alice', role: 'Admin' }]
@@ -100,7 +103,6 @@ test.describe(
     })
 
     test('Drive and Vault project space files appear only in their own mode in search results', async () => {
-      await api.usersHaveBeenCreated({ stepUser: 'Admin', users: ['Alice'] })
       await api.userHasAssignedRolesToUsers({
         stepUser: 'Admin',
         users: [{ id: 'Alice', role: 'Space Admin' }]
@@ -178,6 +180,98 @@ test.describe(
         stepUser: 'Alice',
         resources: ['vault-search-file.txt']
       })
+    })
+
+    test('Full text search results are isolated between Drive and Vault', async () => {
+      await api.userHasAssignedRolesToUsers({
+        stepUser: 'Admin',
+        users: [{ id: 'Alice', role: 'Admin' }]
+      })
+
+      await ui.userLogsIn({ stepUser: 'Alice' })
+      await ui.userCreatesResources({
+        stepUser: 'Alice',
+        resources: [
+          { name: 'report.txt', type: 'txtFile', content: 'This is the test file of Drive.' },
+          {
+            name: 'report-drive-only.txt',
+            type: 'txtFile',
+            content: 'This is the test file of Drive.'
+          }
+        ]
+      })
+
+      await userEntersVault('Alice')
+      await ui.userCreatesResources({
+        stepUser: 'Alice',
+        resources: [
+          { name: 'report.txt', type: 'txtFile', content: 'This is the test file of Vault.' },
+          {
+            name: 'report-vault-only.txt',
+            type: 'txtFile',
+            content: 'This is the test file of Vault.'
+          }
+        ]
+      })
+
+      await ui.userSearchesGloballyWithFilter({
+        stepUser: 'Alice',
+        keyword: 'This is the test file.',
+        filter: searchScope.allFiles
+      })
+      await ui.userShouldSeeResources({
+        listType: resourcePage.searchList,
+        stepUser: 'Alice',
+        resources: ['report.txt', 'report-vault-only.txt']
+      })
+      await ui.userShouldNotSeeTheResources({
+        listType: resourcePage.searchList,
+        stepUser: 'Alice',
+        resources: ['report-drive-only.txt']
+      })
+
+      await ui.userOpensResourceInViewer({
+        stepUser: 'Alice',
+        resource: 'report.txt',
+        viewer: application.textEditor
+      })
+      await ui.userShouldSeeContentInEditor({
+        stepUser: 'Alice',
+        expectedContent: 'This is the test file of Vault.',
+        editor: application.textEditor
+      })
+      await ui.userClosesFileViewer({ stepUser: 'Alice' })
+
+      await ui.userSwitchesToDriveMode({ stepUser: 'Alice' })
+      await ui.userIsInDriveMode({ stepUser: 'Alice' })
+
+      await ui.userSearchesGloballyWithFilter({
+        stepUser: 'Alice',
+        keyword: 'This is the test file.',
+        filter: searchScope.allFiles
+      })
+      await ui.userShouldSeeResources({
+        listType: resourcePage.searchList,
+        stepUser: 'Alice',
+        resources: ['report.txt', 'report-drive-only.txt']
+      })
+      await ui.userShouldNotSeeTheResources({
+        listType: resourcePage.searchList,
+        stepUser: 'Alice',
+        resources: ['report-vault-only.txt']
+      })
+
+      await ui.userOpensResourceInViewer({
+        stepUser: 'Alice',
+        resource: 'report.txt',
+        viewer: application.textEditor
+      })
+      await ui.userShouldSeeContentInEditor({
+        stepUser: 'Alice',
+        expectedContent: 'This is the test file of Drive.',
+        editor: application.textEditor
+      })
+      await ui.userClosesFileViewer({ stepUser: 'Alice' })
     })
   }
 )
