@@ -1773,10 +1773,46 @@ Feature: vault
     And the downloaded content should be "some content"
 
   @issue-13715
-  Scenario: user without vault permission searches resource with vault:true query token
+  Scenario Outline: user without vault permission searches resource with vault:true query token
     Given user "Brian" has been created with default attributes
-    And the administrator has assigned the role "User" to user "Brian" using the Graph API
+    And the administrator has assigned the role "<user-role>" to user "Brian" using the Graph API
     And keycloak user "Brian" has been set up in oCIS
-    And user "Brian" has uploaded a file inside space "Personal" with content "some content" to "testDriveFile.txt"
+    And keycloak user "Alice" has been set up in oCIS
+    # using a space created and shared by Alice, as "User Light" role has no "Personal" space and is not allowed to create a space
+    And user "Alice" has created a space "new-space" with the default quota using the Graph API
+    And user "Alice" sends the following space share invitation using permissions endpoint of the Graph API:
+      | space           | new-space |
+      | sharee          | Brian     |
+      | shareType       | user      |
+      | permissionsRole | Manager   |
+    And user "Brian" has uploaded a file inside space "new-space" with content "some content" to "testDriveFile.txt"
     When user "Brian" searches for "*test*" in vault using the WebDAV API
     Then the HTTP status code should be "403"
+    Examples:
+      | user-role  |
+      | User Light |
+      | User       |
+
+  @issue-13715
+  Scenario Outline: user searches resource with vault:false query token
+    Given keycloak user "Alice" has been set up in oCIS
+    And user "Brian" has been created with default attributes
+    And the administrator has assigned the role "<user-role>" to user "Brian" using the Graph API
+    And keycloak user "Brian" has been set up in oCIS
+    # using a space created and shared by Alice, as "User Light" role has no "Personal" space and is not allowed to create a space
+    And user "Alice" has created a space "new-space" with the default quota using the Graph API
+    And user "Alice" sends the following space share invitation using permissions endpoint of the Graph API:
+      | space           | new-space |
+      | sharee          | Brian     |
+      | shareType       | user      |
+      | permissionsRole | Manager   |
+    And user "Brian" has uploaded a file inside space "new-space" with content "some content" to "testDriveFile.txt"
+    When user "Brian" searches for "*test*" with vault:false token using the WebDAV API
+    Then the HTTP status code should be "207"
+    And the search result should contain "1" entries
+    And the search result of user "Brian" should contain only these entries:
+      | testDriveFile.txt |
+    Examples:
+      | user-role  |
+      | User Light |
+      | User       |
