@@ -14,8 +14,8 @@
     "directory": "web/packages/extension-sdk"
   },
   "dependencies": {
-    "@vitejs/plugin-vue": "^6.1.1",
-    "rollup-plugin-serve": "^3.0.0"
+    "@vitejs/plugin-vue": "^6.1.2",
+    "rollup-plugin-serve": "^3.0.2"
   },
   "peerDependencies": {
     "vite": "^5 || ^6.0.0 || ^7.0.0"

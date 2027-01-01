@@ -95,6 +95,26 @@ const getRuleOptions = (disabledRules: string[] = []) => ({
 })
 // decide which tags should be included in the default configuration of axebuilder
 
+// Elements like tippy drops fade in via CSS transitions. Scanning them mid-transition makes
+// axe compute the color contrast against a partially transparent element, so wait until all
+// finite animations on the scanned elements, their ancestors and descendants have finished.
+const waitForAnimationsToFinish = async (page: Page, selector: string): Promise<void> => {
+  await page.evaluate(async (selector) => {
+    const elements = Array.from(document.querySelectorAll(selector))
+    if (!elements.length) {
+      return
+    }
+    const animations = document.getAnimations().filter((animation) => {
+      const target = (animation.effect as KeyframeEffect)?.target
+      if (!target || animation.effect.getComputedTiming().endTime === Infinity) {
+        return false
+      }
+      return elements.some((el) => el.contains(target) || target.contains(el))
+    })
+    await Promise.allSettled(animations.map((animation) => animation.finished))
+  }, selector)
+}
+
 export const analyzeAccessibilityConformityViolations = async (args: {
   page: Page
   include: string
@@ -105,6 +125,8 @@ export const analyzeAccessibilityConformityViolations = async (args: {
   }
 
   const { page, include, disabledRules } = args
+
+  await waitForAnimationsToFinish(page, include)
 
   const axeBuilder = new AxeBuilder({ page })
     .options(getRuleOptions(disabledRules))
@@ -133,6 +155,8 @@ export const analyzeAccessibilityConformityViolationsWithExclusions = async (arg
   }
 
   const { page, include, exclude } = args
+
+  await waitForAnimationsToFinish(page, include)
 
   const axeBuilder = new AxeBuilder({ page })
     .options(getRuleOptions())
